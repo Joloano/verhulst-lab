@@ -1,8 +1,8 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 
 interface Props<T extends string> {
   label: string;
-  options: readonly { id: T; label: string }[];
+  options: readonly { id: T; label: ReactNode }[];
   value: T;
   onChange: (id: T) => void;
   /** Sobre a barra superior escura. */
@@ -38,10 +38,10 @@ export function Tabs<T extends string>({
           aria-selected={option.id === value}
           tabIndex={option.id === value ? 0 : -1}
           onClick={() => onChange(option.id)}
-          className={`border-b-2 border-transparent px-3 text-sm whitespace-nowrap -outline-offset-2 aria-selected:font-medium ${
+          className={`border-b-2 border-transparent text-sm whitespace-nowrap -outline-offset-2 aria-selected:font-medium ${
             inverse
-              ? "h-12 text-chalk hover:bg-wood-dark aria-selected:border-chalk-yellow aria-selected:text-chalk-yellow"
-              : "h-10 text-muted hover:text-text aria-selected:border-accent aria-selected:text-text"
+              ? "h-12 px-3 text-chalk lg:max-bar:px-2.5 hover:bg-wood-dark aria-selected:border-chalk-yellow aria-selected:text-chalk-yellow"
+              : "h-10 px-3 text-muted hover:text-text aria-selected:border-accent aria-selected:text-text"
           }`}
         >
           {option.label}

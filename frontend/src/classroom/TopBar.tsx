@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { CircleHelp, CircleUser, LogOut, Plus } from "lucide-react";
 import type { Classroom, User } from "../api/classrooms";
 import { signOut } from "../api/account";
@@ -7,11 +9,19 @@ import { InviteCode } from "./InviteCode";
 
 export type Section = "aulas" | "mural" | "estudio" | "graficos" | "alunos";
 
-const SECTIONS: readonly { id: Section; label: string }[] = [
+// Entre 1024 e 1360 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
+const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
   { id: "aulas", label: "Aulas" },
   { id: "mural", label: "Mural" },
   { id: "estudio", label: "Estúdio" },
-  { id: "graficos", label: "Biblioteca de Gráficos" },
+  {
+    id: "graficos",
+    label: (
+      <>
+        <span className="lg:max-bar:hidden">Biblioteca de </span>Gráficos
+      </>
+    ),
+  },
 ];
 const STUDENTS = { id: "alunos", label: "Alunos" } as const;
 
@@ -35,9 +45,9 @@ export function TopBar(props: Props) {
   const addLabel = user.role === "PROFESSOR" ? "Nova turma" : "Entrar em turma";
   const sections = classroom?.professor.id === user.id ? [...SECTIONS, STUDENTS] : SECTIONS;
   return (
-    <header className="z-10 flex min-h-12 flex-wrap lg:sticky lg:top-0 items-center gap-x-4 border-b-4 border-wood-dark bg-wood px-4 text-chalk on-dark">
+    <header className="z-10 flex min-h-12 flex-wrap lg:sticky lg:top-0 items-center gap-x-4 lg:max-bar:gap-x-2 border-b-4 border-wood-dark bg-wood px-4 text-chalk on-dark">
       <h1 className="flex h-12 items-center">
-        <Brand />
+        <Brand compact />
       </h1>
       <div className="order-1 flex h-12 w-full min-w-0 items-center gap-2 sm:w-auto lg:order-none">
         {classroom && (
@@ -46,7 +56,7 @@ export function TopBar(props: Props) {
               aria-label="Turma"
               value={classroom.id}
               onChange={(event) => onClassroom(event.target.value)}
-              className="h-8 max-w-52 min-w-0 flex-1 truncate rounded border border-transparent bg-surface px-2 text-sm font-medium text-text"
+              className="h-8 max-w-52 lg:max-bar:max-w-36 min-w-0 flex-1 truncate rounded border border-transparent bg-surface px-2 text-sm font-medium text-text"
             >
               {classrooms.map(({ id, title }) => (
                 <option key={id} value={id}>
@@ -78,8 +88,10 @@ export function TopBar(props: Props) {
           aria-label="Minha conta"
         >
           <CircleUser size={16} aria-hidden="true" />
-          <span className="sm:hidden">Conta</span>
-          <span className="max-sm:hidden">Minha conta</span>
+          <span>
+            <span className="max-sm:hidden lg:max-bar:hidden">Minha conta</span>
+            <span className="sm:max-lg:hidden bar:hidden">Conta</span>
+          </span>
         </button>
         <button type="button" onClick={() => void signOut()} className={barButton}>
           <LogOut size={16} aria-hidden="true" />
