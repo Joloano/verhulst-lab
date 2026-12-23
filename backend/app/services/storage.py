@@ -79,13 +79,21 @@ def build_storage(settings: Settings) -> StorageService:
         return LocalFilesystemStorage(settings.storage_path)
     try:
         import boto3
+        from botocore.config import Config
     except ImportError as error:
         raise RuntimeError("STORAGE_BACKEND=s3 exige `pip install .[s3]`") from error
     access, secret = settings.s3_access_key, settings.s3_secret_key
     client = boto3.client(
         "s3",
-        endpoint_url=settings.s3_endpoint_url,
+        # Vazio no Compose quer dizer AWS.
+        endpoint_url=settings.s3_endpoint_url or None,
+        region_name=settings.s3_region,
         aws_access_key_id=access.get_secret_value() if access else None,
         aws_secret_access_key=secret.get_secret_value() if secret else None,
+        # Serviços compatíveis com S3 nem sempre aceitam os checksums que o boto3 envia por padrão.
+        config=Config(
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
     )
     return S3Storage(client, settings.s3_bucket)

@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     storage_backend: Literal["local", "s3"] = "local"
     storage_dir: Path = Path("storage")
     s3_endpoint_url: str | None = None
+    # R2 aceita "auto"; na AWS, use a região do bucket.
+    s3_region: str = "us-east-1"
     s3_bucket: str = "verhulst"
     s3_access_key: SecretStr | None = None
     s3_secret_key: SecretStr | None = None

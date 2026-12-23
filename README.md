@@ -126,6 +126,16 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 
 Preencha o `.env.prod` antes do segundo comando. O sistema fica em `127.0.0.1:8080`, e um proxy com HTTPS deve publicá-lo. A API se recusa a iniciar com segredos padrão, sem código de cadastro de professor ou com OCR simulado.
 
+### Arquivos em S3
+
+Por padrão, os anexos ficam em um volume do Docker. Para usar AWS S3, Cloudflare R2 ou MinIO, defina `STORAGE_BACKEND=s3` e os campos `S3_*`. O bucket deve ser privado, e a chave precisa só das permissões de [`deploy/s3-policy.json`](deploy/s3-policy.json), com o nome do seu bucket.
+
+Para testar com um MinIO local, que já cria o bucket:
+
+```powershell
+docker compose --profile s3 up -d
+```
+
 ### Recuperação de senha
 
 Para enviar o link por e-mail, defina `EMAIL_BACKEND=smtp`, `PUBLIC_URL` e os campos `SMTP_*`. Quem não tem e-mail na conta precisa de um link gerado por quem administra o servidor, que também usa `PUBLIC_URL`:
