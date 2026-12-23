@@ -277,6 +277,7 @@ test("professor cadastra um aluno, que entra com a matrícula e troca a senha", 
   browser,
 }) => {
   await professor.getByRole("tab", { name: "Alunos" }).click();
+  await expect(professor.getByRole("button", { name: "Novo aluno" })).toBeVisible();
   // Ana se cadastrou sozinha: o professor não altera a conta dela.
   const ana = professor.getByRole("listitem").filter({ hasText: "Ana" });
   await expect(ana).toContainText("Conta criada pelo aluno");
