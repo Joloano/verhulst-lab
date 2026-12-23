@@ -1,0 +1,44 @@
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict
+
+from app.api.deps import CurrentUser
+from app.services.math_parser import MathParseError, parse_equation
+
+router = APIRouter(prefix="/math", tags=["math"])
+
+
+class ParseRequest(BaseModel):
+    latex: str
+
+
+class ParameterOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    default: float
+    min: float
+    max: float
+    step: float
+
+
+class ParsedMathOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    equation_type: Literal["ODE_1ST", "EXPLICIT_FN"]
+    dependent_var: str
+    independent_var: str
+    rhs_expression: str
+    analytic_closed_form: str | None
+    detected_parameters: list[ParameterOut]
+
+
+# `def` síncrono: o SymPy ocupa CPU e roda no threadpool, sem travar o event loop.
+@router.post("/parse")
+def parse_math(request: Request, payload: ParseRequest, user: CurrentUser) -> ParsedMathOut:
+    request.app.state.math_limiter.check(str(user.id))
+    try:
+        return ParsedMathOut.model_validate(parse_equation(payload.latex))
+    except MathParseError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
