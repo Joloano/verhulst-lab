@@ -24,6 +24,7 @@ RUN useradd --system --uid 10001 verhulst && install -d -o verhulst /srv/storage
 USER verhulst
 
 EXPOSE 8000
-HEALTHCHECK --interval=15s --timeout=3s --start-period=20s CMD \
-  ["python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+HEALTHCHECK --interval=15s --timeout=6s --start-period=20s CMD ["python", "-c", \
+  "from http.client import HTTPConnection as C; c = C('127.0.0.1', 8000, timeout=5); c.request('GET', '/health'); exit(c.getresponse().status != 200)"]
+# O nginx já registra os acessos. Aqui ficam só a auditoria e os erros.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]

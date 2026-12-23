@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.core.audit import audit
+from app.core.audit import audit, start_command_logging
 from app.core.config import get_settings
 from app.services.accounts import find_by_login
 from app.services.password_reset import create_reset, reset_link
@@ -38,6 +38,7 @@ def main() -> int:
     if not get_settings().public_url:
         print("Defina PUBLIC_URL com o endereço do sistema.")
         return 2
+    start_command_logging()
     link = asyncio.run(recovery_link(sys.argv[1]))
     if link is None:
         print("Conta não encontrada.")
