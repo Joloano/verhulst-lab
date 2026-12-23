@@ -1,0 +1,61 @@
+import type { Role, User } from "./classrooms";
+import { request, sendJson } from "./client";
+import { session, type Tokens } from "./session";
+
+/** `login` é o SIAPE, a matrícula ou o e-mail. */
+export const login = (body: { login: string; password: string }) =>
+  sendJson<Tokens>("/auth/login", body);
+
+export interface AccountData {
+  name: string;
+  registration: string;
+  email: string;
+}
+
+export interface Registration extends AccountData {
+  password: string;
+  role: Role;
+  /** Código que a escola entrega aos professores, quando exigido. */
+  professor_code: string;
+}
+
+export const fetchSignupRules = () => request<{ professor_code_required: boolean }>("/auth/signup");
+export const register = (body: Registration) => sendJson<Tokens>("/auth/register", body);
+/** Encerra a sessão no servidor; sem rede, ao menos esquece o acesso neste navegador. */
+export async function signOut(): Promise<void> {
+  await request<void>("/auth/logout", { method: "POST" }).catch(() => undefined);
+  session.set(null);
+}
+
+export const fetchMe = () => request<User>("/auth/me");
+export const updateAccount = (body: AccountData & { current_password: string }) =>
+  sendJson<User>("/auth/me", body, "PATCH");
+export const changePassword = (body: { current_password: string; new_password: string }) =>
+  sendJson<Tokens>("/auth/me/password", body);
+export const deleteAccount = (current_password: string) =>
+  sendJson<void>("/auth/me/delete", { current_password });
+
+export interface Student {
+  id: string;
+  name: string;
+  registration: string | null;
+  email: string | null;
+  /** Conta criada por este professor, que por isso pode alterá-la. */
+  managed: boolean;
+  must_change_password: boolean;
+}
+
+const path = (classroomId: string, studentId = "") =>
+  `/classrooms/${classroomId}/students${studentId && `/${studentId}`}`;
+
+export const listStudents = (classroomId: string) => request<Student[]>(path(classroomId));
+export const createStudent = (classroomId: string, body: AccountData) =>
+  sendJson<{ student: Student; temporary_password: string }>(path(classroomId), body);
+export const updateStudent = (classroomId: string, id: string, body: AccountData) =>
+  sendJson<Student>(path(classroomId, id), body, "PATCH");
+export const resetStudentPassword = (classroomId: string, id: string) =>
+  request<{ temporary_password: string }>(`${path(classroomId, id)}/reset-password`, {
+    method: "POST",
+  });
+export const removeStudent = (classroomId: string, id: string) =>
+  request<{ account_deleted: boolean }>(path(classroomId, id), { method: "DELETE" });

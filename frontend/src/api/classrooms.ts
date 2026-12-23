@@ -1,0 +1,128 @@
+import { request, sendForm, sendJson } from "./client";
+
+export type Role = "PROFESSOR" | "STUDENT";
+
+export interface Author {
+  id: string;
+  name: string;
+  role: Role;
+}
+
+export interface User extends Author {
+  /** SIAPE ou matrícula; nulo em contas anteriores a este campo. */
+  registration: string | null;
+  email: string | null;
+  must_change_password: boolean;
+  /** Professor que cadastrou o aluno. */
+  created_by_id: string | null;
+}
+
+export interface Classroom {
+  id: string;
+  title: string;
+  description: string;
+  invite_code: string;
+  professor: Author;
+}
+
+export interface Attachment {
+  id: string;
+  original_filename: string;
+  mime_type: string;
+  size_bytes: number;
+  page_count: number | null;
+}
+
+export interface Exercise {
+  type: "EXERCISE";
+  id: string;
+  classroom_id: string;
+  author: Author;
+  title: string;
+  statement_md: string;
+  canonical_latex: string | null;
+  default_params: Record<string, unknown>;
+  attachments: Attachment[];
+  created_at: string;
+}
+
+export type SubmissionKind = "INTERACTIVE" | "PDF" | "IMAGE";
+export type Visibility = "CLASS_FEED" | "PRIVATE";
+
+export interface Submission {
+  type: "SUBMISSION";
+  id: string;
+  classroom_id: string;
+  exercise_id: string | null;
+  author: Author;
+  kind: SubmissionKind;
+  title: string;
+  steps_md: string;
+  equation_latex: string | null;
+  params_json: Record<string, unknown>;
+  visibility: Visibility;
+  attachments: Attachment[];
+  comment_count: number;
+  created_at: string;
+}
+
+export type FeedItem = Exercise | Submission;
+export type FeedKind = "all" | "exercises" | "files" | "interactive";
+
+export interface FeedPage {
+  items: FeedItem[];
+  next_cursor: string | null;
+}
+
+export interface Comment {
+  id: string;
+  author: Author;
+  body: string;
+  created_at: string;
+}
+
+export const listClassrooms = () => request<Classroom[]>("/classrooms");
+export const createClassroom = (body: { title: string; description: string }) =>
+  sendJson<Classroom>("/classrooms", body);
+export const joinClassroom = (invite_code: string) =>
+  sendJson<Classroom>("/classrooms/join", { invite_code });
+export const rotateInviteCode = (id: string) =>
+  request<Classroom>(`/classrooms/${id}/invite-code`, { method: "POST" });
+
+export function fetchFeed(classroomId: string, kind: FeedKind, cursor?: string | null) {
+  const query = new URLSearchParams({ kind, ...(cursor ? { cursor } : {}) });
+  return request<FeedPage>(`/classrooms/${classroomId}/feed?${query}`);
+}
+
+export interface ExerciseDraft {
+  title: string;
+  statement_md: string;
+  canonical_latex: string;
+  file: File | null;
+}
+
+export const createExercise = (classroomId: string, draft: ExerciseDraft) =>
+  sendForm<Exercise>(`/classrooms/${classroomId}/exercises`, { ...draft });
+export const updateExercise = (id: string, { file: _, ...changes }: ExerciseDraft) =>
+  sendJson<Exercise>(`/exercises/${id}`, changes, "PATCH");
+
+export const fetchAttachment = (id: string) => request<Attachment>(`/attachments/${id}`);
+
+export interface SubmissionDraft {
+  kind: SubmissionKind;
+  title: string;
+  visibility: Visibility;
+  exercise_id?: string | null;
+  steps_md?: string;
+  equation_latex?: string;
+  params_json?: string;
+  file?: File | null;
+}
+
+export const createSubmission = (classroomId: string, draft: SubmissionDraft) =>
+  sendForm<Submission>(`/classrooms/${classroomId}/submissions`, { ...draft });
+
+export const listComments = (submissionId: string) =>
+  request<Comment[]>(`/submissions/${submissionId}/comments`);
+export const addComment = (submissionId: string, body: string) =>
+  sendJson<Comment>(`/submissions/${submissionId}/comments`, { body });
