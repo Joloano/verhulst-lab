@@ -80,3 +80,18 @@ it("rotula os equilíbrios e orienta o fluxo na linha de fase", () => {
     marker: { symbol: ["triangle-right", "triangle-left"] },
   });
 });
+
+it("simula o movimento de segunda ordem e o mostra no plano de fase", () => {
+  const spring: ParsedEquation = {
+    equation_type: "ODE_2ND", dependent_var: "x", independent_var: "t",
+    rhs_expression: "-b*x_dot/m - k*x/m", analytic_closed_form: null, detected_parameters: [],
+  };
+  const result = simulate(spring, { values: { m: 2, b: 2, k: 50 }, y0: 10, v0: 0, dt: 0.01, tMax: 6 });
+  if (!result.ok || result.data.kind !== "motion") throw new Error("movimento esperado");
+  const rows = Object.fromEntries(diagnosticRows(spring, result.data).map((r) => [r.label, r.value]));
+  expect(rows["Movimento"]).toContain("subamortecido");
+  expect(rows["Período"]).toMatch(/^t = 1,26/);
+  expect(result.data.errors?.rk4?.max).toBeLessThan(1e-4);
+  const figure = buildFigure(spring, result.data, { ...DEFAULT_SNAPSHOT, view: "phase", latex: "l" });
+  expect(figure.data.map((trace) => trace.name)).toEqual(["Direções", "Movimento (RK4)", "Início"]);
+});

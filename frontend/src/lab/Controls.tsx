@@ -66,7 +66,8 @@ function NumberSlider({ spec, meaning, value, onChange }: SliderProps) {
 export function Controls({ lab }: { lab: Laboratory }) {
   const { equation, snapshot, update, setValue } = lab;
   if (!equation) return null;
-  const isOde = equation.equation_type === "ODE_1ST";
+  const isOde = equation.equation_type !== "EXPLICIT_FN";
+  const isMotion = equation.equation_type === "ODE_2ND";
   return (
     <div>
       {equation.detected_parameters.map((spec) => (
@@ -82,11 +83,20 @@ export function Controls({ lab }: { lab: Laboratory }) {
         <>
           <NumberSlider
             key={`${equation.rhs_expression}:y0`}
-            spec={{ name: `${equation.dependent_var}0`, default: 10, min: 0, max: 200, step: 0.5 }}
+            spec={{ name: `${equation.dependent_var}0`, default: 10, min: isMotion ? -20 : 0, max: isMotion ? 20 : 200, step: isMotion ? 0.1 : 0.5 }}
             meaning="valor inicial"
             value={snapshot.y0}
             onChange={(y0) => update({ y0 })}
           />
+          {isMotion && (
+            <NumberSlider
+              key={`${equation.rhs_expression}:v0`}
+              spec={{ name: "v0", default: 0, min: -10, max: 10, step: 0.1 }}
+              meaning="velocidade inicial"
+              value={snapshot.v0}
+              onChange={(v0) => update({ v0 })}
+            />
+          )}
           <NumberSlider
             key={`${equation.rhs_expression}:dt`}
             spec={{ name: "dt", default: 0.5, min: 0.01, max: 5, step: 0.01 }}

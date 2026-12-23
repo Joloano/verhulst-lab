@@ -23,8 +23,10 @@ export function buildReport(
   const { status, equation, result, figure, snapshot } = lab;
   if (status !== "ready" || !equation || !result?.ok || !figure) return null;
   const parameters = Object.entries(snapshot.values);
-  if (equation.equation_type === "ODE_1ST") {
-    parameters.push([`${equation.dependent_var}0`, snapshot.y0], ["dt", snapshot.dt]);
+  if (equation.equation_type !== "EXPLICIT_FN") {
+    parameters.push([`${equation.dependent_var}0`, snapshot.y0]);
+    if (equation.equation_type === "ODE_2ND") parameters.push(["v0", snapshot.v0]);
+    parameters.push(["dt", snapshot.dt]);
   }
   parameters.push(["t_max", snapshot.tMax]);
   return {

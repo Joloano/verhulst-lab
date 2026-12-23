@@ -65,10 +65,10 @@ export function useLaboratory(initial: Partial<LabSnapshot> = {}): Laboratory {
     return Object.fromEntries(defaults ?? []) as Record<string, number>;
   }, [equation, snapshot.values]);
 
-  const { y0, dt, tMax, view, curves } = snapshot;
+  const { y0, v0, dt, tMax, view, curves } = snapshot;
   const result = useMemo(
-    () => equation && simulate(equation, { values, y0, dt, tMax }),
-    [equation, values, y0, dt, tMax],
+    () => equation && simulate(equation, { values, y0, v0, dt, tMax }),
+    [equation, values, y0, v0, dt, tMax],
   );
   const parsedLatex = parsed?.latex ?? "";
   const figure = useMemo(

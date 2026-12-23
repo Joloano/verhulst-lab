@@ -27,7 +27,7 @@ class ParameterOut(BaseModel):
 class ParsedMathOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    equation_type: Literal["ODE_1ST", "EXPLICIT_FN"]
+    equation_type: Literal["ODE_1ST", "ODE_2ND", "EXPLICIT_FN"]
     dependent_var: str
     independent_var: str
     rhs_expression: str

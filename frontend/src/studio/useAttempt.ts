@@ -22,7 +22,7 @@ export interface AttemptCheck {
 }
 
 /** Parece solução ou equação diferencial, então um erro de escrita merece ser explicado. */
-const LOOKS_CHECKABLE = /^\s*\{?\s*(?:\\frac\s*\{\s*(?:d|\\differentialD)|\\dot|[A-Za-z]\s*(?:'|=|\(|\\left\())/;
+const LOOKS_CHECKABLE = /^\s*\{?\s*(?:\\frac\s*\{\s*(?:d|\\differentialD)|\\d{1,2}ot|[A-Za-z]\s*(?:'|=|\(|\\left\())/;
 
 /** Conferência de um passo. Lido uma vez, é reavaliado aqui quando os controles mudam. */
 export function useAttempt(lab: Laboratory): AttemptCheck {
@@ -30,12 +30,12 @@ export function useAttempt(lab: Laboratory): AttemptCheck {
   const [pendingId, setPendingId] = useState<number | null>(null);
   const latest = useRef(0);
   const { equation, result, snapshot } = lab;
-  const { y0, tMax } = snapshot;
+  const { y0, v0, tMax } = snapshot;
   const values = JSON.stringify(snapshot.values);
 
   const verdict = useMemo((): Verdict | null => {
     if (!attempt) return null;
-    if (!equation || !result?.ok || result.data.kind !== "ode") {
+    if (!equation || !result?.ok || result.data.kind === "explicit") {
       return {
         status: "unsupported",
         title: "Falta a equação diferencial",
@@ -51,9 +51,9 @@ export function useAttempt(lab: Laboratory): AttemptCheck {
         curve: null,
       };
     }
-    const inputs = { values: JSON.parse(values) as Record<string, number>, y0, tMax };
+    const inputs = { values: JSON.parse(values) as Record<string, number>, y0, v0, tMax };
     return evaluateAttempt(equation, attempt.parsed, inputs, result.data.bounds);
-  }, [attempt, equation, result, values, y0, tMax]);
+  }, [attempt, equation, result, values, y0, v0, tMax]);
 
   const clear = useCallback(() => {
     latest.current += 1;

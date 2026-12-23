@@ -2,7 +2,7 @@ import type { ParsedEquation } from "../api/math";
 import type { ErrorMetrics } from "../engine/integrators";
 import { formatNumber } from "../format";
 import { STABILITY } from "./figure";
-import type { Simulation } from "./simulation";
+import type { MotionSimulation, Simulation } from "./simulation";
 
 export interface DiagnosticRow {
   label: string;
@@ -19,6 +19,29 @@ const minMax = (values: number[]): [number, number] =>
     [Infinity, -Infinity],
   );
 
+const REGIMES = {
+  undamped: "sem amortecimento: oscila para sempre",
+  under: "subamortecido: oscila e se acalma",
+  critical: "amortecimento crítico: volta sem oscilar, o mais rápido possível",
+  over: "superamortecido: volta devagar, sem oscilar",
+  unstable: "instável: afasta-se do equilíbrio",
+} as const;
+
+function motionRows(equation: ParsedEquation, sim: MotionSimulation): DiagnosticRow[] {
+  const { dependent_var: y, independent_var: t } = equation;
+  const rows: DiagnosticRow[] = [];
+  if (sim.linear) {
+    const { regime, period, rest } = sim.linear;
+    rows.push({ label: "Movimento", value: REGIMES[regime] });
+    rows.push({ label: "Equilíbrio", value: `${y} = ${formatNumber(rest)}` });
+    if (period !== null) rows.push({ label: "Período", value: `${t} = ${formatNumber(period)}` });
+  } else {
+    const [low, high] = minMax(sim.rk4.y);
+    rows.push({ label: "Alcance", value: `de ${formatNumber(low)} a ${formatNumber(high)}` });
+  }
+  return rows;
+}
+
 export function diagnosticRows(equation: ParsedEquation, sim: Simulation): DiagnosticRow[] {
   if (sim.kind === "explicit") {
     const { y } = sim.curve;
@@ -34,8 +57,10 @@ export function diagnosticRows(equation: ParsedEquation, sim: Simulation): Diagn
   }
 
   const { dependent_var: y, independent_var: t } = equation;
-  const rows: DiagnosticRow[] = [];
-  if (sim.phase) {
+  const rows: DiagnosticRow[] = sim.kind === "motion" ? motionRows(equation, sim) : [];
+  if (sim.kind === "motion") {
+    // As linhas próprias do movimento já estão acima.
+  } else if (sim.phase) {
     const equilibria = sim.phase.equilibria.map(
       (e) => `${y} = ${formatNumber(e.y)} (${STABILITY[e.stability].label})`,
     );

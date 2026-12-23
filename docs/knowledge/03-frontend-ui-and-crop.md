@@ -26,6 +26,7 @@ Regras visuais estritas:
 - **Enunciado do exercício:** editor visual (`writing/VisualEditor.tsx`), sem código à mostra. `$` digitado é sempre cifrão; fórmulas entram por `Inserir conta` ou `Conta à mão`. Formato novo precisa existir em `writing/richMarkdown.ts` e em `export/PdfMarkdown.tsx`.
 - **Estúdio de Resolução Rápida (Split-pane assimétrico 42% / 58%):**
   - Esquerda: enunciado do exercício (colapsável), editor de equação (`MathLive`), passos de resolução em blocos (conta digitada, conta à mão ou explicação), cada conta com `Conferir` e controles numéricos (`r`, `K`, `P0`, `dt`, intervalo `t_max`).
+  - Segunda ordem: controle da velocidade inicial, `Plano de Fase` no lugar de linha de fase e campo, e classificação do amortecimento. A solução exata existe para coeficientes constantes sem força variável (`engine/secondOrder.ts`).
   - Conferência (`lab/attempt.ts`): testa a solução final na equação e na condição inicial, com os valores atuais, e desenha "Sua solução" em `#7A4FA3`. Integrais e formas implícitas não são conferidas.
   - Arraste dos controles: `lab/preview.ts` desenha em canvas e o Plotly refaz ao parar. Mudou a aparência em `lab/figure.ts`? Atualize os dois.
   - Direita: abas de visualização (`Evolução P(t)` | `Linha de Fase` | `Campo de Direções`), toggles de curvas (`Analítica`, `RK4`, `Euler`), tabela compacta de diagnóstico (equilíbrios, inflexão, erro máximo Euler vs RK4).

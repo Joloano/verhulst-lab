@@ -27,7 +27,7 @@ GREEK = frozenset(
     "tau phi varphi chi psi omega Gamma Delta Theta Lambda Xi Phi Psi Omega".split()
 )
 
-EquationType = Literal["ODE_1ST", "EXPLICIT_FN"]
+EquationType = Literal["ODE_1ST", "ODE_2ND", "EXPLICIT_FN"]
 
 
 class MathParseError(ValueError):
@@ -104,6 +104,7 @@ _REPLACEMENTS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]
     (re.compile(r"\\op\{d\}|\\differentialD(?![A-Za-z])"), "d"),
     (re.compile(r"\\op\{e\}|\\exponentialE(?![A-Za-z])"), "e"),
     (re.compile(r"\\[lr]vert(?![A-Za-z])"), "|"),
+    (re.compile(r"\^\s*\{\s*\\prime\s*\\prime\s*\}|\^?\s*\{?\\doubleprime\}?"), "''"),
     (re.compile(r"\^\s*\{\s*\\prime\s*\}|\^\s*\\prime(?![A-Za-z])|\\prime(?![A-Za-z])|’"), "'"),
     # Vírgula decimal. Nenhuma função aceita dois argumentos, então ela não tem outro sentido.
     (re.compile(r"(\d)\s*(?:\{,\}|,)\s*(\d)"), r"\1.\2"),
@@ -175,10 +176,55 @@ class Token:
     value: str
 
 
-def _tokenize(text: str) -> Iterator[Token]:
+# Derivadas de uma equação de segunda ordem, trocadas por um caractere antes da leitura. São de
+# uso privado do Unicode: o texto do usuário não pode contê-las.
+_SECOND, _FIRST = "\ue002", "\ue001"
+_TWO = r"\^\s*(?:\{\s*2\s*\}|2)\s*"
+_LETTER = r"([A-Za-z])\s*"
+_AT = r"(?:\(\s*([A-Za-z])\s*\))?"
+_SECOND_FORMS = [
+    re.compile(rf"\\frac\s*\{{\s*d\s*{_TWO}{_LETTER}\}}\s*\{{\s*d\s*{_LETTER}{_TWO}\}}"),
+    re.compile(rf"{_LETTER}'\s*'\s*{_AT}"),
+    re.compile(rf"\\ddot\s*\{{?\s*{_LETTER}\}}?\s*{_AT}"),
+]
+
+
+def rate_name(dependent: str) -> str:
+    """Nome da primeira derivada nas expressões devolvidas ao cliente."""
+    return f"{dependent}_dot"
+
+
+def _mark_derivatives(text: str) -> tuple[str, str, str | None] | None:
+    """Troca as derivadas por marcas e devolve também as variáveis; `None` se não há segunda."""
+    found = next((m for form in _SECOND_FORMS if (m := form.search(text))), None)
+    if found is None:
+        return None
+    dependent, independent = found[1], found[2]
+    for form in _SECOND_FORMS:
+        for match in form.finditer(text):
+            if match[1] != dependent:
+                raise MathParseError("Use uma única função incógnita na equação.")
+            independent = independent or match[2]
+        text = form.sub(f" {_SECOND} ", text)
+    y = re.escape(dependent)
+    first = [
+        rf"\\frac\s*\{{\s*d\s*{y}\s*\}}\s*\{{\s*d\s*{_LETTER}\}}",
+        rf"{y}\s*'\s*{_AT}",
+        rf"\\dot\s*\{{?\s*{y}\s*\}}?\s*{_AT}",
+    ]
+    for pattern in first:
+        text = re.sub(pattern, f" {_FIRST} ", text)
+    return text, dependent, independent
+
+
+def _tokenize(text: str, dependent: str = "") -> Iterator[Token]:
     position = 0
     text = text.rstrip()
     while position < len(text):
+        if dependent and (mark := text[position:].lstrip()[:1]) in (_FIRST, _SECOND):
+            position = text.index(mark, position) + 1
+            yield Token("sym", rate_name(dependent) + ("" if mark == _FIRST else "2"))
+            continue
         match = _TOKEN.match(text, position)
         if match is None:
             raise MathParseError(f"Caractere não permitido: {text[position:].strip()[:1]!r}.")
@@ -671,6 +717,8 @@ _KNOWN_PARAMETERS = {
     "a": Parameter("a", 0.3, 0, 0.99, 0.01),
     "w": Parameter("w", 1, 0, 10, 0.1),
     "omega": Parameter("omega", 1, 0, 10, 0.1),
+    # Massa: negativa ou nula não faz sentido e dividiria por zero.
+    "m": Parameter("m", 1, 0.1, 20, 0.1),
 }
 
 
@@ -692,12 +740,57 @@ def _independent(explicit: str | None, dependent: str, symbols: list[str]) -> st
     return next((v for v in ("t", "x") if v in symbols and v != dependent), "t")
 
 
+def _parse_second_order(text: str, dependent: str, explicit: str | None) -> ParsedEquation:
+    """Isola a segunda derivada: `mx'' + bx' + kx = F` vira `x'' = (F - bx' - kx)/m`."""
+    sides = text.split("=")
+    if len(sides) != 2:
+        raise MathParseError("A equação precisa ter exatamente um sinal de igual.")
+    trees = [_Parser(list(_tokenize(side, dependent)), dependent).parse() for side in sides]
+    rate = rate_name(dependent)
+    symbols = list(
+        dict.fromkeys(n.name for tree in trees for n in _walk(tree) if isinstance(n, Sym))
+    )
+    independent = _independent(explicit, dependent, symbols)
+    if dependent == independent or "e" in (dependent, independent):
+        raise MathParseError("Escolha letras diferentes para as variáveis, exceto 'e'.")
+    names = [n for n in symbols if n not in (dependent, independent, rate, f"{rate}2")]
+    if len(names) > MAX_PARAMETERS:
+        raise MathParseError(f"A equação tem mais de {MAX_PARAMETERS} parâmetros.")
+
+    if trees[0] == Sym(f"{rate}2") and not any(
+        isinstance(n, Sym) and n.name == f"{rate}2" for n in _walk(trees[1])
+    ):
+        expression: str | None = to_expression(trees[1])
+    else:
+        second = sp.Symbol(f"{rate}2", positive=True)
+        difference = sp.expand(to_sympy(trees[0]) - to_sympy(trees[1]))
+        slope = difference.coeff(second, 1)
+        rest = difference.subs(second, 0)
+        if slope == 0 or sp.expand(difference - slope * second - rest) != 0 or slope.has(second):
+            raise MathParseError("Não foi possível isolar a segunda derivada.")
+        expression = _render(sp.expand(-rest / slope))
+    if expression is None:
+        raise MathParseError("Não foi possível isolar a segunda derivada.")
+    return ParsedEquation(
+        equation_type="ODE_2ND",
+        dependent_var=dependent,
+        independent_var=independent,
+        rhs_expression=expression,
+        analytic_closed_form=None,
+        detected_parameters=_parameters(names),
+    )
+
+
 def parse_equation(latex: str) -> ParsedEquation:
     if len(latex) > MAX_LATEX_LENGTH:
         raise MathParseError(f"A equação passa do limite de {MAX_LATEX_LENGTH} caracteres.")
+    if _FIRST in latex or _SECOND in latex:
+        raise MathParseError("Caractere não permitido.")
     text = _normalize(latex)
     if not text:
         raise MathParseError("Informe uma equação.")
+    if (marked := _mark_derivatives(text)) is not None:
+        return _parse_second_order(*marked)
     sides = text.split("=")
     if len(sides) != 2:
         raise MathParseError("A equação precisa ter exatamente um sinal de igual.")

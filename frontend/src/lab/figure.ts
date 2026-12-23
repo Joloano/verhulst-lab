@@ -5,7 +5,7 @@ import type { Trajectory } from "../engine/integrators";
 import type { Equilibrium } from "../engine/phase";
 import { formatNumber } from "../format";
 import { COLORS, FONT_SANS } from "../theme";
-import type { OdeSimulation, Simulation } from "./simulation";
+import type { MotionSimulation, OdeSimulation, Simulation } from "./simulation";
 import type { LabSnapshot } from "./snapshot";
 
 export interface Figure {
@@ -18,7 +18,7 @@ const MAX_DRAWN_POINTS = 1000;
 /** Até aqui os passos de Euler aparecem como marcadores, para tornar o `dt` visível. */
 const MAX_STEP_MARKERS = 60;
 
-function thin({ t, y }: Trajectory): { x: number[]; y: number[] } {
+function thin({ t, y }: Pick<Trajectory, "t" | "y">): { x: number[]; y: number[] } {
   const stride = Math.ceil(t.length / MAX_DRAWN_POINTS);
   if (stride <= 1) return { x: t, y };
   const keep = (_: number, i: number) => i % stride === 0 || i === t.length - 1;
@@ -165,23 +165,54 @@ function phaseLine(sim: OdeSimulation): Data[] {
   ];
 }
 
-function directions(sim: OdeSimulation): Data[] {
+function segmentsTrace(field: OdeSimulation["field"]): Data {
   const x: (number | null)[] = [];
   const y: (number | null)[] = [];
-  for (const s of sim.field) {
+  for (const s of field) {
     x.push(s.t - s.dt, s.t + s.dt, null);
     y.push(s.y - s.dy, s.y + s.dy, null);
   }
+  return {
+    type: "scatter",
+    mode: "lines",
+    name: "Direções",
+    x,
+    y,
+    line: { color: COLORS.muted, width: 1.2 },
+    hoverinfo: "skip",
+  };
+}
+
+/** Posição na horizontal e velocidade na vertical: a órbita mostra o tipo de movimento. */
+function phasePlane(sim: MotionSimulation): Data[] {
+  const { y, v } = sim.rk4;
+  const orbit = thin({ t: y, y: v });
   return [
+    ...(sim.flow.length > 0 ? [segmentsTrace(sim.flow)] : []),
     {
       type: "scatter",
       mode: "lines",
-      name: "Direções",
-      x,
-      y,
-      line: { color: COLORS.muted, width: 1.2 },
-      hoverinfo: "skip",
+      name: "Movimento (RK4)",
+      ...orbit,
+      line: { color: COLORS.rk4, width: 2.5 },
     },
+    {
+      type: "scatter",
+      mode: "text+markers",
+      name: "Início",
+      x: y.slice(0, 1),
+      y: v.slice(0, 1),
+      text: ["início"],
+      textposition: "top right",
+      textfont: { color: COLORS.text },
+      marker: { symbol: "circle", size: 10, color: COLORS.rk4 },
+    },
+  ];
+}
+
+function directions(sim: OdeSimulation): Data[] {
+  return [
+    segmentsTrace(sim.field),
     {
       type: "scatter",
       mode: "lines",
@@ -200,6 +231,10 @@ export function buildFigure(
   const { dependent_var: y, independent_var: t } = equation;
   const { tMin, tMax, yMin, yMax } = sim.bounds;
   const revision = `${view}:${latex}`;
+  if (sim.kind === "motion" && view !== "evolution") {
+    const layout = baseLayout(y, `d${y}/d${t}`, [yMin, yMax], sim.speeds, revision);
+    return { data: phasePlane(sim), layout: { ...layout, showlegend: false } };
+  }
   if (sim.kind === "ode" && view === "phase" && sim.phase) {
     const finite = sim.phase.rate.filter(Number.isFinite);
     const low = Math.min(0, ...finite);
