@@ -10,10 +10,13 @@ import pytest
 from alembic.config import Config
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pwdlib import PasswordHash
+from pwdlib.hashers.argon2 import Argon2Hasher
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import command
+from app.core import security
 from app.core.config import Settings, get_settings
 from app.db.models import Base
 from app.main import create_app
@@ -27,6 +30,13 @@ async def _execute(url: str, *statements: str) -> None:
         for statement in statements:
             await connection.execute(text(statement))
     await engine.dispose()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def cheap_password_hash() -> None:
+    """O Argon2 é lento de propósito; os testes usam o custo mínimo."""
+    security._hasher = PasswordHash((Argon2Hasher(time_cost=1, memory_cost=8, parallelism=1),))
+    security._DUMMY_HASH = security._hasher.hash("senha-inexistente")
 
 
 def alembic_config() -> Config:
