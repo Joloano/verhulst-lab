@@ -51,6 +51,10 @@ O professor recebe um roteiro por aula, abre uma de cada vez e vê as previsões
 
 ![Painel com o progresso e as previsões da turma](docs/images/turma.png)
 
+### Tirar dúvidas
+
+Cada aluno tem uma conversa particular com o professor, com fórmulas formatadas. O professor vê primeiro quem espera resposta há mais tempo.
+
 ### Criar exercícios
 
 O professor escreve o enunciado em um editor visual, com negrito, listas e fórmulas já formatadas, e a turma vê exatamente o mesmo.

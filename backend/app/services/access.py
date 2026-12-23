@@ -34,6 +34,20 @@ async def owned_classroom(db: AsyncSession, user: User, classroom_id: UUID) -> C
     return classroom
 
 
+async def conversation_student(
+    db: AsyncSession, user: User, classroom_id: UUID, student_id: UUID
+) -> User:
+    """Dono da conversa, se quem pede é ele ou o professor da turma."""
+    classroom = await member_classroom(db, user, classroom_id)
+    if user.id not in (student_id, classroom.professor_id):
+        raise Forbidden("Esta conversa é particular.")
+    student = await db.get(User, student_id)
+    member = await db.get(ClassroomMember, (classroom_id, student_id))
+    if student is None or member is None or student_id == classroom.professor_id:
+        raise NotFound("Aluno não encontrado nesta turma.")
+    return student
+
+
 async def readable_exercise(db: AsyncSession, user: User, exercise_id: UUID) -> Exercise:
     exercise = await db.get(Exercise, exercise_id)
     if exercise is None:

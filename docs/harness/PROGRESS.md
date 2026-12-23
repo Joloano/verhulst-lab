@@ -112,6 +112,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Passos da resolução em blocos visuais, guardados em Markdown com `$$` | O aluno não precisa saber LaTeX, e o conteúdo antigo continua válido |
 | 2026-12-23 | A solução do aluno é conferida derivando-a numericamente no navegador (`engine/verify.ts`) | Aceita qualquer forma equivalente, inclusive de equações sem solução conhecida pelo sistema |
 | 2026-12-23 | Enunciado em editor visual (TipTap), guardado em Markdown | O professor vê o que a turma verá; exercícios antigos continuam válidos |
+| 2026-12-23 | Dúvidas em conversa particular por aluno e turma, atualizada a cada 8 s | Dúvida exposta à turma inibe quem mais precisa; a consulta periódica dispensa WebSocket |
+| 2026-12-23 | Encerrar a conta apaga as dúvidas do aluno | São particulares, diferente do que ele publica no mural |
 
 ## Ainda não verificado
 

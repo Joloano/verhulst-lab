@@ -24,7 +24,14 @@ export function useResource<T>(key: string | null, load: () => Promise<T>): Reso
     let active = true;
     loader.current().then(
       (data) => active && setState({ key, data, error: null }),
-      (error: unknown) => active && setState({ key, data: null, error: errorMessage(error) }),
+      (error: unknown) =>
+        active &&
+        // Falhou ao recarregar: o que já estava na tela continua disponível.
+        setState((last) => ({
+          key,
+          data: last?.key === key ? last.data : null,
+          error: errorMessage(error),
+        })),
     );
     return () => {
       active = false;
@@ -39,6 +46,25 @@ export function useResource<T>(key: string | null, load: () => Promise<T>): Reso
     loading: key !== null && current === null,
     reload,
   };
+}
+
+/** Repete `action` enquanto a página está visível, e assim que ela volta a ficar. */
+export function usePolling(action: () => void, milliseconds: number) {
+  const latest = useRef(action);
+  useEffect(() => {
+    latest.current = action;
+  });
+  useEffect(() => {
+    const run = () => {
+      if (document.visibilityState === "visible") latest.current();
+    };
+    const timer = setInterval(run, milliseconds);
+    document.addEventListener("visibilitychange", run);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", run);
+    };
+  }, [milliseconds]);
 }
 
 /** Executa uma ação assíncrona com estado de envio e mensagem de erro. */

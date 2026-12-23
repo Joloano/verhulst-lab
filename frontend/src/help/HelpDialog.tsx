@@ -12,6 +12,18 @@ const LEARN: Task = {
     "Na aba Aulas, responda uma etapa por vez. Errar faz parte: cada resposta traz um retorno, e há dicas. O que você descobre fica anotado no quadro ao lado.",
 };
 
+const ASK: Task = {
+  title: "Tirar uma dúvida",
+  steps:
+    "Na aba Dúvidas, escreva ao professor; só vocês dois veem a conversa. Em um exercício do Mural, o botão Tirar dúvida já cita qual é.",
+};
+
+const ANSWER: Task = {
+  title: "Responder dúvidas",
+  steps:
+    "O número na aba Dúvidas mostra as mensagens novas. Quem espera resposta aparece primeiro, e cada conversa é particular.",
+};
+
 const TEACH: Task = {
   title: "Conduzir as aulas",
   steps:
@@ -59,7 +71,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function HelpDialog({ role, onClose }: { role: Role; onClose: () => void }) {
-  const tasks = role === "PROFESSOR" ? [TEACH, PROFESSOR, WRITE, ...COMMON] : [LEARN, ...COMMON];
+  const tasks = role === "PROFESSOR" ? [TEACH, PROFESSOR, WRITE, ANSWER, ...COMMON] : [LEARN, ASK, ...COMMON];
   return (
     <Dialog title="Como fazer" onClose={onClose}>
       <dl className="space-y-3 text-sm">

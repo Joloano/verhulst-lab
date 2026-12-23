@@ -7,9 +7,9 @@ import { Brand } from "../ui/Brand";
 import { Tabs } from "../ui/Tabs";
 import { InviteCode } from "./InviteCode";
 
-export type Section = "aulas" | "mural" | "estudio" | "graficos" | "alunos";
+export type Section = "aulas" | "duvidas" | "mural" | "estudio" | "graficos" | "alunos";
 
-// Entre 1024 e 1360 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
+// Entre 1024 e 1456 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
 const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
   { id: "aulas", label: "Aulas" },
   { id: "mural", label: "Mural" },
@@ -25,11 +25,27 @@ const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
 ];
 const STUDENTS = { id: "alunos", label: "Alunos" } as const;
 
+function DoubtsLabel({ unread }: { unread: number }) {
+  return (
+    <>
+      Dúvidas{" "}
+      {unread > 0 && (
+        <span className="num rounded-full bg-chalk-yellow px-1.5 py-0.5 text-xs font-medium text-wood-dark">
+          {unread > 99 ? "99+" : unread}
+          <span className="sr-only">{unread === 1 ? " nova" : " novas"}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
 interface Props {
   user: User;
   classrooms: Classroom[];
   classroom: Classroom | null;
   section: Section;
+  /** Mensagens não lidas no espaço de dúvidas. */
+  unread: number;
   onSection: (section: Section) => void;
   onClassroom: (id: string) => void;
   onAddClassroom: () => void;
@@ -45,7 +61,11 @@ const barButton =
 export function TopBar(props: Props) {
   const { user, classrooms, classroom, section, onSection, onClassroom, onAddClassroom } = props;
   const addLabel = user.role === "PROFESSOR" ? "Nova turma" : "Entrar em turma";
-  const sections = classroom?.professor.id === user.id ? [...SECTIONS, STUDENTS] : SECTIONS;
+  const common = [
+    ...SECTIONS,
+    { id: "duvidas" as const, label: <DoubtsLabel unread={props.unread} /> },
+  ];
+  const sections = classroom?.professor.id === user.id ? [...common, STUDENTS] : common;
   return (
     <header className="z-10 flex min-h-12 flex-wrap lg:sticky lg:top-0 items-center gap-x-4 lg:max-bar:gap-x-2 border-b-4 border-wood-dark bg-wood px-4 text-chalk on-dark">
       <h1 className="flex h-12 items-center">
@@ -65,7 +85,7 @@ export function TopBar(props: Props) {
               aria-label="Turma"
               value={classroom.id}
               onChange={(event) => onClassroom(event.target.value)}
-              className="h-8 max-w-52 lg:max-bar:max-w-36 min-w-0 flex-1 truncate rounded border border-transparent bg-surface px-2 text-sm font-medium text-text"
+              className="h-8 max-w-52 lg:max-bar:max-w-28 min-w-0 flex-1 truncate rounded border border-transparent bg-surface px-2 text-sm font-medium text-text"
             >
               {classrooms.map(({ id, title }) => (
                 <option key={id} value={id}>

@@ -1,4 +1,4 @@
-import { ArrowLeft, Crop, FileText, FlaskConical, Pencil, Upload } from "lucide-react";
+import { ArrowLeft, CircleHelp, Crop, FileText, FlaskConical, Pencil, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Attachment, FeedItem } from "../api/classrooms";
@@ -32,12 +32,13 @@ interface Props {
   onBack: () => void;
   onEdit: () => void;
   onUpload: () => void;
+  onAsk: () => void;
   onOpenInStudio: () => void;
   onOpenAttachment: (attachment: Attachment) => void;
 }
 
 export function ItemDetail(props: Props) {
-  const { item, canEdit, onBack, onEdit, onUpload, onOpenInStudio, onOpenAttachment } = props;
+  const { item, canEdit, onBack, onEdit, onUpload, onAsk, onOpenInStudio, onOpenAttachment } = props;
   const isExercise = item.type === "EXERCISE";
   const body = isExercise ? item.statement_md : item.steps_md;
   const latex = isExercise ? item.canonical_latex : item.equation_latex;
@@ -57,6 +58,15 @@ export function ItemDetail(props: Props) {
         Enviar foto ou PDF
       </Button>,
     );
+    // O professor não tira dúvidas consigo mesmo.
+    if (!canEdit) {
+      actions.push(
+        <Button key="ask" onClick={onAsk}>
+          <CircleHelp size={16} aria-hidden="true" />
+          Tirar dúvida
+        </Button>,
+      );
+    }
     if (canEdit) {
       actions.push(
         <Button key="edit" onClick={onEdit}>

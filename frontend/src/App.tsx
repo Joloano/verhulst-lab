@@ -4,6 +4,7 @@ import { AccountDialog } from "./account/AccountDialog";
 import { FirstAccess } from "./account/FirstAccess";
 import { fetchMe } from "./api/account";
 import { listClassrooms, type User } from "./api/classrooms";
+import { listConversations } from "./api/conversations";
 import { refreshSession } from "./api/client";
 import { session } from "./api/session";
 import { AuthScreen } from "./auth/AuthScreen";
@@ -16,11 +17,12 @@ import { BLANK_SEED, type StudioSeed } from "./studio/seed";
 import { Students } from "./students/Students";
 import { Button } from "./ui/Button";
 import { notify, ToastRegion } from "./ui/toast";
-import { useResource } from "./ui/hooks";
+import { usePolling, useResource } from "./ui/hooks";
 import { LoadError, Loading } from "./ui/LoadState";
 
 const Mural = lazy(() => import("./mural/Mural").then((m) => ({ default: m.Mural })));
 const Lessons = lazy(() => import("./learn/Lessons").then((m) => ({ default: m.Lessons })));
+const Doubts = lazy(() => import("./doubts/Doubts").then((m) => ({ default: m.Doubts })));
 const Library = lazy(() => import("./library/Library").then((m) => ({ default: m.Library })));
 const Studio = lazy(() => import("./studio/Studio").then((m) => ({ default: m.Studio })));
 
@@ -30,7 +32,7 @@ function subscribeHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
 }
-const NAMES: readonly string[] = ["mural", "estudio", "graficos", "alunos"] satisfies Section[];
+const NAMES: readonly string[] = ["mural", "estudio", "graficos", "duvidas", "alunos"] satisfies Section[];
 function readSection(): Section {
   const name = window.location.hash.slice(1);
   return NAMES.includes(name) ? (name as Section) : "aulas";
@@ -53,6 +55,12 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
   // A aba Alunos só existe nas turmas do próprio professor.
   const isOwner = classroom?.professor.id === user.id;
   const section = requested === "alunos" && classroom && !isOwner ? "aulas" : requested;
+  const doubts = useResource(classroom && `conversations:${classroom.id}`, () =>
+    listConversations(classroom?.id ?? ""),
+  );
+  usePolling(doubts.reload, 30_000);
+  const unread = doubts.data?.reduce((total, c) => total + c.unread, 0) ?? 0;
+  const [question, setQuestion] = useState<{ text: string; key: number } | null>(null);
   const [studioOpened, setStudioOpened] = useState(section === "estudio");
   if (section === "estudio" && !studioOpened) setStudioOpened(true);
 
@@ -60,6 +68,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
     localStorage.setItem(CLASSROOM_KEY, id);
     setActiveId(id);
     setSource(null);
+    setQuestion(null);
   }
 
   function openInStudio(seed: StudioSeed) {
@@ -74,7 +83,11 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
         classrooms={classrooms ?? []}
         classroom={classroom}
         section={section}
-        onSection={goTo}
+        unread={unread}
+        onSection={(next) => {
+          setQuestion(null);
+          goTo(next);
+        }}
         onClassroom={selectClassroom}
         onAddClassroom={() => setAdding(true)}
         onHome={() => setHomeVersion((n) => n + 1)}
@@ -141,12 +154,32 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
                   onOpenStudio={() => goTo("estudio")}
                 />
               )}
+              {classroom && section === "duvidas" && doubts.data && (
+                <Doubts
+                  key={`${classroom.id}:${question?.key ?? 0}`}
+                  user={user}
+                  classroom={classroom}
+                  conversations={doubts.data}
+                  {...(question ? { opening: question.text } : {})}
+                  onChanged={doubts.reload}
+                />
+              )}
+              {classroom && section === "duvidas" && !doubts.data && doubts.error && (
+                <LoadError message={doubts.error} onRetry={doubts.reload} />
+              )}
               {classroom && section === "mural" && (
                 <Mural
                   key={`${classroom.id}:${feedVersion}`}
                   user={user}
                   classroom={classroom}
                   onOpenInStudio={openInStudio}
+                  onAsk={(title) => {
+                    setQuestion((last) => ({
+                      text: `Sobre o exercício **${title.replace(/[\\`*_[\]<>$]/g, "\\$&")}**:`,
+                      key: (last?.key ?? 0) + 1,
+                    }));
+                    goTo("duvidas");
+                  }}
                 />
               )}
             </>

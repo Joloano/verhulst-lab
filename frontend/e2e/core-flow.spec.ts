@@ -226,7 +226,7 @@ test("aluno resolve no Estúdio, publica em PDF e o professor vê no mural", asy
   await professor.getByRole("button", { name: "Abrir no Estúdio" }).click();
   await expect(professor.getByRole("slider", { name: "r" })).toHaveValue("0.8");
 
-  await professor.getByRole("tab", { name: "Biblioteca de Gráficos" }).click();
+  await professor.getByRole("tab", { name: /Gráficos$/ }).click();
   await expect(professor.getByRole("heading", { name: "Questão 1" })).toBeVisible();
   await expectAccessible(professor);
 });
@@ -362,6 +362,36 @@ test("aluno aprende com o erro na aula, e o professor vê o que a turma pensou",
   await expectAccessible(professor);
 });
 
+test("aluno tira uma dúvida em particular, e o professor responde", async () => {
+  await student.getByRole("tab", { name: "Mural" }).click();
+  await student.getByRole("button", { name: /Lista 1.*Exercício/ }).click();
+  await student.getByRole("button", { name: "Tirar dúvida" }).click();
+  const question = student.getByRole("textbox", { name: "Mensagem" });
+  await expect(question).toContainText("Sobre o exercício Lista 1:");
+  await question.click();
+  await student.keyboard.press("Control+End");
+  await student.keyboard.type(" por que a curva para em K?");
+  await student.getByRole("button", { name: "Enviar" }).click();
+  const log = student.getByRole("log", { name: "Mensagens" });
+  await expect(log).toContainText("por que a curva para em K?");
+  await expectAccessible(student);
+
+  await professor.reload();
+  await professor.getByRole("tab", { name: "Dúvidas 1 nova" }).click();
+  await professor.getByRole("button", { name: /^Ana.*Aguarda resposta.*1 nova/ }).click();
+  await expect(professor.getByRole("log")).toContainText("por que a curva para em K?");
+  await expect(professor.getByRole("tab", { name: "Dúvidas", exact: true })).toBeVisible();
+  await professor.getByRole("textbox", { name: "Mensagem" }).click();
+  await professor.keyboard.type("Porque ali a taxa se anula.");
+  await professor.getByRole("button", { name: "Enviar" }).click();
+  await expect(professor.getByRole("button", { name: /^Ana.*Respondida/ })).toBeVisible();
+  await expectAccessible(professor);
+
+  // A resposta chega sem recarregar a página.
+  await expect(log).toContainText("Porque ali a taxa se anula.");
+  await expect(log).toContainText("lida");
+});
+
 test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
   // Nome comprido e a aba Alunos: o caso mais largo.
   await professor.getByRole("button", { name: "Nova turma" }).click();
@@ -369,10 +399,10 @@ test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
   await dialog.getByLabel("Nome da turma").fill("Equações Diferenciais Ordinárias, turma da noite");
   await dialog.getByRole("button", { name: "Criar turma" }).click();
   await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
-  for (const width of [1024, 1359, 1360]) {
+  for (const width of [1024, 1455, 1456]) {
     await professor.setViewportSize({ width, height: 768 });
     expect((await professor.getByRole("banner").boundingBox())?.height).toBeLessThanOrEqual(52);
-    for (const name of ["Aulas", /Gráficos$/, "Alunos"]) {
+    for (const name of ["Aulas", /Gráficos$/, /^Dúvidas/, "Alunos"]) {
       await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
     }
     await expect(professor.getByRole("button", { name: "Sair" })).toBeInViewport({ ratio: 1 });

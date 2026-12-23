@@ -26,6 +26,8 @@ export interface VisualEditorProps {
   /** Markdown inicial. Troque a `key` para carregar outro. */
   initial: string;
   onChange: (markdown: string) => void;
+  /** Área menor, para mensagens. */
+  compact?: boolean;
 }
 
 /** Conta aberta para edição; `position` é `null` enquanto ela não está no texto. */
@@ -55,6 +57,8 @@ function Tool(props: {
       title={label}
       aria-pressed={pressed}
       disabled={disabled}
+      // O foco fica no texto: quem digita logo depois de clicar não perde letras nem o negrito.
+      onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
       className={toolClass}
     >
@@ -63,7 +67,7 @@ function Tool(props: {
   );
 }
 
-export default function VisualEditor({ label, initial, onChange }: VisualEditorProps) {
+export default function VisualEditor({ label, initial, onChange, compact = false }: VisualEditorProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [writing, setWriting] = useState(false);
   const editor = useEditor({
@@ -83,7 +87,7 @@ export default function VisualEditor({ label, initial, onChange }: VisualEditorP
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": label,
-        class: "prose-notes min-h-36 px-3 py-2 outline-none",
+        class: `prose-notes px-3 py-2 outline-none ${compact ? "max-h-48 min-h-16 overflow-y-auto" : "min-h-36"}`,
       },
       handleClickOn: (_view, _pos, node, position) => {
         if (!isMath(node.type.name)) return false;

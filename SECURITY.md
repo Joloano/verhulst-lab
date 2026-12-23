@@ -16,6 +16,7 @@ Informe o que é possível fazer, os passos para reproduzir e a versão testada.
 | Abuso da recuperação de senha | Link de uso único por 30 minutos, guardado só como hash; mesma resposta exista a conta ou não; limites por IP e por conta |
 | Falso professor | `PROFESSOR_SIGNUP_CODE`, obrigatório em produção |
 | Tomada da conta de um aluno | O professor só altera contas que criou; matrícula existente não revela o dono |
+| Leitura de dúvidas alheias | Só o aluno e o professor da turma abrem a conversa; colegas recebem 403 |
 | Acesso a outra turma | Regras centralizadas em `app/services/access.py`, com testes para não membros |
 | Código em fórmulas | Parser próprio com lista de permissões e limites; sem `eval`, `exec` ou `new Function` |
 | Arquivo malicioso | Tipo conferido pelo conteúdo, limite de tamanho e resolução, nome aleatório no disco |

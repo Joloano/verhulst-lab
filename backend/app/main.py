@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api import auth, classrooms, content, graphs, lessons, math, ocr, students
+from app.api import auth, classrooms, content, conversations, graphs, lessons, math, ocr, students
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.hardening import BodyLimit, SecurityHeaders, handle_validation_error
@@ -71,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.reset_account_limiter = limiter("reset_account", 5, 3600)
     app.state.register_limiter = limiter("register", 100, 3600)
     app.state.math_limiter = limiter("math", 240, 60)
+    app.state.message_limiter = limiter("message", 30, 60)
     app.state.upload_limiter = limiter("upload", 40, 600)
     app.state.join_limiter = limiter("join", 10, 60)
 
@@ -90,7 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def handle_app_error(_: Request, error: AppError) -> JSONResponse:
         return JSONResponse({"detail": error.detail}, status_code=error.status)
 
-    for module in (auth, classrooms, content, graphs, lessons, math, ocr, students):
+    for module in (auth, classrooms, content, conversations, graphs, lessons, math, ocr, students):
         app.include_router(module.router, prefix="/api/v1")
 
     @app.get("/health", tags=["infra"])
