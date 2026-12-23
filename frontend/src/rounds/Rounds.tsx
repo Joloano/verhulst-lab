@@ -45,20 +45,22 @@ function Meeting({ round }: { round: Round }) {
   return (
     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm">
       <MapPin size={15} aria-hidden="true" className="text-muted" />
-      Encontro para dúvidas{round.meeting_at && `: ${formatDate(round.meeting_at)}`}
-      {round.meeting_place &&
-        (isLink ? (
-          <a
-            href={round.meeting_place}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-accent underline"
-          >
-            entrar no encontro
-          </a>
-        ) : (
-          <span>, {round.meeting_place}</span>
-        ))}
+      <span>
+        {["Encontro para dúvidas", round.meeting_at && formatDate(round.meeting_at)]
+          .filter(Boolean)
+          .join(": ")}
+        {round.meeting_place && !isLink && `, ${round.meeting_place}`}
+      </span>
+      {isLink && (
+        <a
+          href={round.meeting_place}
+          target="_blank"
+          rel="noreferrer"
+          className="font-medium text-accent underline"
+        >
+          Entrar no encontro
+        </a>
+      )}
     </p>
   );
 }

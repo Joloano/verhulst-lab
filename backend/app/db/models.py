@@ -321,3 +321,25 @@ class Message(Identified, Base):
     body: Mapped[str] = mapped_column(Text)
     # Quando a outra pessoa abriu a conversa.
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Notebook(Identified, Base):
+    """Caderno de pesquisa: o trabalho que o acadêmico escreve a partir do que resolveu."""
+
+    __tablename__ = "notebooks"
+
+    classroom_id: Mapped[UUID] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="CASCADE"), index=True
+    )
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    # Seções em Markdown, referências e figuras.
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    # O professor só lê depois que o autor compartilha.
+    shared: Mapped[bool] = mapped_column(default=False, server_default=false())
+    feedback: Mapped[str] = mapped_column(Text, default="", server_default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+    author: Mapped[User] = relationship(lazy="joined", innerjoin=True)

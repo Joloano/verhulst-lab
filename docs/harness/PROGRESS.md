@@ -15,7 +15,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 8 | Aulas guiadas por resolução de problemas e acompanhamento do professor | DONE |
 | 9 | Segurança, implantação e publicação | DONE |
 | 10 | Pendências registradas como issues (11 a 20) | IN_PROGRESS |
-| 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | IN_PROGRESS |
+| 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | DONE |
 
 ## Critérios de aceite
 
@@ -124,6 +124,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Problemas prontos ficam no frontend, com gabarito conferido por teste contra a solução numérica | Conteúdo versionado e verificável; o gabarito só aparece ao professor, mas está no código aberto |
 | 2026-12-23 | Segunda ordem isolada no servidor (`x'' = f`) e integrada no navegador como sistema de duas equações | Mantém a regra de cálculo no cliente e aceita a equação como se escreve em aula |
 | 2026-12-23 | Calor e corda em tela própria, com série de Fourier e diferenças finitas lado a lado | A solução depende de x e t; o Estúdio de curvas não a representa |
+| 2026-12-23 | Caderno de pesquisa particular, com exportação em LaTeX além de PDF | Quem publica costuma receber modelos em LaTeX; o texto é do acadêmico até ele compartilhar |
 
 ## Ainda não verificado
 

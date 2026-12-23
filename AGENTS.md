@@ -1,11 +1,13 @@
 # AGENTS.md — Verhulst Lab
 
 ## 1. Missão do Sistema
-Verhulst Lab é um ambiente colaborativo de modelagem em Equações Diferenciais Ordinárias (com foco didático em equações logísticas e suas extensões) para professores e estudantes.
+Verhulst Lab é um ambiente colaborativo para estudar equações diferenciais a partir da resolução de problemas, para professores e estudantes. O percurso guiado usa a equação logística; os demais recursos valem para equações de primeira e segunda ordem, calor em uma barra e corda vibrante.
 Fluxos críticos:
-1. Professor cria turma, publica exercícios (texto, PDF ou foto) e acompanha envios.
-2. Professor e alunos resolvem exercícios no Estúdio com gráfico em tempo real (analítico, Euler, RK4, linha de fase e campo de direções) e exportam soluções em PDF ou PNG para o mural do grupo.
-3. Ao abrir qualquer PDF ou foto na plataforma, o botão "Recortar equação" permite selecionar a região da fórmula na página, executar OCR -> LaTeX editável -> parsing simbólico -> gráfico interativo, e salvar o gráfico ancorado às coordenadas normalizadas [0, 1] da página.
+1. Professor abre uma rodada com problemas e prazo; os alunos resolvem em sigilo, tiram dúvidas em particular e, depois do prazo, apresentam as soluções à turma.
+2. Professor cria turma, publica exercícios (texto, PDF ou foto) e acompanha envios.
+3. Professor e alunos resolvem exercícios no Estúdio com gráfico em tempo real (analítico, Euler, RK4, linha de fase e campo de direções) e exportam soluções em PDF ou PNG para o mural do grupo.
+4. Ao abrir qualquer PDF ou foto na plataforma, o botão "Recortar equação" permite selecionar a região da fórmula na página, executar OCR -> LaTeX editável -> parsing simbólico -> gráfico interativo, e salvar o gráfico ancorado às coordenadas normalizadas [0, 1] da página.
+5. O aluno transforma o que resolveu em um trabalho no caderno de pesquisa, com referências, e exporta em PDF ou LaTeX.
 
 ## 2. Leitura Obrigatória Antes de Alterar Código
 - Leia `docs/harness/PROGRESS.md` antes de iniciar qualquer tarefa.
