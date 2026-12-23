@@ -1,0 +1,235 @@
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from app.core.config import Settings
+from app.core.errors import AppError
+from app.services.ocr import build_ocr_provider
+from app.services.ocr.gemini_vision import GeminiVisionOCRProvider
+from app.services.ocr.local_onnx import LocalOnnxOCRProvider
+from tests.conftest import Account, ClassroomFixture
+from tests.test_classroom_flow import LATEX, PDF, png
+
+RECT = {"x": 0.15, "y": 0.2, "w": 0.4, "h": 0.1}
+
+
+async def read(account: Account, content: bytes | None = None, **headers: str) -> httpx.Response:
+    files = {"image": ("crop.png", content or png(), "image/png")}
+    response: httpx.Response = await account.post("/ocr/equation", files=files, headers=headers)
+    return response
+
+
+# ---------------------------------------------------------------------------------- endpoint
+
+
+async def test_ocr_returns_editable_latex_and_parsed_math(classroom: ClassroomFixture) -> None:
+    body = (await read(classroom.student)).json()
+    assert body["raw_latex"] == LATEX
+    assert body["parsed_math"]["rhs_expression"] == "r * P * (1 - P / K)"
+    assert body["warnings"] == []
+
+
+async def test_ocr_keeps_latex_when_reading_is_ambiguous(classroom: ClassroomFixture) -> None:
+    headers = {"X-Mock-Latex": r"\frac{dP}{dt} = r \foo P", "X-Mock-Confidence": "0.4"}
+    body = (await read(classroom.student, **headers)).json()
+    assert body["raw_latex"] == headers["X-Mock-Latex"]
+    assert body["parsed_math"] is None
+    assert len(body["warnings"]) == 2
+
+
+async def test_ocr_failures(classroom: ClassroomFixture) -> None:
+    assert (await read(classroom.student, **{"X-Mock-Latex": ""})).status_code == 422
+    assert (await read(classroom.student, PDF)).status_code == 422
+    anonymous = Account(httpx.AsyncClient(transport=classroom.student.http._transport), "")
+    anonymous.http.base_url = classroom.student.http.base_url
+    assert (await read(anonymous)).status_code == 401
+    codes = [(await read(classroom.student)).status_code for _ in range(20)]
+    assert codes[-1] == 429
+
+
+# --------------------------------------------------------------------------------- providers
+
+
+def gemini(handler: Any) -> GeminiVisionOCRProvider:
+    return GeminiVisionOCRProvider("chave", "modelo", httpx.MockTransport(handler))
+
+
+def answer(text: str) -> httpx.Response:
+    return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": text}]}}]})
+
+
+async def test_gemini_sends_image_and_reads_structured_answer() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["x-goog-api-key"] == "chave"
+        assert "chave" not in str(request.url)
+        payload = json.loads(request.content)
+        assert payload["contents"][0]["parts"][1]["inline_data"]["mime_type"] == "image/png"
+        return answer(json.dumps({"latex": "$y'=y$", "confidence": 0.9}))
+
+    result = await gemini(handler).extract_latex(png())
+    assert (result.latex, result.confidence) == ("y'=y", 0.9)
+
+
+@pytest.mark.parametrize(
+    ("response", "status"),
+    [
+        (httpx.Response(500), 502),
+        (httpx.Response(429), 503),
+        (httpx.Response(200, json={}), 502),
+        (answer("não é json"), 502),
+        (answer('{"latex": "", "confidence": 0}'), 422),
+    ],
+)
+async def test_gemini_failures_become_clear_errors(response: httpx.Response, status: int) -> None:
+    with pytest.raises(AppError) as error:
+        await gemini(lambda _: response).extract_latex(png())
+    assert error.value.status == status
+
+
+async def test_local_ocr_without_dependency_explains_itself(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(__import__("sys").modules, "rapid_latex_ocr", None)
+    with pytest.raises(AppError, match="não está instalado") as error:
+        await LocalOnnxOCRProvider().extract_latex(png())
+    assert error.value.status == 503
+
+
+def test_provider_selection() -> None:
+    gemini_settings = Settings(env="test", ocr_provider="gemini", gemini_api_key="x")
+    assert build_ocr_provider(gemini_settings).name == "gemini"
+    assert build_ocr_provider(Settings(env="test", ocr_provider="local_onnx")).name == "local_onnx"
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        Settings(env="test", ocr_provider="gemini", gemini_api_key=None)
+    with pytest.raises(ValueError, match="mock"):
+        Settings(env="prod", ocr_provider="mock")
+
+
+# ---------------------------------------------------------------------------------- gráficos
+
+
+async def publish_pdf(classroom: ClassroomFixture) -> str:
+    response = await classroom.professor.post(
+        f"/classrooms/{classroom.id}/exercises",
+        data={"title": "Lista"},
+        files={"file": ("lista.pdf", PDF, "application/pdf")},
+    )
+    return str(response.json()["attachments"][0]["id"])
+
+
+async def save(
+    account: Account, classroom: ClassroomFixture, snapshot: bytes | None = None, **data: Any
+) -> httpx.Response:
+    response: httpx.Response = await account.post(
+        f"/classrooms/{classroom.id}/graphs",
+        data={"title": "Logística", "confirmed_latex": LATEX, **data},
+        files={"snapshot": ("s.png", snapshot or png(), "image/png")},
+    )
+    return response
+
+
+async def test_saved_crop_is_anchored_and_reopens_for_the_class(
+    classroom: ClassroomFixture,
+) -> None:
+    attachment = await publish_pdf(classroom)
+    saved = await save(
+        classroom.student,
+        classroom,
+        source_attachment_id=attachment,
+        source_page_number=2,
+        crop_rect=json.dumps(RECT),
+        raw_ocr_latex="bruto",
+        params_json='{"values": {"r": 0.9}}',
+        view_config_json='{"view": "phase"}',
+    )
+    assert saved.status_code == 201, saved.text
+
+    [graph] = (await classroom.other_student.get(f"/attachments/{attachment}/graphs")).json()
+    assert graph["crop_rect"] == RECT
+    assert graph["source_page_number"] == 2
+    assert graph["params_json"] == {"values": {"r": 0.9}}
+    assert graph["rhs_expression"] == "r * P * (1 - P / K)"
+    snapshot = await classroom.other_student.get(f"/graphs/{graph['id']}/snapshot")
+    assert snapshot.content == png()
+
+    metadata = await classroom.other_student.get(f"/attachments/{attachment}")
+    assert metadata.json()["page_count"] == 2
+    for path in (
+        f"/attachments/{attachment}",
+        f"/attachments/{attachment}/graphs",
+        f"/graphs/{graph['id']}/snapshot",
+    ):
+        assert (await classroom.outsider.get(path)).status_code == 403
+    assert (await save(classroom.outsider, classroom)).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"crop_rect": json.dumps({"x": 120, "y": 40, "w": 300, "h": 80})},
+        {"crop_rect": json.dumps({**RECT, "x": 0.8})},
+        {"crop_rect": json.dumps({**RECT, "w": 0})},
+        {"crop_rect": ""},
+        {"source_page_number": 3},
+        {"source_page_number": 0},
+        {"source_attachment_id": ""},
+        {"confirmed_latex": "y = eval(x)"},
+    ],
+)
+async def test_rejects_invalid_graphs(
+    classroom: ClassroomFixture, change: dict[str, Any], tmp_path: Path
+) -> None:
+    anchor = {
+        "source_attachment_id": await publish_pdf(classroom),
+        "source_page_number": 1,
+        "crop_rect": json.dumps(RECT),
+    }
+    response = await save(classroom.student, classroom, **{**anchor, **change})
+    assert response.status_code == 422, response.text
+    assert not list(tmp_path.rglob("graphs/*"))
+
+
+async def test_graph_on_private_submission_stays_private(classroom: ClassroomFixture) -> None:
+    sent = await classroom.student.post(
+        f"/classrooms/{classroom.id}/submissions",
+        data={"kind": "IMAGE", "title": "Rascunho", "visibility": "PRIVATE"},
+        files={"file": ("f.png", png(), "image/png")},
+    )
+    anchor = {
+        "source_attachment_id": sent.json()["attachments"][0]["id"],
+        "source_page_number": 1,
+        "crop_rect": json.dumps(RECT),
+    }
+    assert (await save(classroom.other_student, classroom, **anchor)).status_code == 403
+    graph = (await save(classroom.student, classroom, **anchor)).json()
+    path = f"/classrooms/{classroom.id}/graphs"
+    assert len((await classroom.student.get(path)).json()) == 1
+    assert len((await classroom.professor.get(path)).json()) == 1
+    assert (await classroom.other_student.get(path)).json() == []
+    snapshot = f"/graphs/{graph['id']}/snapshot"
+    assert (await classroom.other_student.get(snapshot)).status_code == 403
+
+
+async def test_graph_from_studio_names_its_exercise(classroom: ClassroomFixture) -> None:
+    exercise = await classroom.professor.post(
+        f"/classrooms/{classroom.id}/exercises", data={"title": "Lista 7"}
+    )
+    saved = await save(classroom.student, classroom, exercise_id=exercise.json()["id"])
+    assert saved.json()["exercise_title"] == "Lista 7"
+    [listed] = (await classroom.student.get(f"/classrooms/{classroom.id}/graphs")).json()
+    assert (listed["exercise_title"], listed["crop_rect"]) == ("Lista 7", None)
+
+
+async def test_only_author_or_professor_deletes(
+    classroom: ClassroomFixture, tmp_path: Path
+) -> None:
+    first = (await save(classroom.student, classroom)).json()["id"]
+    second = (await save(classroom.student, classroom)).json()["id"]
+    assert (await classroom.other_student.delete(f"/graphs/{first}")).status_code == 403
+    assert (await classroom.student.delete(f"/graphs/{first}")).status_code == 204
+    assert (await classroom.professor.delete(f"/graphs/{second}")).status_code == 204
+    assert (await classroom.student.get(f"/graphs/{first}/snapshot")).status_code == 404
+    assert not list(tmp_path.rglob("*.png"))
