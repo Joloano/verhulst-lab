@@ -140,6 +140,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | O caderno guarda no navegador, por aba, o que não chegou ao servidor, e nunca grava por cima de uma versão mais nova | Rede instável e duas abas abertas são uso comum, e o texto precisa sobreviver às duas |
 | 2026-12-23 | Toda letra de uma equação é um número real, e a solução exata só aparece enquanto confere com a equação | Supor valores positivos trocava \|x\| por x. A validade da fórmula depende do valor inicial, que só a interface conhece |
 | 2026-12-23 | Uma rodada aberta só encerra antes da hora com uma indicação explícita, pelo relógio do servidor | Um engano no ano abria as soluções, e o que alguém viu não volta a ser segredo |
+| 2026-12-23 | Se o arquivo de uma aba não chega, a página recarrega sozinha uma vez, e só se o servidor responder | Uma atualização troca os nomes dos arquivos; sem rede, recarregar trocaria o sistema pela tela de erro do navegador |
 
 ## Ainda não verificado
 

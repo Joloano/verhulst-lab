@@ -799,6 +799,30 @@ test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
   await expectAccessible(professor);
 });
 
+test("se o arquivo de uma aba não chega, a página recarrega uma vez e depois explica", async () => {
+  // Como depois de uma atualização do sistema: a página aberta pede um arquivo que não existe mais.
+  const page = await professorContext.newPage();
+  await page.goto("/#mural");
+  await expect(page.getByRole("tab", { name: "Mural", selected: true })).toBeVisible();
+  let reloads = 0;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) reloads += 1;
+  });
+  await page.route("**/assets/Library-*.js", (route) => route.fulfill({ status: 404 }));
+  await page.getByRole("tab", { name: /Gráficos$/ }).click();
+  await expect(page.getByText(/Esta parte não pôde ser baixada/)).toBeVisible();
+  expect(reloads).toBe(1);
+  await expectAccessible(page);
+  await page.getByRole("tab", { name: "Rodadas" }).click();
+  await expect(page.getByRole("heading", { name: "Rodadas de problemas" })).toBeVisible();
+
+  await page.unroute("**/assets/Library-*.js");
+  await page.getByRole("tab", { name: /Gráficos$/ }).click();
+  await page.getByRole("button", { name: "Recarregar a página" }).click();
+  await expect(page.getByText(/Nenhum gráfico salvo/)).toBeVisible();
+  await page.close();
+});
+
 test("os fluxos rodam sob a política de segurança, e a sessão fica fora do JavaScript", async () => {
   expect(violations).toEqual([]);
   const visible = await student.evaluate(() => document.cookie + JSON.stringify(localStorage));

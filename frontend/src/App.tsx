@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { AccountDialog } from "./account/AccountDialog";
 import { FirstAccess } from "./account/FirstAccess";
@@ -20,15 +20,14 @@ import { Button } from "./ui/Button";
 import { notify, ToastRegion } from "./ui/toast";
 import { usePolling, useResource } from "./ui/hooks";
 import { LoadError, Loading } from "./ui/LoadState";
+import { lazyPage, Part } from "./ui/parts";
 
-const Mural = lazy(() => import("./mural/Mural").then((m) => ({ default: m.Mural })));
-const Lessons = lazy(() => import("./learn/Lessons").then((m) => ({ default: m.Lessons })));
-const Doubts = lazy(() => import("./doubts/Doubts").then((m) => ({ default: m.Doubts })));
-const Library = lazy(() => import("./library/Library").then((m) => ({ default: m.Library })));
-const Notebooks = lazy(() =>
-  import("./notebook/Notebooks").then((m) => ({ default: m.Notebooks })),
-);
-const Rounds = lazy(() => import("./rounds/Rounds").then((m) => ({ default: m.Rounds })));
+const Mural = lazyPage("mural", async () => (await import("./mural/Mural")).Mural);
+const Lessons = lazyPage("aulas", async () => (await import("./learn/Lessons")).Lessons);
+const Doubts = lazyPage("duvidas", async () => (await import("./doubts/Doubts")).Doubts);
+const Library = lazyPage("graficos", async () => (await import("./library/Library")).Library);
+const Notebooks = lazyPage("caderno", async () => (await import("./notebook/Notebooks")).Notebooks);
+const Rounds = lazyPage("rodadas", async () => (await import("./rounds/Rounds")).Rounds);
 
 const CLASSROOM_KEY = "verhulst.classroom";
 
@@ -107,12 +106,11 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
       />
       {/* `relative` contém os textos ocultos, que senão fariam a página inteira rolar. */}
       <main className="relative min-h-0 lg:flex-1 lg:overflow-y-auto">
-        <Suspense fallback={<Loading />}>
-          {/* Depois de aberto, continua montado para não perder a resolução ao ver o mural. */}
-          {work !== null && classrooms && (
-            <div hidden={section !== "estudio"} className="lg:h-full">
+        {/* Depois de aberto, continua montado para não perder a resolução ao ver o mural. */}
+        {work !== null && classrooms && (
+          <div hidden={section !== "estudio"} className="lg:h-full">
+            <Part key={work}>
               <Workbench
-                key={work}
                 path={work}
                 user={user}
                 classroom={classroom ?? undefined}
@@ -133,89 +131,89 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
                   goTo("mural");
                 }}
               />
-            </div>
-          )}
-          {loading && <Loading label="Carregando turmas…" />}
-          {error && (section !== "estudio" || !classrooms) && (
-            <LoadError message={error} onRetry={reload} />
-          )}
-          {section !== "estudio" && (
-            <>
-              {classrooms?.length === 0 && section !== "caderno" && (
-                <div className="m-4 max-w-md space-y-3 border border-border bg-surface p-6 text-sm">
-                  <h2 className="text-lg font-semibold">Comece por uma turma</h2>
-                  <p>
-                    {user.role === "PROFESSOR"
-                      ? "Crie a turma e envie o código de convite aos alunos."
-                      : "Peça ao professor o código de convite e entre na turma."}
-                  </p>
-                  <Button variant="primary" onClick={() => setAdding(true)}>
-                    {user.role === "PROFESSOR" ? "Criar turma" : "Entrar com código"}
-                  </Button>
-                </div>
-              )}
-              {classroom && isOwner && section === "alunos" && (
-                <Students key={classroom.id} classroom={classroom} />
-              )}
-              {classroom && section === "graficos" && (
-                <Library
-                  key={classroom.id}
-                  user={user}
-                  classroom={classroom}
-                  onOpenInStudio={openInStudio}
-                />
-              )}
-              {classroom && section === "aulas" && (
-                <Lessons
-                  key={`${classroom.id}:${homeVersion}`}
-                  user={user}
-                  classroom={classroom}
-                  onOpenStudio={() => showSection("estudio")}
-                />
-              )}
-              {classroom && section === "duvidas" && doubts.data && (
-                <Doubts
-                  key={`${classroom.id}:${question?.key ?? 0}`}
-                  user={user}
-                  classroom={classroom}
-                  conversations={doubts.data}
-                  {...(question ? { opening: question.text } : {})}
-                  onChanged={doubts.reload}
-                />
-              )}
-              {classroom && section === "duvidas" && !doubts.data && doubts.error && (
-                <LoadError message={doubts.error} onRetry={doubts.reload} />
-              )}
-              {/* O caderno é da pessoa: abre até para quem não está em nenhuma turma. */}
-              {classrooms && section === "caderno" && (
-                <Notebooks key={classroom?.id} user={user} classroom={classroom} />
-              )}
-              {classroom && section === "rodadas" && (
-                <Rounds
-                  key={classroom.id}
-                  user={user}
-                  classroom={classroom}
-                  onOpenInStudio={openInStudio}
-                />
-              )}
-              {classroom && section === "mural" && (
-                <Mural
-                  key={`${classroom.id}:${feedVersion}`}
-                  user={user}
-                  classroom={classroom}
-                  onOpenInStudio={openInStudio}
-                  onAsk={(title) => {
-                    setQuestion((last) => ({
-                      text: `Sobre o exercício **${title.replace(/[\\`*_[\]<>$]/g, "\\$&")}**:`,
-                      key: (last?.key ?? 0) + 1,
-                    }));
-                    goTo("duvidas");
-                  }}
-                />
-              )}
-            </>
-          )}
-        </Suspense>
+            </Part>
+          </div>
+        )}
+        {loading && <Loading label="Carregando turmas…" />}
+        {error && (section !== "estudio" || !classrooms) && (
+          <LoadError message={error} onRetry={reload} />
+        )}
+        {section !== "estudio" && (
+          <Part key={section}>
+            {classrooms?.length === 0 && section !== "caderno" && (
+              <div className="m-4 max-w-md space-y-3 border border-border bg-surface p-6 text-sm">
+                <h2 className="text-lg font-semibold">Comece por uma turma</h2>
+                <p>
+                  {user.role === "PROFESSOR"
+                    ? "Crie a turma e envie o código de convite aos alunos."
+                    : "Peça ao professor o código de convite e entre na turma."}
+                </p>
+                <Button variant="primary" onClick={() => setAdding(true)}>
+                  {user.role === "PROFESSOR" ? "Criar turma" : "Entrar com código"}
+                </Button>
+              </div>
+            )}
+            {classroom && isOwner && section === "alunos" && (
+              <Students key={classroom.id} classroom={classroom} />
+            )}
+            {classroom && section === "graficos" && (
+              <Library
+                key={classroom.id}
+                user={user}
+                classroom={classroom}
+                onOpenInStudio={openInStudio}
+              />
+            )}
+            {classroom && section === "aulas" && (
+              <Lessons
+                key={`${classroom.id}:${homeVersion}`}
+                user={user}
+                classroom={classroom}
+                onOpenStudio={() => showSection("estudio")}
+              />
+            )}
+            {classroom && section === "duvidas" && doubts.data && (
+              <Doubts
+                key={`${classroom.id}:${question?.key ?? 0}`}
+                user={user}
+                classroom={classroom}
+                conversations={doubts.data}
+                {...(question ? { opening: question.text } : {})}
+                onChanged={doubts.reload}
+              />
+            )}
+            {classroom && section === "duvidas" && !doubts.data && doubts.error && (
+              <LoadError message={doubts.error} onRetry={doubts.reload} />
+            )}
+            {/* O caderno é da pessoa: abre até para quem não está em nenhuma turma. */}
+            {classrooms && section === "caderno" && (
+              <Notebooks key={classroom?.id} user={user} classroom={classroom} />
+            )}
+            {classroom && section === "rodadas" && (
+              <Rounds
+                key={classroom.id}
+                user={user}
+                classroom={classroom}
+                onOpenInStudio={openInStudio}
+              />
+            )}
+            {classroom && section === "mural" && (
+              <Mural
+                key={`${classroom.id}:${feedVersion}`}
+                user={user}
+                classroom={classroom}
+                onOpenInStudio={openInStudio}
+                onAsk={(title) => {
+                  setQuestion((last) => ({
+                    text: `Sobre o exercício **${title.replace(/[\\`*_[\]<>$]/g, "\\$&")}**:`,
+                    key: (last?.key ?? 0) + 1,
+                  }));
+                  goTo("duvidas");
+                }}
+              />
+            )}
+          </Part>
+        )}
       </main>
       <ToastRegion />
       {helping && <HelpDialog role={user.role} onClose={() => setHelping(false)} />}

@@ -14,6 +14,7 @@ Regras visuais estritas:
 - Toda ação concluída gera confirmação (`notify`); erro aparece junto do campo ou botão.
 - Parâmetro de modelo conhecido mostra o significado. Em equação própria, não: `a` pode ser qualquer coisa.
 - O Estúdio guarda rascunho de todo trabalho, por pessoa e turma, e permite começar de novo e restaurar valores.
+- Cada aba é baixada ao ser aberta (`lazyPage`) e contém a própria falha (`Part`, em `ui/parts.tsx`): a barra e as outras abas continuam. Se o arquivo não chega, como depois de uma atualização do sistema, a página recarrega sozinha uma vez, desde que o servidor responda; depois, a tela explica. Campos de um formulário nunca recarregam a página, que apagaria o que a pessoa digitou.
 - Ações da barra têm texto visível, e cada tipo de publicação tem ícone e rótulo.
 - Em tela larga, o mural abre a publicação mais recente: nenhum painel fica vazio pedindo uma escolha.
 - A Ajuda responde por tarefa ("Resolver e publicar"), não por tela.
