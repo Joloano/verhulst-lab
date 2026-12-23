@@ -7,9 +7,9 @@ import { Brand } from "../ui/Brand";
 import { Tabs } from "../ui/Tabs";
 import { InviteCode } from "./InviteCode";
 
-export type Section = "aulas" | "rodadas" | "duvidas" | "mural" | "estudio" | "campo" | "graficos" | "alunos";
+export type Section = "aulas" | "rodadas" | "duvidas" | "caderno" | "mural" | "estudio" | "campo" | "graficos" | "alunos";
 
-// Entre 1024 e 1536 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
+// Entre 1024 e 1600 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
 const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
   { id: "aulas", label: "Aulas" },
   { id: "rodadas", label: "Rodadas" },
@@ -64,6 +64,7 @@ export function TopBar(props: Props) {
   const addLabel = user.role === "PROFESSOR" ? "Nova turma" : "Entrar em turma";
   const common = [
     ...SECTIONS,
+    { id: "caderno" as const, label: "Caderno" },
     { id: "duvidas" as const, label: <DoubtsLabel unread={props.unread} /> },
   ];
   const sections = classroom?.professor.id === user.id ? [...common, STUDENTS] : common;
@@ -99,28 +100,33 @@ export function TopBar(props: Props) {
         )}
         <button type="button" title={addLabel} onClick={onAddClassroom} className={`${barButton} relative`}>
           <Plus size={16} aria-hidden="true" />
-          <span className="lg:max-bar:sr-only">{addLabel}</span>
+          <span className="lg:max-xl:sr-only">{addLabel}</span>
         </button>
       </div>
       <div className="order-2 min-w-0 lg:order-none">
         <Tabs inverse label="Seções" options={sections} value={section === "campo" ? "estudio" : section} onChange={onSection} />
       </div>
       <div className="ml-auto flex h-12 items-center gap-1 lg:order-last">
-        <button type="button" onClick={props.onHelp} className={barButton}>
+        <button
+          type="button"
+          title="Ajuda"
+          onClick={props.onHelp}
+          className={`${barButton} relative`}
+        >
           <CircleHelp size={16} aria-hidden="true" />
-          Ajuda
+          <span className="lg:max-xl:sr-only">Ajuda</span>
         </button>
         <button
           type="button"
           onClick={props.onAccount}
           className={barButton}
-          title={user.name}
+          title={`Minha conta: ${user.name}`}
           aria-label="Minha conta"
         >
           <CircleUser size={16} aria-hidden="true" />
           <span>
             <span className="max-sm:hidden lg:max-bar:hidden">Minha conta</span>
-            <span className="sm:max-lg:hidden bar:hidden">Conta</span>
+            <span className="sm:max-xl:hidden bar:hidden">Conta</span>
           </span>
         </button>
         <button type="button" onClick={() => void signOut()} className={barButton}>

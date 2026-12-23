@@ -3,7 +3,7 @@
 
 @theme {
   /* Largura em que a barra superior comporta os textos completos. */
-  --breakpoint-bar: 96rem;
+  --breakpoint-bar: 100rem;
 }
 
 @theme inline {

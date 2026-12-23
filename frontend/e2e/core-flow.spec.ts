@@ -495,6 +495,47 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await context.close();
 });
 
+test("acadêmico escreve um trabalho a partir da solução, e o professor devolve", async () => {
+  await student.getByRole("tab", { name: "Caderno" }).click();
+  await student.getByLabel("Título do novo trabalho").fill("Datação por carbono-14");
+  await student.getByRole("button", { name: "Começar um trabalho" }).click();
+  const parts = student.getByRole("navigation", { name: "Partes do trabalho" });
+  await parts.getByRole("button", { name: "Desenvolvimento" }).click();
+  await student.getByRole("button", { name: "Trazer uma solução minha" }).click();
+  await student.getByRole("button", { name: /^Trazer Datar|^Trazer Quando este animal/ }).click();
+  const text = student.getByRole("textbox", { name: "Desenvolvimento" });
+  await expect(text).toContainText("Separei as variáveis.");
+  await parts.getByRole("button", { name: "Referências" }).click();
+  await student.getByRole("button", { name: "Usar (ZILL, 2016)" }).click();
+  await expect(student.getByText("Ainda não citada no texto.")).toBeVisible();
+  await expectAccessible(student);
+  await student.getByLabel(/Deixar o professor ler/).check();
+  await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
+
+  const [pdf] = await Promise.all([
+    student.waitForEvent("download"),
+    student.getByRole("button", { name: "Baixar PDF" }).click(),
+  ]);
+  expect(pdf.suggestedFilename()).toBe("datacao-por-carbono-14.pdf");
+  const [tex] = await Promise.all([
+    student.waitForEvent("download"),
+    student.getByRole("button", { name: "Baixar LaTeX" }).click(),
+  ]);
+  expect(readFileSync(await tex.path(), "utf8")).toContain("\\section{Desenvolvimento}");
+
+  await professor.getByRole("tab", { name: "Caderno" }).click();
+  await professor.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();
+  await professor.getByRole("button", { name: "Devolutiva do professor" }).click();
+  await professor.getByLabel("Devolutiva", { exact: true }).fill("Cite Zill no referencial.");
+  await professor.getByRole("button", { name: "Enviar devolutiva" }).click();
+  await expect(professor.getByText("Devolutiva enviada.")).toBeVisible();
+  await expectAccessible(professor);
+  await student.getByRole("button", { name: "Cadernos" }).click();
+  await student.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();
+  await student.getByRole("button", { name: /Devolutiva do professor/ }).click();
+  await expect(student.getByText("Cite Zill no referencial.")).toBeVisible();
+});
+
 test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
   // Nome comprido e a aba Alunos: o caso mais largo.
   await professor.getByRole("button", { name: "Nova turma" }).click();
@@ -502,10 +543,10 @@ test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
   await dialog.getByLabel("Nome da turma").fill("Equações Diferenciais Ordinárias, turma da noite");
   await dialog.getByRole("button", { name: "Criar turma" }).click();
   await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
-  for (const width of [1024, 1535, 1536]) {
+  for (const width of [1024, 1280, 1599, 1600]) {
     await professor.setViewportSize({ width, height: 768 });
     expect((await professor.getByRole("banner").boundingBox())?.height).toBeLessThanOrEqual(52);
-    for (const name of ["Aulas", "Rodadas", /Gráficos$/, /^Dúvidas/, "Alunos"]) {
+    for (const name of ["Aulas", "Rodadas", /Gráficos$/, "Caderno", /^Dúvidas/, "Alunos"]) {
       await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
     }
     await expect(professor.getByRole("button", { name: "Sair" })).toBeInViewport({ ratio: 1 });

@@ -28,6 +28,9 @@ const FieldStudio = lazy(() =>
   import("./field/FieldStudio").then((m) => ({ default: m.FieldStudio })),
 );
 const Library = lazy(() => import("./library/Library").then((m) => ({ default: m.Library })));
+const Notebooks = lazy(() =>
+  import("./notebook/Notebooks").then((m) => ({ default: m.Notebooks })),
+);
 const Rounds = lazy(() => import("./rounds/Rounds").then((m) => ({ default: m.Rounds })));
 const Studio = lazy(() => import("./studio/Studio").then((m) => ({ default: m.Studio })));
 
@@ -37,7 +40,7 @@ function subscribeHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
 }
-const NAMES: readonly string[] = ["rodadas", "mural", "estudio", "campo", "graficos", "duvidas", "alunos"] satisfies Section[];
+const NAMES: readonly string[] = ["rodadas", "mural", "estudio", "campo", "graficos", "duvidas", "caderno", "alunos"] satisfies Section[];
 function readSection(): Section {
   const name = window.location.hash.slice(1);
   return NAMES.includes(name) ? (name as Section) : "aulas";
@@ -196,6 +199,9 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
                     goTo("mural");
                   }}
                 />
+              )}
+              {classroom && section === "caderno" && (
+                <Notebooks key={classroom.id} user={user} classroom={classroom} />
               )}
               {classroom && section === "rodadas" && (
                 <Rounds

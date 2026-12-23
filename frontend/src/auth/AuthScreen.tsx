@@ -57,7 +57,7 @@ export function AuthScreen({ notice }: { notice?: string | undefined }) {
   return (
     <AuthLayout
       title="Equações diferenciais a partir de problemas"
-      lead="Preveja, teste e construa a equação logística com a sua turma."
+      lead="Parta de uma pergunta, resolva por conta própria e apresente à sua turma."
     >
       {notice && (
         <p role="status" className="mb-4 border-l-4 border-accent bg-surface-muted px-3 py-2 text-sm">

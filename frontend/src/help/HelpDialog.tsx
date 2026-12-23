@@ -30,6 +30,12 @@ const ROUND_STUDENT: Task = {
     "Na aba Rodadas, resolva cada problema até o prazo. Os colegas só veem a sua solução depois dele. Aí, clique em Apresentar e avance um passo por vez com as setas do teclado.",
 };
 
+const WRITE_PAPER: Task = {
+  title: "Escrever um trabalho",
+  steps:
+    "Na aba Caderno, comece um trabalho e siga o roteiro de cada parte. Em Desenvolvimento, traga uma solução que você publicou; em Referências, use a bibliografia do projeto. Baixe em PDF ou LaTeX.",
+};
+
 const ROUND_TEACHER: Task = {
   title: "Conduzir uma rodada",
   steps:
@@ -83,7 +89,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function HelpDialog({ role, onClose }: { role: Role; onClose: () => void }) {
-  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ...COMMON] : [LEARN, ROUND_STUDENT, ASK, ...COMMON];
+  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ...COMMON] : [LEARN, ROUND_STUDENT, WRITE_PAPER, ASK, ...COMMON];
   return (
     <Dialog title="Como fazer" onClose={onClose}>
       <dl className="space-y-3 text-sm">

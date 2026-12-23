@@ -48,7 +48,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-export function reportFilename(title: string, extension: "pdf" | "png"): string {
+export function reportFilename(title: string, extension: "pdf" | "png" | "tex"): string {
   const slug = title
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

@@ -15,6 +15,7 @@ const parser = unified().use(remarkParse).use(remarkMath);
 const SUBSTITUTIONS: Record<string, string> = {
   "→": "->", "⇒": "=>", "≈": "~", "≤": "<=", "≥": ">=", "≠": "!=", "−": "-", "∞": "infinito",
   "“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", "…": "...", "•": "-",
+  "Š": "S", "š": "s", "Ž": "Z", "ž": "z", "Č": "C", "č": "c", "∂": "d",
 };
 
 export function toLatin1(text: string): string {
