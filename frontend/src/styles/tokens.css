@@ -1,0 +1,26 @@
+/* Quadro de sala de aula: contas a giz ao fundo, trabalho em folhas brancas por cima. */
+:root {
+  --board: #24483c;
+  --board-deep: #1b382f;
+  --chalk: #f4f1e4;
+  --chalk-yellow: #f2d06b;
+  --chalk-coral: #f0a58f;
+  --wood: #6b4527;
+  --wood-dark: #4c2f19;
+
+  --surface: #ffffff;
+  --surface-muted: #eef3ee;
+  --border: #d5dcd5;
+  /* Contorno de botões e campos: pelo menos 3:1 sobre branco. */
+  --control: #74837a;
+  --text: #181b1a;
+  --muted: #55605a;
+  --accent: #1f6048;
+  --accent-hover: #164736;
+
+  --curve-rk4: #0f5c6e;
+  --curve-euler: #c2591a;
+  --curve-analytic: #181b1a;
+  --equilibrium-stable: #1f7a4d;
+  --equilibrium-unstable: #b42318;
+}

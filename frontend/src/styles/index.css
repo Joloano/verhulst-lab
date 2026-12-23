@@ -1,0 +1,141 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@theme inline {
+  --color-board: var(--board);
+  --color-chalk: var(--chalk);
+  --color-chalk-yellow: var(--chalk-yellow);
+  --color-wood: var(--wood);
+  --color-wood-dark: var(--wood-dark);
+  --color-control: var(--control);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-curve-analytic: var(--curve-analytic);
+  --color-curve-rk4: var(--curve-rk4);
+  --color-curve-euler: var(--curve-euler);
+  --color-danger: var(--equilibrium-unstable);
+}
+
+@layer base {
+  html {
+    background: var(--board);
+  }
+
+  body {
+    color: var(--text);
+  }
+
+  /* O quadro, com moldura de madeira. Nenhum texto fica direto sobre as contas. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    border: 6px solid var(--wood);
+    background: url("../assets/math-backdrop.svg") 0 0 / 1300px auto var(--board);
+    pointer-events: none;
+  }
+
+  @media (prefers-contrast: more), print {
+    body::before {
+      background: var(--board);
+    }
+  }
+
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+@utility num {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+@layer components {
+  progress {
+    appearance: none;
+    overflow: hidden;
+    border: 1px solid var(--control);
+    border-radius: 999px;
+    background: var(--surface-muted);
+  }
+
+  progress::-webkit-progress-bar {
+    background: var(--surface-muted);
+  }
+
+  progress::-webkit-progress-value {
+    background: var(--accent);
+  }
+
+  progress::-moz-progress-bar {
+    background: var(--accent);
+  }
+
+  .on-dark :focus-visible {
+    outline-color: var(--chalk-yellow);
+  }
+
+  .math-field {
+    display: block;
+    width: 100%;
+    padding: 0.5rem;
+    font-size: 1.25rem;
+    border: 1px solid var(--control);
+    border-radius: 4px;
+    background: var(--surface);
+    --caret-color: var(--accent);
+    --selection-background-color: var(--surface-muted);
+  }
+
+  .math-field:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .math-field::part(virtual-keyboard-toggle),
+  .math-field::part(menu-toggle) {
+    color: var(--muted);
+  }
+
+  .prose-notes {
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .prose-notes :is(p, ul, ol, blockquote) {
+    margin-block: 0.5rem;
+  }
+
+  .prose-notes :is(h1, h2, h3, h4) {
+    margin-block: 0.75rem 0.25rem;
+    font-weight: 600;
+  }
+
+  .prose-notes ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+
+  .prose-notes ol {
+    list-style: decimal;
+    padding-left: 1.5rem;
+  }
+
+  .prose-notes svg {
+    display: inline;
+  }
+}
