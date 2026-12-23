@@ -2,6 +2,7 @@ import { ArrowLeft, CircleHelp, Lock, Presentation as Play, Crop, FileText, Flas
 import type { ReactNode } from "react";
 
 import type { Attachment, FeedItem } from "../api/classrooms";
+import { EQUATIONS, restoreField } from "../field/snapshot";
 import { Markdown } from "../math/Markdown";
 import { MathView } from "../math/MathView";
 import { Button } from "../ui/Button";
@@ -42,7 +43,10 @@ export function ItemDetail(props: Props) {
   const { item, canEdit, onBack, onEdit, onUpload, onAsk, onOpenInStudio, onPresent, onOpenAttachment } = props;
   const isExercise = item.type === "EXERCISE";
   const body = isExercise ? item.statement_md : item.steps_md;
-  const latex = isExercise ? item.canonical_latex : item.equation_latex;
+  const field = restoreField(isExercise ? item.default_params : item.params_json);
+  const latex =
+    (isExercise ? item.canonical_latex : item.equation_latex) ??
+    (field && !isExercise ? EQUATIONS[field.model] : null);
   const actions: ReactNode[] = [];
   if (isExercise || latex) {
     actions.push(

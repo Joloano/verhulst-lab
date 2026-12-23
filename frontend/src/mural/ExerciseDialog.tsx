@@ -7,7 +7,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field, FormError, inputClass } from "../ui/form";
 import { useAction } from "../ui/hooks";
-import { type Problem, problemLatex, problemParams } from "../problems/catalog";
+import { exerciseParams, type Problem, problemLatex } from "../problems/catalog";
 import { ProblemBank } from "../problems/ProblemBank";
 import { RichText } from "../writing/RichText";
 import { ACCEPTED_FILES } from "./format";
@@ -66,7 +66,7 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
             setChosen(problem);
             setStatement(problem.statement);
             setLatex(problemLatex(problem));
-            setParams({ ...problemParams(problem) });
+            setParams(exerciseParams(problem));
             setBrowsing(false);
           }}
         />
@@ -94,7 +94,7 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
         </div>
         <div className="text-sm">
           <span className="mb-1 block font-medium">Equação inicial (opcional)</span>
-          {chosen && (
+          {chosen && !chosen.field && (
             <span className="mb-1 block text-muted">
               Apague-a se quiser que o aluno chegue sozinho ao modelo.
             </span>

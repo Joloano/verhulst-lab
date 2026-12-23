@@ -1,3 +1,4 @@
+import { type FieldSnapshot, HEAT, WAVE } from "../field/snapshot";
 import { PRESETS } from "../lab/presets";
 import { DEFAULT_SNAPSHOT, type LabParams, paramsOf } from "../lab/snapshot";
 
@@ -7,6 +8,7 @@ export const STAGES = [
   { id: "linear", title: "2. Equações lineares de primeira ordem" },
   { id: "qualitative", title: "3. Equilíbrio, estabilidade e parâmetros" },
   { id: "second", title: "4. Segunda ordem e vibrações" },
+  { id: "partial", title: "5. Equações parciais: calor e ondas" },
 ] as const;
 export type StageId = (typeof STAGES)[number]["id"];
 
@@ -19,12 +21,14 @@ export interface Problem {
   theory: string;
   statement: string;
   /** Modelo do Estúdio. Não aparece no enunciado: chegar a ele faz parte do problema. */
-  presetId: string;
+  presetId?: string;
+  /** No lugar do modelo, nos problemas de calor e de corda. */
+  field?: FieldSnapshot;
   params?: Partial<LabParams>;
   /** Só para o professor. */
   answer: string;
   /** Valores do gabarito, conferidos por teste: a solução no instante `t` vale `y`. */
-  checks: readonly { t: number; y: number }[];
+  checks: readonly { t: number; y: number; x?: number }[];
   /** Onde estudar, na bibliografia do projeto. */
   reading: string;
 }
@@ -233,10 +237,52 @@ export const PROBLEMS: readonly Problem[] = [
     checks: [{ t: 2.369, y: 1.5708 }],
     reading: BOTH,
   },
+  {
+    id: "bar",
+    stage: "partial",
+    title: "Quanto tempo a barra leva para esfriar?",
+    area: "Física",
+    theory: "Equação do calor; separação de variáveis; séries de Fourier",
+    statement: String.raw`Uma barra de cobre de $40$ cm, com a lateral isolada, está toda a $100\,°C$. Em $t=0$, as duas pontas encostam em blocos de gelo e ficam a $0\,°C$. A difusividade do cobre é $\alpha=1{,}14$ cm²/s.
+
+1. Desenhe a temperatura ao longo da barra em três instantes, antes de calcular.
+2. Procure soluções da forma $u(x,t)=X(x)T(t)$. Que equações $X$ e $T$ precisam satisfazer?
+3. Use as pontas a zero para encontrar os valores possíveis da constante de separação.
+4. Escreva a solução como série e calcule os coeficientes. Por que só os ímpares aparecem?
+5. Com um único termo, estime quando o centro chega a $50\,°C$. Quantos termos valem a pena?
+6. Leve o passo da malha acima de $1/2$ e explique o que acontece com as diferenças finitas.`,
+    field: { ...HEAT, tMax: 400 },
+    answer: String.raw`$u(x,t)=\sum_{n\ \text{ímpar}}\frac{400}{n\pi}\sin\frac{n\pi x}{40}\,e^{-\alpha(n\pi/40)^2t}$. Com um termo, $50=\frac{400}{\pi}e^{-0{,}00703t}$ dá $t\approx 133$ s; o termo $n=3$ já é desprezível nesse instante. Acima de $1/2$, o erro de cada passo é ampliado em vez de amortecido.`,
+    checks: [{ t: 132.9, y: 50, x: 20 }],
+    reading: `${BOTH}; para o método numérico, Šolín (2005)`,
+  },
+  {
+    id: "string",
+    stage: "partial",
+    title: "Por que o violão soa diferente perto da ponte?",
+    area: "Física",
+    theory: "Equação da onda; modos normais; séries de Fourier; harmônicos",
+    statement: String.raw`Uma corda de violão de $0{,}65$ m vibra com ondas a $286$ m/s. Ela é puxada $1$ cm no meio e solta. Use $t$ em milissegundos, com $c=0{,}286$ m/ms.
+
+1. Em que instante a corda volta à forma inicial? Que nota ela emite, em hertz?
+2. Separe as variáveis em $u(x,t)$ e encontre os modos normais.
+3. Calcule os coeficientes da série para a corda puxada no meio. Quais harmônicos somem?
+4. No Estúdio, mude a posição do bico para perto da ponta e compare os harmônicos.
+5. Use a comparação para explicar a pergunta do título.`,
+    field: WAVE,
+    answer: String.raw`O período é $\frac{2L}{c}\approx 4{,}55$ ms, ou $220$ Hz, a nota lá. $u(x,t)=\sum b_n\sin\frac{n\pi x}{L}\cos\frac{n\pi ct}{L}$, com $b_n=\frac{8}{n^2\pi^2}\sin\frac{n\pi}{2}$: puxada no meio, a corda não tem harmônicos pares. Perto da ponta, os harmônicos altos pesam mais, e o som fica mais brilhante. Depois de meio período, a forma aparece invertida.`,
+    checks: [{ t: 2.2727, y: -1, x: 0.325 }],
+    reading: BOTH,
+  },
 ];
 
 export function problemLatex(problem: Problem): string {
   return PRESETS.find((preset) => preset.id === problem.presetId)?.latex ?? "";
+}
+
+/** O que o exercício guarda para abrir o Estúdio já montado. */
+export function exerciseParams(problem: Problem): Record<string, unknown> {
+  return problem.field ? { field: problem.field } : { ...problemParams(problem) };
 }
 
 export function problemParams(problem: Problem): LabParams {

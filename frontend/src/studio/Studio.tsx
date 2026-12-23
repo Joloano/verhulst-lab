@@ -21,6 +21,10 @@ import { StepsEditor } from "./StepsEditor";
 import { useAttempt } from "./useAttempt";
 
 type Format = "pdf" | "png";
+const PRESET_GROUPS = [
+  { label: "Primeira ordem", order: 1 },
+  { label: "Segunda ordem", order: 2 },
+] as const;
 
 interface Props {
   user?: User;
@@ -29,6 +33,8 @@ interface Props {
   seed?: StudioSeed;
   onSent?: (submission: Submission) => void;
   onGraphSaved?: () => void;
+  /** Abre o estudo de calor ou de corda. */
+  onOpenField?: (model: "heat" | "wave") => void;
 }
 
 /** Só há rascunho para trabalho próprio: resolver um exercício ou começar do zero. */
@@ -38,7 +44,7 @@ function draftKey(user: User | undefined, classroom: Classroom | undefined, seed
   return `verhulst.draft.${user.id}.${classroom.id}.${seed.exerciseId ?? "livre"}`;
 }
 
-export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSaved }: Props) {
+export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSaved, onOpenField }: Props) {
   const key = draftKey(user, classroom, seed);
   const [draft, setDraft] = useState(() => loadDraft(key));
   const lab = useLaboratory(draft?.snapshot ?? seed.snapshot);
@@ -91,6 +97,10 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
   }
 
   function applyPreset(id: string) {
+    if (id === "heat" || id === "wave") {
+      onOpenField?.(id);
+      return;
+    }
     const next = PRESETS.find((p) => p.id === id);
     if (!next) return;
     const { y0, v0, dt, tMax } = DEFAULT_SNAPSHOT;
@@ -203,11 +213,23 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
                 <option value="" disabled>
                   Equação própria
                 </option>
-                {PRESETS.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
+                {PRESET_GROUPS.map(({ label, order }) => (
+                  <optgroup key={label} label={label}>
+                    {PRESETS.filter((p) => p.latex.includes("^{2}") === (order === 2)).map(
+                      ({ id, name }) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ),
+                    )}
+                  </optgroup>
                 ))}
+                {onOpenField && (
+                  <optgroup label="Equações parciais">
+                    <option value="heat">Calor em uma barra</option>
+                    <option value="wave">Corda vibrante</option>
+                  </optgroup>
+                )}
               </select>
             </div>
             <EquationEditor lab={lab} />

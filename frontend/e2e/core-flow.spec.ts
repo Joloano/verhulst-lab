@@ -405,6 +405,27 @@ test("aluno estuda uma vibração de segunda ordem no plano de fase", async () =
   await expectAccessible(student);
 });
 
+test("aluno estuda o calor em uma barra e publica o estudo", async () => {
+  await student.getByRole("tab", { name: "Estúdio" }).click();
+  await student.getByLabel("Modelo").selectOption({ label: "Calor em uma barra" });
+  const bar = student.getByRole("img", { name: "Temperatura ao longo da barra" });
+  await expect(bar).toBeVisible();
+  await student.getByRole("slider", { name: "Instante" }).fill("132.8");
+  await expect(student.getByRole("row", { name: /u no meio, agora 50/ })).toBeVisible();
+  await student.getByRole("slider", { name: "passo da malha" }).fill("0.6");
+  await expect(student.getByText(/As diferenças finitas explodiram/)).toBeVisible();
+  await expectAccessible(student);
+  await student.getByRole("tab", { name: "Corda vibrante" }).click();
+  await expect(student.getByRole("row", { name: /Período, 2L\/c 4,54/ })).toBeVisible();
+  await student.getByRole("button", { name: "Publicar no mural" }).click();
+  const dialog = student.getByRole("dialog");
+  await dialog.getByLabel("Título").fill("A corda do violão");
+  await dialog.getByRole("button", { name: "Publicar", exact: true }).click();
+  await student.getByRole("button", { name: /A corda do violão/ }).click();
+  await student.getByRole("button", { name: "Abrir no Estúdio" }).click();
+  await expect(student.getByRole("img", { name: "Forma da corda" })).toBeVisible();
+});
+
 test("na rodada, as soluções ficam em sigilo até o prazo e depois são apresentadas", async ({
   browser,
 }) => {

@@ -37,9 +37,10 @@ interface Props {
   /** Markdown com as contas entre `$$`. */
   value: string;
   onChange: (value: string) => void;
-  attempt: AttemptCheck;
+  /** Sem isto, as contas não são conferidas, como nas equações parciais. */
+  attempt?: AttemptCheck;
   /** Como a solução final começa, por exemplo `P(t)`. */
-  solutionName: string;
+  solutionName?: string;
 }
 
 export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
@@ -69,12 +70,12 @@ export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
   }
 
   function edit(id: number, text: string) {
-    if (attempt.stepId === id) attempt.clear();
+    if (attempt?.stepId === id) attempt.clear();
     commit(steps.map((step) => (step.id === id ? { ...step, value: text } : step)));
   }
 
   function remove(id: number) {
-    if (attempt.stepId === id) attempt.clear();
+    if (attempt?.stepId === id) attempt.clear();
     commit(steps.filter((step) => step.id !== id));
   }
 
@@ -98,7 +99,7 @@ export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
                       autoFocus={id === activeId}
                       palette={id === activeId}
                     />
-                    <div className="mt-1.5 flex items-center gap-2">
+                    {attempt && <div className="mt-1.5 flex items-center gap-2">
                       <Button
                         size="sm"
                         aria-label={`Conferir passo ${i + 1}`}
@@ -108,7 +109,7 @@ export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
                         <Check size={14} aria-hidden="true" />
                         {attempt.pending && attempt.stepId === id ? "Conferindo…" : "Conferir"}
                       </Button>
-                    </div>
+                    </div>}
                   </>
                 ) : (
                   <>
@@ -125,7 +126,7 @@ export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
                   </>
                 )}
                 <div aria-live="polite">
-                  {attempt.stepId === id && attempt.verdict && (
+                  {attempt?.stepId === id && attempt.verdict && (
                     <VerdictNote verdict={attempt.verdict} />
                   )}
                 </div>
@@ -157,10 +158,10 @@ export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
           Explicar
         </Button>
       </div>
-      <p className="text-sm text-muted">
+      {solutionName && <p className="text-sm text-muted">
         Quando chegar à solução, escreva {solutionName} = … e clique em Conferir: ela é testada na
         equação e aparece no gráfico.
-      </p>
+      </p>}
       {writing && (
         <HandwritingDialog
           purpose="step"
