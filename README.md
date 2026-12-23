@@ -115,6 +115,8 @@ Defina `OCR_PROVIDER` no `.env` e reinicie a API:
 | `gemini` | Lê manuscritos, lousas e PDFs. Exige `GEMINI_API_KEY`. **O recorte é enviado ao Google.** |
 | `local_onnx` | Roda em CPU, melhor para texto tipografado. Exige `pip install -e "./backend[local-ocr]"`. |
 
+Na lista de exemplo, o leitor local levou cerca de 0,7 s por equação, com 350 MB de memória, em um notebook. Ele erra alguns símbolos, como o "1" em itálico, que vira "I": confira a leitura no campo antes de salvar. O primeiro uso baixa 180 MB de modelos; em produção, eles já vêm na imagem se `BACKEND_EXTRAS=s3,local-ocr`.
+
 ## Em produção
 
 ```powershell

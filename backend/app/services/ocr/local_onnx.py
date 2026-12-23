@@ -18,11 +18,14 @@ class LocalOnnxOCRProvider:
         async with self._lock:
             if self._model is None:
                 try:
+                    from onnxruntime import disable_telemetry_events
                     from rapid_latex_ocr import LaTeXOCR
                 except ImportError as error:
                     raise ServiceUnavailable(
                         "O OCR local não está instalado no servidor. Digite a equação."
                     ) from error
+                # Quem escolhe o leitor local espera que nada saia do servidor.
+                disable_telemetry_events()
                 self._model = await asyncio.to_thread(LaTeXOCR)
         return self._model
 

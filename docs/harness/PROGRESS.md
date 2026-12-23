@@ -104,10 +104,10 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | A API não inicia em produção com configuração insegura | Evita publicar com segredos padrão |
 | 2026-12-23 | Busca da conta e envio do link de recuperação acontecem depois da resposta | Nem o texto nem o tempo revelam se a conta existe |
 | 2026-12-23 | Conta sem e-mail é recuperada por um link gerado com `python -m app.recovery_link`, no servidor | Sem e-mail não há como confirmar a identidade pela internet |
+| 2026-12-23 | Modelos do `local_onnx` baixados ao montar a imagem, com SHA-256 conferido | O contêiner é somente leitura, e o pacote baixa sem conferir |
 
 ## Ainda não verificado
 
 - `gemini` contra a API real: os testes usam respostas HTTP simuladas.
-- `local_onnx` com o modelo real: só foi testado o aviso de dependência ausente.
 - Envio por SMTP a um provedor real: testado só com servidor simulado.
 - MinIO/R2 reais: o `S3Storage` foi testado com `moto`.
