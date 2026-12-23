@@ -9,7 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from app.core.config import Settings
 from app.core.errors import TooManyRequests
-from app.core.rate_limit import MemoryRateLimiter, PostgresRateLimiter, RateLimiter
+from app.core.rate_limit import (
+    MemoryRateLimiter,
+    PostgresRateLimiter,
+    RateLimiter,
+    address_key,
+)
 from app.db.models import RateLimit
 from app.main import create_app
 
@@ -34,6 +39,14 @@ async def allowed(limiter: RateLimiter, key: str) -> bool:
     except TooManyRequests:
         return False
     return True
+
+
+def test_addresses_of_one_ipv6_network_count_together() -> None:
+    assert address_key("2001:db8:0:1::7") == address_key("2001:db8:0:1:ffff::1")
+    assert address_key("2001:db8:0:1::7") != address_key("2001:db8:0:2::7")
+    assert address_key("::ffff:203.0.113.9") == address_key("203.0.113.9") == "203.0.113.9"
+    assert address_key("203.0.113.9") != address_key("203.0.113.10")
+    assert address_key("?") == "?"
 
 
 async def test_memory_window_slides() -> None:

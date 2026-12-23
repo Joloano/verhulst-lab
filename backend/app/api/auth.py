@@ -29,6 +29,7 @@ from app.core.errors import (
     TooManyRequests,
     Unauthorized,
 )
+from app.core.rate_limit import address_key
 from app.core.security import (
     check_new_password,
     create_access_token,
@@ -104,7 +105,7 @@ async def register(
     request: Request, payload: RegisterIn, response: Response, db: Db, settings: AppSettings
 ) -> TokensOut:
     ip = _client_ip(request)
-    await request.app.state.register_limiter.check(ip)
+    await request.app.state.register_limiter.check(address_key(ip))
     expected = settings.professor_signup_code.get_secret_value()
     if payload.role == Role.PROFESSOR and expected:
         # Comparação em tempo constante, para o código não ser descoberto aos poucos.
@@ -139,8 +140,8 @@ async def login(
     ip = _client_ip(request)
     account = canonical_login(payload.login)
     # Por IP, contra testar muitas contas; por conta, contra um ataque vindo de muitos IPs.
-    await request.app.state.login_ip_limiter.check(ip)
-    await request.app.state.login_limiter.check(f"{ip}:{account}")
+    await request.app.state.login_ip_limiter.check(address_key(ip))
+    await request.app.state.login_limiter.check(f"{address_key(ip)}:{account}")
     await request.app.state.login_account_limiter.check(account)
     user = await find_by_login(db, payload.login)
     stored = user.password_hash if user else None
@@ -193,7 +194,7 @@ async def request_password_reset(
     if request.app.state.email is None:
         raise ServiceUnavailable("A recuperação por e-mail não está configurada.")
     ip = _client_ip(request)
-    await request.app.state.reset_ip_limiter.check(ip)
+    await request.app.state.reset_ip_limiter.check(address_key(ip))
     await request.app.state.reset_account_limiter.check(f"login:{canonical_login(payload.login)}")
     tasks.add_task(_send_reset, request.app, payload.login, ip)
 
@@ -227,7 +228,7 @@ async def _send_reset(app: FastAPI, login: str, ip: str) -> None:
 @router.post("/password-reset/confirm", status_code=204)
 async def confirm_password_reset(request: Request, payload: PasswordResetIn, db: Db) -> None:
     ip = _client_ip(request)
-    await request.app.state.login_ip_limiter.check(ip)
+    await request.app.state.login_ip_limiter.check(address_key(ip))
     user = await reset_password(db, payload.token, payload.new_password)
     audit("password_reset.done", user_id=user.id, ip=ip)
 
