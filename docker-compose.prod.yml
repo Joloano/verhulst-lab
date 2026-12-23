@@ -5,6 +5,8 @@ x-api: &api
   build:
     context: .
     dockerfile: deploy/backend.Dockerfile
+    args:
+      EXTRAS: ${BACKEND_EXTRAS:-s3}
   image: verhulst-lab-api
   environment:
     ENV: prod
@@ -14,6 +16,12 @@ x-api: &api
     ALLOWED_HOSTS: ${ALLOWED_HOSTS:?defina ALLOWED_HOSTS}
     CORS_ORIGINS: "[]"
     STORAGE_DIR: /srv/storage
+    STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+    S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+    S3_REGION: ${S3_REGION:-us-east-1}
+    S3_BUCKET: ${S3_BUCKET:-verhulst}
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:-}
     EMAIL_BACKEND: ${EMAIL_BACKEND:-none}
     EMAIL_FROM: ${EMAIL_FROM:-}
     SMTP_HOST: ${SMTP_HOST:-}
