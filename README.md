@@ -235,3 +235,5 @@ O comando roda lint, tipos, testes do backend e do frontend, build e os fluxos c
 ## Licença
 
 [MIT](LICENSE). Use, adapte e compartilhe, mantendo o aviso de autoria.
+
+Os PDFs exportados levam as fontes [Arimo](https://github.com/googlefonts/arimo) e [DejaVu Sans](https://dejavu-fonts.github.io), que têm licenças livres próprias.

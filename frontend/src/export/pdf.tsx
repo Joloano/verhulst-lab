@@ -4,15 +4,15 @@ import type { ReactNode } from "react";
 import type { DiagnosticRow } from "../lab/Diagnostics";
 import { figureToPng } from "../lab/Plot";
 import { COLORS } from "../theme";
-import { PdfMarkdown, toLatin1 } from "./PdfMarkdown";
+import { BOLD, loadFonts, MONO, SANS } from "./fonts";
+import { PdfMarkdown, TextLine } from "./PdfMarkdown";
 import { PdfMath } from "./PdfMath";
 import type { Report } from "./report";
 
 const styles = StyleSheet.create({
-  page: { padding: 44, fontFamily: "Helvetica", fontSize: 10, color: COLORS.text, lineHeight: 1.4 },
-  title: { fontFamily: "Helvetica-Bold", fontSize: 16, marginBottom: 12 },
+  page: { padding: 44, fontFamily: SANS, fontSize: 10, color: COLORS.text, lineHeight: 1.4 },
   heading: {
-    fontFamily: "Helvetica-Bold",
+    fontFamily: BOLD,
     fontSize: 11,
     borderBottom: `1 solid ${COLORS.border}`,
     paddingBottom: 3,
@@ -20,8 +20,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   row: { flexDirection: "row", borderBottom: `0.5 solid ${COLORS.border}`, paddingVertical: 2 },
-  label: { width: 110, color: COLORS.muted },
-  value: { flex: 1, fontFamily: "Courier" },
+  label: { width: 110, paddingRight: 6, color: COLORS.muted },
+  value: { flex: 1 },
 });
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -38,8 +38,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const Rows = ({ rows }: { rows: DiagnosticRow[] }) =>
   rows.map(({ label, value }) => (
     <View key={label} style={styles.row} wrap={false}>
-      <Text style={styles.label}>{toLatin1(label)}</Text>
-      <Text style={styles.value}>{toLatin1(value)}</Text>
+      <View style={styles.label}>
+        <TextLine fontSize={10}>{label}</TextLine>
+      </View>
+      <View style={styles.value}>
+        <TextLine fontSize={10} style={{ fontFamily: MONO }}>
+          {value}
+        </TextLine>
+      </View>
     </View>
   ));
 
@@ -47,7 +53,9 @@ export function ReportDocument({ report, chart }: { report: Report; chart: strin
   return (
     <Document title={report.title} creator="Verhulst Lab" language="pt-BR">
       <Page size="A4" style={styles.page}>
-        <Text style={styles.title}>{toLatin1(report.title)}</Text>
+        <TextLine fontSize={16} style={{ fontFamily: BOLD, marginBottom: 12 }}>
+          {report.title}
+        </TextLine>
         {report.statement.trim() && (
           <Section title="Enunciado">
             <PdfMarkdown source={report.statement} />
@@ -85,6 +93,9 @@ export function ReportDocument({ report, chart }: { report: Report; chart: strin
 }
 
 export async function reportToPdf(report: Report): Promise<Blob> {
-  const chart = await figureToPng(report.figure, { width: 760, height: 430, scale: 3 });
+  const [chart] = await Promise.all([
+    figureToPng(report.figure, { width: 760, height: 430, scale: 3 }),
+    loadFonts(),
+  ]);
   return pdf(<ReportDocument report={report} chart={chart} />).toBlob();
 }

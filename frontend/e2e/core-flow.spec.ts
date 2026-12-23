@@ -674,7 +674,7 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
   // O gráfico que ela salvou na primeira aula vira figura.
   await parts.getByRole("button", { name: "Figuras" }).click();
   await student.getByRole("button", { name: "Usar Questão 1" }).click();
-  await student.getByLabel("Legenda da figura 1").fill("A população se aproxima de K.");
+  await student.getByLabel("Legenda da figura 1").fill("A população se aproxima de K quando t → ∞.");
   await expectAccessible(student);
   await student.getByLabel(/Deixar o professor de EDO I ler/).check();
   await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
@@ -731,6 +731,9 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
     student.getByRole("button", { name: "Baixar PDF" }).click(),
   ]);
   expect(pdf.suggestedFilename()).toBe("datacao-por-carbono-14.pdf");
+  // As fontes vão dentro do arquivo; a segunda só entra porque a legenda tem → e ∞.
+  const content = readFileSync(await pdf.path(), "latin1");
+  for (const font of ["Arimo-Regular", "DejaVuSans"]) expect(content).toContain(`+${font}`);
   const [tex] = await Promise.all([
     student.waitForEvent("download"),
     student.getByRole("button", { name: "Baixar LaTeX" }).click(),
