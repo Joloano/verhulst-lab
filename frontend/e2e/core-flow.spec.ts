@@ -1,0 +1,294 @@
+import { fileURLToPath } from "node:url";
+
+import AxeBuilder from "@axe-core/playwright";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+
+const SHEET = fileURLToPath(new URL("./fixtures/lista-1.pdf", import.meta.url));
+const OCR_READING = String.raw`\frac{dP}{dt}=rP\left(1-\frac{P}{K}\right)-h`;
+const PASSWORD = "senha-de-teste";
+
+test.describe.configure({ mode: "serial" });
+
+let professorContext: BrowserContext;
+let studentContext: BrowserContext;
+let professor: Page;
+let student: Page;
+let inviteCode: string;
+/** Recursos que a política de segurança barrou durante os fluxos. */
+const violations: string[] = [];
+
+test.beforeAll(async ({ browser }) => {
+  professorContext = await browser.newContext();
+  studentContext = await browser.newContext();
+  professor = await professorContext.newPage();
+  student = await studentContext.newPage();
+  for (const page of [professor, student]) {
+    page.on("console", (message) => {
+      if (message.text().includes("Content Security Policy")) violations.push(message.text());
+    });
+  }
+});
+
+test.afterAll(async () => {
+  await professorContext.close();
+  await studentContext.close();
+});
+
+async function register(page: Page, name: string, role: string, number: string) {
+  await page.goto("/");
+  await page.getByRole("tab", { name: "Criar conta" }).click();
+  await page.getByRole("radio", { name: role }).check();
+  await page.getByLabel("Nome").fill(name);
+  await page.getByLabel(role === "Sou professor" ? "SIAPE" : "Matrícula").fill(number);
+  await page.getByLabel("E-mail").fill(`${name.toLowerCase()}@example.com`);
+  await page.getByLabel("Senha").fill(PASSWORD);
+  await page.getByRole("button", { name: "Criar conta" }).click();
+}
+
+async function signIn(page: Page, login: string, password: string) {
+  await page.getByLabel("SIAPE ou matrícula").fill(login);
+  await page.getByLabel("Senha").fill(password);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+}
+
+async function expectAccessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
+}
+
+test("professor entra, cria a turma e publica um exercício com PDF", async () => {
+  await register(professor, "Helena", "Sou professor", "1234567");
+  // Sai e entra de novo, para cobrir também o login.
+  await professor.getByRole("button", { name: "Sair" }).click();
+  await signIn(professor, "1234567", PASSWORD);
+
+  await professor.getByRole("button", { name: "Criar turma" }).click();
+  const dialog = professor.getByRole("dialog");
+  await dialog.getByLabel("Nome da turma").fill("EDO I");
+  await dialog.getByRole("button", { name: "Criar turma" }).click();
+  const code = professor.getByRole("button", { name: /Copiar código da turma/ });
+  inviteCode = (await code.innerText()).trim();
+  expect(inviteCode).toMatch(/^EDO-[2-9A-Z]{4}$/);
+
+  await professor.getByRole("tab", { name: "Mural" }).click();
+  await professor.getByRole("button", { name: "Novo exercício" }).click();
+  await dialog.getByLabel("Título").fill("Lista 1");
+  await dialog.getByLabel("Enunciado").fill("Resolva para $K=100$.");
+  await dialog.getByLabel("Anexo (opcional)").setInputFiles(SHEET);
+  await dialog.getByRole("button", { name: "Publicar exercício" }).click();
+  await expect(professor.getByText("lista-1.pdf")).toBeVisible();
+  await expectAccessible(professor);
+});
+
+test("aluno recorta a equação, corrige, salva e reencontra o pino", async () => {
+  await register(student, "Ana", "Sou estudante", "20260001");
+  await student.getByRole("button", { name: "Entrar com código" }).click();
+  await student.getByLabel(/Código de convite/).fill(inviteCode.toLowerCase());
+  await student.getByRole("button", { name: "Entrar na turma" }).click();
+  await student.getByRole("tab", { name: "Mural" }).click();
+
+  const openSheet = async () => {
+    await student.getByRole("button", { name: /Lista 1.*Exercício/ }).click();
+    await student.getByRole("button", { name: "Abrir e recortar equação" }).click();
+    await expect(student.getByRole("button", { name: /Recortar equação/ })).toBeEnabled();
+  };
+  await openSheet();
+
+  // O servidor de teste devolve a leitura pedida neste cabeçalho.
+  await student.route("**/api/v1/ocr/equation", (route) =>
+    route.continue({ headers: { ...route.request().headers(), "x-mock-latex": OCR_READING } }),
+  );
+  await student.keyboard.press("s");
+  const overlay = student.getByTestId("crop-overlay");
+  const box = await overlay.boundingBox();
+  if (!box) throw new Error("A página do PDF não apareceu");
+  const corner = (x: number, y: number) => [box.x + x * box.width, box.y + y * box.height] as const;
+  await student.mouse.move(...corner(0.13, 0.17));
+  await student.mouse.down();
+  await student.mouse.move(...corner(0.47, 0.245), { steps: 5 });
+  await student.mouse.up();
+
+  // A leitura trouxe um "- h" que não existe no recorte: o aluno o apaga.
+  const drawer = student.getByRole("complementary", { name: "Equação recortada" });
+  await expect(drawer.getByAltText("Recorte da equação")).toBeVisible();
+  await expect(drawer.getByRole("slider", { name: "h" })).toBeVisible();
+  const field = drawer.locator("math-field");
+  await field.click();
+  // O MathLive recebe o teclado alguns milissegundos depois do clique.
+  await expect
+    .poll(() => field.evaluate((element) => element.shadowRoot?.activeElement != null))
+    .toBe(true);
+  await student.keyboard.press("End");
+  await student.keyboard.press("Backspace");
+  await student.keyboard.press("Backspace");
+  await expect(drawer.getByRole("slider", { name: "h" })).toHaveCount(0);
+  await expect(drawer.getByRole("row", { name: /Inflexão P = 50, dP\/dt = 12,5/ })).toBeVisible();
+  await expect(drawer.locator(".main-svg").first()).toBeVisible();
+
+  await drawer.getByLabel("Nome do gráfico").fill("Questão 1");
+  await drawer.getByRole("button", { name: "Salvar gráfico" }).click();
+  const pin = student.getByRole("button", { name: "Abrir gráfico: Questão 1" });
+  await expect(pin).toBeVisible();
+
+  await student.reload();
+  await openSheet();
+  await expect(pin).toBeVisible();
+  const pinBox = await pin.boundingBox();
+  const pageBox = await student.getByRole("dialog").locator("canvas").first().boundingBox();
+  if (!pinBox || !pageBox) throw new Error("O pino não apareceu na página");
+  expect((pinBox.x + pinBox.width / 2 - pageBox.x) / pageBox.width).toBeCloseTo(0.47, 1);
+  expect((pinBox.y + pinBox.height / 2 - pageBox.y) / pageBox.height).toBeCloseTo(0.17, 1);
+  await pin.click();
+  const saved = student.getByRole("complementary", { name: "Questão 1" });
+  await expect(saved.getByRole("row", { name: /P = 100 \(estável\)/ })).toBeVisible();
+  await expectAccessible(student);
+
+  await student.keyboard.press("Escape");
+  await expect(saved).toHaveCount(0);
+  await student.keyboard.press("Escape");
+  await expect(student.getByRole("dialog")).toHaveCount(0);
+});
+
+test("aluno resolve no Estúdio, publica em PDF e o professor vê no mural", async () => {
+  await student.getByRole("button", { name: "Resolver no Estúdio" }).click();
+  await student.getByLabel("Modelo").selectOption({ label: "Logística clássica" });
+  await expect(student.getByRole("slider", { name: "K" })).toBeVisible();
+  await student
+    .getByRole("textbox", { name: "Passos da resolução" })
+    .fill("Separando as variáveis:\n\n$$P(t)=\\frac{K}{1+9e^{-rt}}$$");
+  await student.getByRole("slider", { name: "r" }).fill("0.8");
+  await expectAccessible(student);
+
+  await student.getByRole("button", { name: "Publicar no mural" }).click();
+  const dialog = student.getByRole("dialog");
+  await dialog.getByLabel("Título").fill("Solução da Ana");
+  await dialog.getByRole("radio", { name: "PDF" }).check();
+  await dialog.getByRole("button", { name: "Publicar", exact: true }).click();
+  await expect(student.getByRole("button", { name: /Solução da Ana/ })).toBeVisible();
+
+  await professor.reload();
+  await professor.getByRole("button", { name: /Solução da Ana.*Solução em PDF de Ana/ }).click();
+  await expect(professor.getByText("solucao-da-ana.pdf")).toBeVisible();
+  await professor.getByRole("button", { name: "Abrir e recortar equação" }).click();
+  await expect(professor.getByRole("dialog").locator("canvas").first()).toBeVisible();
+  await professor.getByRole("button", { name: "Fechar documento" }).click();
+
+  await professor.getByRole("button", { name: "Abrir no Estúdio" }).click();
+  await expect(professor.getByRole("slider", { name: "r" })).toHaveValue("0.8");
+
+  await professor.getByRole("tab", { name: "Biblioteca de Gráficos" }).click();
+  await expect(professor.getByRole("heading", { name: "Questão 1" })).toBeVisible();
+  await expectAccessible(professor);
+});
+
+test("professor cadastra um aluno, que entra com a matrícula e troca a senha", async ({
+  browser,
+}) => {
+  await professor.getByRole("tab", { name: "Alunos" }).click();
+  // Ana se cadastrou sozinha: o professor não altera a conta dela.
+  const ana = professor.getByRole("listitem").filter({ hasText: "Ana" });
+  await expect(ana).toContainText("Conta criada pelo aluno");
+  await expect(ana.getByRole("button", { name: "Editar Ana" })).toHaveCount(0);
+
+  await professor.getByRole("button", { name: "Novo aluno" }).click();
+  const dialog = professor.getByRole("dialog");
+  await dialog.getByLabel("Nome").fill("Davi Souza");
+  await dialog.getByLabel("Matrícula").fill("20260002");
+  await dialog.getByRole("button", { name: "Cadastrar aluno" }).click();
+  const password = await dialog.getByText(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/).innerText();
+  await dialog.getByRole("button", { name: "Concluir" }).click();
+  const davi = professor.getByRole("listitem").filter({ hasText: "Davi Souza" });
+  await expect(davi).toContainText("Aguardando primeiro acesso");
+  await expectAccessible(professor);
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/");
+  await signIn(page, "20260002", password);
+  await page.getByLabel("Senha provisória").fill(password);
+  await page.getByLabel("Nova senha").fill("senha-do-davi");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Trocar senha" }).click();
+  await page.getByRole("tab", { name: "Mural" }).click();
+  await expect(page.getByRole("button", { name: /Lista 1.*Exercício/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Alunos" })).toHaveCount(0);
+
+  await professor.getByRole("button", { name: "Editar Davi Souza" }).click();
+  await dialog.getByLabel("Nome").fill("Davi S. Lima");
+  await dialog.getByRole("button", { name: "Salvar alterações" }).click();
+  await professor.getByRole("button", { name: "Remover Davi S. Lima" }).click();
+  await dialog.getByRole("button", { name: "Remover aluno" }).click();
+  await expect(professor.getByText("Aluno e conta removidos.")).toBeVisible();
+
+  await page.reload();
+  await signIn(page, "20260002", "senha-do-davi");
+  await expect(page.getByText("Usuário ou senha incorretos.")).toBeVisible();
+  await context.close();
+});
+
+test("professor atualiza o próprio SIAPE e entra com o novo", async () => {
+  await professor.getByRole("button", { name: "Minha conta" }).click();
+  const dialog = professor.getByRole("dialog");
+  await dialog.getByLabel("SIAPE").fill("7654321");
+  await dialog.getByLabel("Senha atual").fill(PASSWORD);
+  await dialog.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(professor.getByText("Dados atualizados.")).toBeVisible();
+  await professor.getByRole("button", { name: "Sair" }).click();
+  await signIn(professor, "7654321", PASSWORD);
+  await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
+});
+
+test("aluno aprende com o erro na aula, e o professor vê o que a turma pensou", async () => {
+  await student.getByRole("tab", { name: "Aulas" }).click();
+  await student.getByRole("button", { name: "Começar a aula 1" }).click();
+  const area = student.getByRole("img", { name: /desenhar a sua previsão/ });
+  await area.scrollIntoViewIfNeeded();
+  const box = await area.boundingBox();
+  if (!box) throw new Error("A área de desenho não apareceu");
+  await student.mouse.move(box.x + box.width * 0.1, box.y + box.height * 0.8);
+  await student.mouse.down();
+  await student.mouse.move(box.x + box.width * 0.96, box.y + box.height * 0.2, { steps: 12 });
+  await student.mouse.up();
+  await student.getByRole("button", { name: "Guardar previsão" }).click();
+  await student.getByRole("button", { name: "Continuar", exact: true }).click();
+
+  const second = student.getByRole("region", { name: /Etapa 2/ });
+  await second.getByRole("textbox").fill("0,5");
+  await second.getByRole("button", { name: "Conferir" }).click();
+  await expect(second.getByText("E os 10 mil juntos?")).toBeVisible();
+  await second.getByRole("textbox").fill("5");
+  await second.getByRole("button", { name: "Conferir" }).click();
+  await expect(second.getByLabel("Concluída")).toBeVisible();
+  // Só a área da aula rola; a página, com a barra do topo, fica parada.
+  const overflow = await student.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+  expect(overflow).toBe(0);
+  await expectAccessible(student);
+
+  await student.reload();
+  await expect(student.getByText("2 de 6 etapas")).toBeVisible();
+  await expect(student.getByText("O professor ainda não abriu").first()).toBeVisible();
+
+  await professor.getByRole("tab", { name: "Aulas" }).click();
+  await professor.getByRole("button", { name: "Ver como a turma está pensando" }).click();
+  await expect(professor.getByText("Respostas erradas mais comuns")).toBeVisible();
+  await expect(professor.getByRole("img", { name: "Previsões da turma: 1" })).toBeVisible();
+  await expectAccessible(professor);
+  await professor.getByRole("button", { name: "Todas as aulas" }).click();
+  await professor.getByRole("button", { name: "Preparar aula 2" }).click();
+  await expect(professor.getByRole("region", { name: "Roteiro do professor" })).toBeVisible();
+  await expectAccessible(professor);
+});
+
+test("os fluxos rodam sob a política de segurança, e a sessão fica fora do JavaScript", async () => {
+  expect(violations).toEqual([]);
+  const visible = await student.evaluate(() => document.cookie + JSON.stringify(localStorage));
+  expect(visible).not.toContain("verhulst_refresh");
+  expect(visible).not.toMatch(/eyJ/);
+  const cookies = await studentContext.cookies("http://localhost:4174/api/v1/auth/refresh");
+  expect(cookies.find((cookie) => cookie.name === "verhulst_refresh")).toMatchObject({
+    httpOnly: true,
+    sameSite: "Strict",
+  });
+});
