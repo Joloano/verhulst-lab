@@ -17,7 +17,7 @@ vi.mock("./source", () => ({
     close: () => {},
   }),
 }));
-vi.mock("plotly.js-dist-min", () => ({
+vi.mock("plotly.js-basic-dist-min", () => ({
   default: {
     react: vi.fn(), purge: vi.fn(), relayout: vi.fn(),
     toImage: async () => `data:image/png;base64,${btoa("png")}`,

@@ -7,7 +7,7 @@ import type { ParsedEquation } from "../api/math";
 import { Studio } from "./Studio";
 
 const { react } = vi.hoisted(() => ({ react: vi.fn() }));
-vi.mock("plotly.js-dist-min", () => ({
+vi.mock("plotly.js-basic-dist-min", () => ({
   default: { react, purge: vi.fn(), toImage: vi.fn(), relayout: vi.fn() },
 }));
 vi.mock("../math/MathField", () => ({
