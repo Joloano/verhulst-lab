@@ -1,0 +1,83 @@
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from app.api import auth, classrooms, content, graphs, lessons, math, ocr, students
+from app.core.config import Settings, get_settings
+from app.core.errors import AppError
+from app.core.hardening import BodyLimit, SecurityHeaders, handle_validation_error
+from app.core.rate_limit import RateLimiter
+from app.services.ocr import build_ocr_provider
+from app.services.storage import build_storage
+
+# O uvicorn não configura loggers da aplicação; sem isto a auditoria se perderia.
+logging.basicConfig(level=logging.WARNING)
+logging.getLogger("verhulst.audit").setLevel(logging.INFO)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        await engine.dispose()
+
+    production = settings.env == "prod"
+    app = FastAPI(
+        title="Verhulst Lab API",
+        version="1.0.0",
+        lifespan=lifespan,
+        # A descrição completa da API só ajuda quem desenvolve.
+        openapi_url=None if production else "/openapi.json",
+    )
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    app.state.storage = build_storage(settings)
+    app.state.ocr = build_ocr_provider(settings)
+    app.state.ocr_limiter = RateLimiter(limit=20, window_seconds=60)
+    app.state.login_limiter = RateLimiter(limit=10, window_seconds=60)
+    # Uma escola inteira pode sair pelo mesmo IP: os limites por IP são folgados.
+    app.state.login_ip_limiter = RateLimiter(limit=120, window_seconds=60)
+    app.state.login_account_limiter = RateLimiter(limit=30, window_seconds=900)
+    app.state.register_limiter = RateLimiter(limit=100, window_seconds=3600)
+    app.state.math_limiter = RateLimiter(limit=240, window_seconds=60)
+    app.state.upload_limiter = RateLimiter(limit=40, window_seconds=600)
+    app.state.join_limiter = RateLimiter(limit=10, window_seconds=60)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    # Folga para os demais campos do formulário, além do arquivo.
+    app.add_middleware(BodyLimit, upload_limit=(settings.max_upload_mb + 1) * 1024 * 1024)
+    app.add_middleware(SecurityHeaders, hsts=production)
+    app.add_exception_handler(RequestValidationError, handle_validation_error)  # type: ignore[arg-type]
+
+    @app.exception_handler(AppError)
+    async def handle_app_error(_: Request, error: AppError) -> JSONResponse:
+        return JSONResponse({"detail": error.detail}, status_code=error.status)
+
+    for module in (auth, classrooms, content, graphs, lessons, math, ocr, students):
+        app.include_router(module.router, prefix="/api/v1")
+
+    @app.get("/health", tags=["infra"])
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()
