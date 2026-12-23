@@ -199,6 +199,26 @@ async def test_spraying_one_password_over_many_accounts_is_limited(client: Async
     assert codes[-1] == 429
 
 
+async def test_every_spelling_of_a_login_shares_one_count(client: AsyncClient) -> None:
+    codes = []
+    for i in range(11):
+        body = {"login": f"2026{' ' * i}00ab", "password": "x"}
+        codes.append((await client.post(f"{AUTH}/login", json=body)).status_code)
+    assert codes == [401] * 10 + [429]
+    body = {"login": "2026 00AB", "password": "x"}
+    assert (await client.post(f"{AUTH}/login", json=body)).status_code == 429
+
+
+async def test_attempts_on_one_account_are_limited_across_addresses(app: FastAPI) -> None:
+    codes = []
+    for i in range(32):
+        transport = ASGITransport(app=app, client=(f"198.51.100.{i % 4}", 1))
+        async with AsyncClient(transport=transport, base_url="http://test") as http:
+            body = {"login": f"2026{' ' * i}0001", "password": "x"}
+            codes.append((await http.post(f"{AUTH}/login", json=body)).status_code)
+    assert codes == [401] * 30 + [429] * 2
+
+
 async def test_large_bodies_are_cut(client: AsyncClient) -> None:
     async def endless() -> AsyncIterator[bytes]:
         # Sem Content-Length: o limite precisa valer durante a leitura.
