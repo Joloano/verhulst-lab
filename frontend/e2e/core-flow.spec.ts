@@ -407,6 +407,11 @@ test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
     }
     await expect(professor.getByRole("button", { name: "Sair" })).toBeInViewport({ ratio: 1 });
   }
+  // No celular, todas as abas ficam à vista, sem precisar arrastar.
+  await professor.setViewportSize({ width: 375, height: 800 });
+  for (const name of ["Aulas", /^Dúvidas/, "Alunos"]) {
+    await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
+  }
   await expectAccessible(professor);
 });
 

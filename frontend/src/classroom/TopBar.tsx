@@ -18,7 +18,7 @@ const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
     id: "graficos",
     label: (
       <>
-        <span className="lg:max-bar:hidden">Biblioteca de </span>Gráficos
+        <span className="max-sm:hidden lg:max-bar:hidden">Biblioteca de </span>Gráficos
       </>
     ),
   },
