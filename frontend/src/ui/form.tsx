@@ -21,6 +21,26 @@ export function Field({
   );
 }
 
+export function ShowTyped({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <input
+        type="checkbox"
+        className="accent-accent"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      Mostrar o que digitei
+    </label>
+  );
+}
+
 export function FormError({ message }: { message: string | null }) {
   return message ? (
     <p role="alert" className="text-sm text-danger">

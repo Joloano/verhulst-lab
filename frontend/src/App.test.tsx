@@ -162,10 +162,10 @@ it("pede SIAPE ao professor e matrícula ao estudante no cadastro", async () => 
   render(<App />);
   await userEvent.click(screen.getByRole("tab", { name: "Criar conta" }));
   expect(screen.getByLabelText(/Matrícula/)).toBeRequired();
-  expect(screen.getByLabelText("E-mail (opcional)")).not.toBeRequired();
+  expect(screen.getByLabelText(/E-mail \(opcional\)/)).not.toBeRequired();
   await userEvent.click(screen.getByRole("radio", { name: "Sou professor" }));
   expect(screen.getByLabelText(/SIAPE/)).toBeRequired();
-  expect(screen.getByLabelText("E-mail")).toBeRequired();
+  expect(screen.getByLabelText(/^E-mail/)).toBeRequired();
   expect(await screen.findByLabelText(/Código de professor/)).toBeRequired();
 });
 

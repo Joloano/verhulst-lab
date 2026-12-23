@@ -3,7 +3,7 @@ import { type FormEvent, useState } from "react";
 import { changePassword } from "../api/account";
 import { session } from "../api/session";
 import { Button } from "../ui/Button";
-import { Field, FormError, inputClass } from "../ui/form";
+import { Field, FormError, inputClass, ShowTyped } from "../ui/form";
 import { useAction } from "../ui/hooks";
 
 interface Props {
@@ -56,15 +56,7 @@ export function PasswordForm({ currentLabel = "Senha atual", onChanged }: Props)
           className={inputClass}
         />
       </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="accent-accent"
-          checked={show}
-          onChange={(event) => setShow(event.target.checked)}
-        />
-        Mostrar o que digitei
-      </label>
+      <ShowTyped checked={show} onChange={setShow} />
       <FormError message={error} />
       <Button type="submit" variant="primary" disabled={pending}>
         {pending ? "Salvando…" : "Trocar senha"}

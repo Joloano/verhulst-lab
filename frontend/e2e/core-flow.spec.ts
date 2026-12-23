@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import AxeBuilder from "@axe-core/playwright";
@@ -5,6 +8,8 @@ import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 
 const SHEET = fileURLToPath(new URL("./fixtures/lista-1.pdf", import.meta.url));
 const OCR_READING = String.raw`\frac{dP}{dt}=rP\left(1-\frac{P}{K}\right)-h`;
+/** Onde `scripts.e2e_server` grava os e-mails. */
+const OUTBOX = join(tmpdir(), "verhulst-e2e-emails");
 const PASSWORD = "senha-de-teste";
 
 test.describe.configure({ mode: "serial" });
@@ -235,6 +240,37 @@ test("professor atualiza o próprio SIAPE e entra com o novo", async () => {
   await expect(professor.getByText("Dados atualizados.")).toBeVisible();
   await professor.getByRole("button", { name: "Sair" }).click();
   await signIn(professor, "7654321", PASSWORD);
+  await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
+});
+
+test("professor esquece a senha e escolhe outra pelo link do e-mail", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Esqueci minha senha" }).click();
+  await page.getByLabel("SIAPE ou matrícula").fill("7654321");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Enviar link" }).click();
+  await expect(page.getByRole("heading", { name: "Confira seu e-mail" })).toBeVisible();
+
+  const links = () => {
+    const files = readdirSync(OUTBOX, { withFileTypes: true }).filter((entry) => entry.isFile());
+    return files
+      .map((file) => readFileSync(join(OUTBOX, file.name), "utf8"))
+      .flatMap((text) => /http\S+#redefinir=\S+/.exec(text) ?? []);
+  };
+  // O envio acontece depois da resposta.
+  await expect.poll(() => links().length).toBe(1);
+  await page.goto(links()[0] ?? "");
+  await expect(page).not.toHaveURL(/redefinir/);
+  await page.getByLabel("Nova senha").fill("outra-senha-boa");
+  await expectAccessible(page);
+  await page.getByRole("button", { name: "Salvar nova senha" }).click();
+  await expect(page.getByText("Senha trocada. Entre com a nova.")).toBeVisible();
+  await context.close();
+
+  await professor.reload();
+  await signIn(professor, "7654321", "outra-senha-boa");
   await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
 });
 
