@@ -1,0 +1,172 @@
+import math
+import time
+
+import pytest
+import sympy as sp
+from httpx import AsyncClient
+
+from app.services.math_parser import MathParseError, parse_equation
+from tests.conftest import Register
+
+
+@pytest.mark.parametrize(
+    ("latex", "expected"),
+    [
+        (r"\frac{dP}{dt} = rP\left(1-\frac{P}{K}\right)", "r * P * (1 - P / K)"),
+        (r"\frac{dP}{dt} = r P (1 - P/K) - h", "r * P * (1 - P / K) - h"),
+        (
+            r"\frac{dP}{dt}=r(1+a\sin(wt))P\left(1-\frac{P}{K}\right)",
+            "r * (1 + a * sin(w * t)) * P * (1 - P / K)",
+        ),
+        (r"P'(t) = rP\ln\left(\frac{K}{P}\right)", "r * P * ln(K / P)"),
+        (r"\dot{P} = r P(t)", "r * P"),
+        (r"\frac{\mathrm{d}P}{\mathrm{d}t} = 0{,}5P", "0.5 * P"),
+        (r"y' = -2y + \sin^2 x", "-2 * y + sin(x)^2"),
+        (r"y = e^{-x^{2}}", "e^(-x^2)"),
+        (r"y' = a-(b-y)", "a - (b - y)"),
+        (r"y' = \frac{1}{2}|y-1|", "1 / 2 * abs(y - 1)"),
+        (r"y' = K_{max} y", "K_max * y"),
+    ],
+)
+def test_normalizes_supported_notation(latex: str, expected: str) -> None:
+    assert parse_equation(latex).rhs_expression == expected
+
+
+def test_detects_variables_type_and_ordered_parameters() -> None:
+    parsed = parse_equation(r"\frac{dP}{dt} = b + r(1+a\sin(wt))P(1-\frac{P}{K}) - h")
+    assert parsed.equation_type == "ODE_1ST"
+    assert (parsed.dependent_var, parsed.independent_var) == ("P", "t")
+    defaults = {p.name: p.default for p in parsed.detected_parameters}
+    assert list(defaults) == ["r", "K", "h", "a", "w", "b"]
+    assert defaults == {"r": 0.5, "K": 100, "h": 5, "a": 0.3, "w": 1, "b": 1}
+    assert all(p.min <= p.default <= p.max for p in parsed.detected_parameters)
+
+
+def test_explicit_function() -> None:
+    parsed = parse_equation(r"P(t) = \frac{K}{1+9e^{-rt}}")
+    assert parsed.equation_type == "EXPLICIT_FN"
+    assert parsed.analytic_closed_form is None
+    assert parsed.independent_var == "t"
+
+
+def _evaluate(expression: str, **values: float) -> float:
+    names = {name: sp.Symbol(name) for name in values}
+    source = expression.replace("ln(", "log(")
+    tree = sp.sympify(source, locals={**names, "e": sp.E})
+    return float(tree.subs({names[k]: v for k, v in values.items()}))
+
+
+@pytest.mark.parametrize(
+    "rhs", [r"rP(1-\frac{P}{K})", r"rP - \frac{rP^2}{K}", r"\frac{r}{K}P(K-P)"]
+)
+def test_logistic_closed_form(rhs: str) -> None:
+    solution = parse_equation(rf"\frac{{dP}}{{dt}} = {rhs}").analytic_closed_form
+    assert solution is not None
+    values = {"r": 0.5, "K": 100, "P0": 10}
+    assert _evaluate(solution, t=0, **values) == pytest.approx(10)
+    expected = 100 / (1 + 9 * math.exp(-0.5 * 4))
+    assert _evaluate(solution, t=4, **values) == pytest.approx(expected)
+
+
+def test_gompertz_closed_form() -> None:
+    solution = parse_equation(r"\frac{dP}{dt} = rP\ln(\frac{K}{P})").analytic_closed_form
+    assert solution is not None
+    expected = 100 * math.exp(math.log(0.1) * math.exp(-0.5 * 3))
+    assert _evaluate(solution, t=3, r=0.5, K=100, P0=10) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "rhs",
+    [
+        "rP(1-P/K)-h",
+        r"rP(1-\frac{P}{K(1+a\sin(wt))})",
+        r"r\tan(t)P(1-P/K)",
+        "P^3",
+        "t + P",
+    ],
+)
+def test_no_closed_form_outside_known_families(rhs: str) -> None:
+    assert parse_equation(f"dP/dt = {rhs}").analytic_closed_form is None
+
+
+@pytest.mark.parametrize(
+    "rhs",
+    [
+        r"r(1+a\sin(wt))P(1-\frac{P}{K})",
+        r"r(1+a\cos(wt+1))P(1-\frac{P}{K})",
+        r"re^{-at}P(1-\frac{P}{K})",
+        r"(r+at^2)P(1-\frac{P}{K})",
+        r"r(1+a\sin(wt))P\ln(\frac{K}{P})",
+    ],
+)
+def test_time_varying_rate_solution_satisfies_the_equation(rhs: str) -> None:
+    """Substitui a solução na EDO: P(0) = P0 e P' = f(t, P) em vários instantes."""
+    parsed = parse_equation(rf"\frac{{dP}}{{dt}} = {rhs}")
+    assert parsed.analytic_closed_form is not None
+    values = {"r": 0.5, "K": 100, "a": 0.9, "w": 2, "P0": 10}
+
+    def solution(t: float) -> float:
+        return _evaluate(parsed.analytic_closed_form or "", t=t, **values)
+
+    assert solution(0) == pytest.approx(10)
+    for t in (0.7, 2.0, 5.3):
+        slope = (solution(t + 1e-4) - solution(t - 1e-4)) / 2e-4
+        expected = _evaluate(parsed.rhs_expression, t=t, P=solution(t), **values)
+        assert slope == pytest.approx(expected, rel=1e-5)
+
+
+MALICIOUS = [
+    "__import__('os').system('ls')",
+    "y = __import__('os').system('ls')",
+    "y = eval(x)",
+    "y = open(x)",
+    r"y = \input{/etc/passwd}",
+    r"y = \write18{ls}",
+    r"y = \operatorname{system}(x)",
+    "y = x.__class__",
+    "y = lambda: 1",
+    "y = 9^{9^{9^{9}}}",
+    "y = ((9^{64})^{64})^{64}",
+    "y = " + "(" * 60 + "x" + ")" * 60,
+    "y = 1/0",
+    "y = x = 2",
+    "y = ",
+    "",
+    "x" * 2000,
+]
+
+
+@pytest.mark.parametrize("latex", MALICIOUS)
+async def test_invalid_input_returns_422(register: Register, latex: str) -> None:
+    account = await register("ana", "STUDENT")
+    response = await account.post("/math/parse", json={"latex": latex})
+    assert response.status_code == 422
+    assert isinstance(response.json()["detail"], str)
+
+
+async def test_parse_endpoint_contract(client: AsyncClient, register: Register) -> None:
+    anonymous = await client.post("/api/v1/math/parse", json={"latex": "y=x"})
+    assert anonymous.status_code == 401
+    account = await register("ana", "STUDENT")
+    response = await account.post("/math/parse", json={"latex": r"\frac{dP}{dt}=rP(1-\frac{P}{K})"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["rhs_expression"] == "r * P * (1 - P / K)"
+    assert body["detected_parameters"][0] == {
+        "name": "r",
+        "default": 0.5,
+        "min": 0,
+        "max": 3,
+        "step": 0.01,
+    }
+
+
+def test_parsing_stays_fast_at_the_complexity_limit() -> None:
+    parse_equation("dP/dt = rP(1-P/K)")  # aquece os caches do SymPy
+    start = time.perf_counter()
+    for latex in ("dP/dt = " + "+".join(["aP"] * 60), "dP/dt = " + "(a+P)(b+P)(c+P)" * 5):
+        try:
+            parse_equation(latex)
+        except MathParseError:
+            pass
+    assert time.perf_counter() - start < 1
