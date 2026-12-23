@@ -22,6 +22,13 @@ MAX_CONSTANT = sp.Integer(10) ** 100
 CLOSED_FORM_MAX_NODES = 60
 
 FUNCTIONS = frozenset({"sin", "cos", "tan", "exp", "ln", "log", "sqrt", "abs"})
+# Como se escreve no Brasil. A partir da AST, cada função tem um nome só.
+ALIASES = {"sen": "sin", "tg": "tan"}
+# Soltos entre outras letras, estes nomes indicam uma função, e não um produto como s·e·n·u.
+_NAMES_IN_WORDS = re.compile(
+    "arcsen|arcsin|arccos|arctan|arctg|cossec|senh|sinh|cosh|tanh|cotg|tgh|sqrt|"
+    "sen|sin|cos|tan|exp|log|sec|csc|cot|tg|ln"
+)
 GREEK = frozenset(
     "alpha beta gamma delta epsilon varepsilon zeta eta theta kappa lambda mu nu xi rho sigma "
     "tau phi varphi chi psi omega Gamma Delta Theta Lambda Xi Phi Psi Omega".split()
@@ -101,6 +108,7 @@ _REPLACEMENTS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]
     (re.compile(r"\\(?:quad|qquad)(?![A-Za-z])|\\[,;:! ]|~|&"), " "),
     (re.compile(r"\\(?:dfrac|tfrac)(?![A-Za-z])"), r"\\frac"),
     (re.compile(r"\\(?:mathrm|operatorname|text|mathit)\s*\{\s*([A-Za-z]+)\s*\}"), r"\\op{\1}"),
+    (re.compile(r"\\operatorname\s*\{\s*(\\op\{[A-Za-z]+\})\s*\}"), r"\1"),
     (re.compile(r"\\op\{d\}|\\differentialD(?![A-Za-z])"), "d"),
     (re.compile(r"\\op\{e\}|\\exponentialE(?![A-Za-z])"), "e"),
     (re.compile(r"\\[lr]vert(?![A-Za-z])"), "|"),
@@ -253,20 +261,28 @@ def _command_token(name: str) -> Token:
         return Token("op", _OPERATOR_COMMANDS[name])
     if name == "pi":
         return Token("const", "pi")
-    if name in FUNCTIONS:
-        return Token("fn", name)
+    if name in FUNCTIONS or name in ALIASES:
+        return Token("fn", ALIASES.get(name, name))
     if name in GREEK:
         return Token("sym", name)
     raise MathParseError(f"Comando LaTeX não permitido: \\{name}.")
 
 
 def _word_tokens(word: str, *, strict: bool, before_paren: bool) -> Iterator[Token]:
-    if word in FUNCTIONS:
-        yield Token("fn", word)
+    if word in FUNCTIONS or word in ALIASES:
+        yield Token("fn", ALIASES.get(word, word))
         return
     if word == "pi":
         yield Token("const", "pi")
         return
+    if not strict and (found := _NAMES_IN_WORDS.search(word)):
+        name = found[0]
+        if name in FUNCTIONS or name in ALIASES:
+            raise MathParseError(
+                f"“{word}” parece ter a função {name}. Separe-a, como em {name}(x), "
+                "ou ponha · entre as letras, se for um produto."
+            )
+        raise MathParseError(f"Função não permitida: {name}.")
     # `rP(...)` é produto; uma palavra maior antes de parênteses parece chamada de função.
     if len(word) > 1 and (strict or (before_paren and len(word) > 2)):
         raise MathParseError(f"Função não permitida: {word}.")
@@ -471,6 +487,8 @@ class _Parser:
         for opener, closer in (("(", ")"), ("{", "}")):
             if self._accept(opener):
                 return self._group(closer)
+        if not self._starts_factor():
+            raise MathParseError("Falta o argumento da função, como em sen(x).")
         # `\sin 2t`: sem parênteses, o argumento vai até o próximo operador ou função.
         node = self._power()
         while self._starts_factor() and (token := self._peek()) and token.kind != "fn":
