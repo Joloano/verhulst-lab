@@ -1,0 +1,221 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+
+import type { Exercise, Submission } from "./api/classrooms";
+import { session } from "./api/session";
+import { App } from "./App";
+
+vi.mock("plotly.js-dist-min", () => ({
+  default: { react: vi.fn(), purge: vi.fn(), toImage: vi.fn(), relayout: vi.fn() },
+}));
+vi.mock("./math/MathField", () => ({
+  MathField: (props: { value: string; label: string; onChange: (v: string) => void }) => (
+    <input
+      aria-label={props.label}
+      value={props.value}
+      onChange={(event) => props.onChange(event.target.value)}
+    />
+  ),
+}));
+
+const professor = { id: "p", name: "Helena", role: "PROFESSOR" as const };
+const student = { id: "s", name: "Ana", role: "STUDENT" as const, email: "ana@example.com", registration: "20260001", must_change_password: false, created_by_id: null  };
+const classroom = {
+  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", professor,
+};
+const exercise: Exercise = {
+  type: "EXERCISE", id: "e", classroom_id: "c", author: professor, title: "Lista 1",
+  statement_md: "Resolva com $K=80$.", canonical_latex: "P'=rP", attachments: [],
+  default_params: { values: { r: 0.8 }, y0: 25, dt: -1, view: "invalida" },
+  created_at: "2026-12-23T12:00:00Z",
+};
+const equation = {
+  equation_type: "ODE_1ST", dependent_var: "P", independent_var: "t", rhs_expression: "r * P",
+  analytic_closed_form: null,
+  detected_parameters: [{ name: "r", default: 0.5, min: 0, max: 3, step: 0.01 }],
+};
+
+type Handler = (body: FormData | string | null, headers: Headers) => Response;
+// Carregadas sob demanda no app; aqui, antes, para o MathJax não consumir o tempo dos testes.
+beforeAll(async () => {
+  await Promise.all([import("./mural/Mural"), import("./studio/Studio"), import("./learn/Lessons")]);
+}, 30_000);
+
+let routes: Record<string, Handler>;
+const calls: string[] = [];
+
+beforeEach(() => {
+  calls.length = 0;
+  localStorage.clear();
+  window.location.hash = "mural";
+  session.set(null);
+  routes = {
+    "GET /classrooms/c/lessons": () => Response.json({ released: 1, responses: [] }),
+    "GET /auth/me": () => Response.json(student),
+    "GET /auth/signup": () => Response.json({ professor_code_required: true }),
+    "GET /classrooms": () => Response.json([classroom]),
+    "GET /classrooms/c/feed": () => Response.json({ items: [exercise], next_cursor: null }),
+    "POST /math/parse": () => Response.json(equation),
+  };
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+    const path = input.replace("/api/v1", "").split("?")[0];
+    const key = `${init.method ?? "GET"} ${path}`;
+    calls.push(key);
+    const handler = routes[key];
+    if (!handler) throw new Error(`Rota não simulada: ${key}`);
+    return handler((init.body as FormData | string) ?? null, new Headers(init.headers));
+  });
+});
+
+const signIn = () => session.set({ access_token: "a" });
+
+it("entra com e-mail e senha e mostra o mural da turma", async () => {
+  routes["POST /auth/login"] = (body) => {
+    expect(JSON.parse(String(body))).toEqual({ login: "20260001", password: "senha-segura" });
+    return Response.json({ access_token: "a" });
+  };
+  render(<App />);
+  await userEvent.type(screen.getByLabelText(/SIAPE ou matrícula/), "20260001");
+  await userEvent.type(screen.getByLabelText("Senha"), "senha-segura");
+  await userEvent.click(screen.getByRole("button", { name: "Entrar" }));
+  expect(await screen.findByRole("button", { name: /Lista 1/ })).toBeInTheDocument();
+  expect(screen.getByText("EDO-7K2M")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Novo exercício" })).not.toBeInTheDocument();
+});
+
+it("renova a sessão expirada e repete a requisição", async () => {
+  session.set({ access_token: "velho" });
+  routes["GET /auth/me"] = (_, headers) =>
+    headers.get("Authorization") === "Bearer novo"
+      ? Response.json(student)
+      : Response.json({ detail: "Sessão inválida" }, { status: 401 });
+  routes["POST /auth/refresh"] = () =>
+    Response.json({ access_token: "novo" });
+  render(<App />);
+  expect(await screen.findByRole("button", { name: /Lista 1/ })).toBeInTheDocument();
+  expect(session.get()?.access_token).toBe("novo");
+});
+
+it("volta ao login quando a renovação é recusada", async () => {
+  signIn();
+  const denied = () => Response.json({ detail: "Sessão inválida" }, { status: 401 });
+  routes["GET /auth/me"] = denied;
+  routes["POST /auth/refresh"] = denied;
+  render(<App />);
+  expect(await screen.findByLabelText("Senha")).toBeInTheDocument();
+});
+
+it("abre o exercício no Estúdio com os parâmetros do professor e publica a solução", async () => {
+  signIn();
+  let sent: FormData | null = null;
+  routes["POST /classrooms/c/submissions"] = (body) => {
+    sent = body as FormData;
+    return Response.json({ id: "x" } as Submission, { status: 201 });
+  };
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: /Lista 1/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Resolver no Estúdio" }));
+  expect(await screen.findByRole("slider", { name: "r" })).toHaveValue("0.8");
+  expect(screen.getByRole("slider", { name: "P0" })).toHaveValue("25");
+  // dt = -1 é inválido: vale o padrão.
+  expect(screen.getByRole("slider", { name: "dt" })).toHaveValue("0.5");
+
+  await userEvent.click(screen.getByRole("button", { name: "Publicar no mural" }));
+  const dialog = screen.getByRole("dialog");
+  await userEvent.click(within(dialog).getByRole("button", { name: "Publicar" }));
+  await waitFor(() => expect(sent).not.toBeNull());
+  const form = sent as unknown as FormData;
+  expect(form.get("kind")).toBe("INTERACTIVE");
+  expect(form.get("exercise_id")).toBe("e");
+  expect(JSON.parse(String(form.get("params_json")))).toMatchObject({ values: { r: 0.8 }, y0: 25 });
+  expect(form.has("file")).toBe(false);
+  await waitFor(() => expect(window.location.hash).toBe("#mural"));
+  expect(screen.getByText("Solução publicada no mural.")).toBeInTheDocument();
+});
+
+it("mostra publicação de exercício só ao dono e exibe erros do servidor no formulário", async () => {
+  signIn();
+  routes["GET /auth/me"] = () => Response.json({ ...professor, email: "h@example.com", registration: "20260001", must_change_password: false, created_by_id: null  });
+  routes["POST /classrooms/c/exercises"] = () =>
+    Response.json({ detail: "Envie um arquivo PDF, PNG, JPEG ou WebP." }, { status: 422 });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Novo exercício" }));
+  await userEvent.type(screen.getByLabelText("Título"), "Lista 2");
+  await userEvent.click(screen.getByRole("button", { name: "Publicar exercício" }));
+  expect(await screen.findByText("Envie um arquivo PDF, PNG, JPEG ou WebP.")).toBeInTheDocument();
+});
+
+it("orienta quem ainda não tem turma", async () => {
+  signIn();
+  routes["GET /classrooms"] = () => Response.json([]);
+  routes["POST /classrooms/join"] = () =>
+    Response.json({ detail: "Código de convite não encontrado." }, { status: 404 });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Entrar com código" }));
+  await userEvent.type(screen.getByLabelText(/Código de convite/), "EDO-XXXX");
+  await userEvent.click(screen.getByRole("button", { name: "Entrar na turma" }));
+  expect(await screen.findByText("Código de convite não encontrado.")).toBeInTheDocument();
+});
+
+it("pede SIAPE ao professor e matrícula ao estudante no cadastro", async () => {
+  render(<App />);
+  await userEvent.click(screen.getByRole("tab", { name: "Criar conta" }));
+  expect(screen.getByLabelText(/Matrícula/)).toBeRequired();
+  expect(screen.getByLabelText("E-mail (opcional)")).not.toBeRequired();
+  await userEvent.click(screen.getByRole("radio", { name: "Sou professor" }));
+  expect(screen.getByLabelText(/SIAPE/)).toBeRequired();
+  expect(screen.getByLabelText("E-mail")).toBeRequired();
+  expect(await screen.findByLabelText(/Código de professor/)).toBeRequired();
+});
+
+it("obriga a trocar a senha provisória antes de entrar", async () => {
+  signIn();
+  let pending = true;
+  routes["GET /auth/me"] = () => Response.json({ ...student, must_change_password: pending });
+  routes["POST /auth/me/password"] = () => {
+    pending = false;
+    return Response.json({ access_token: "b" });
+  };
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText("Senha provisória"), "abcd-efgh");
+  expect(screen.queryByRole("tab", { name: "Mural" })).not.toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText(/Nova senha/), "minha-senha");
+  await userEvent.click(screen.getByRole("button", { name: "Trocar senha" }));
+  expect(await screen.findByRole("tab", { name: "Mural" })).toBeInTheDocument();
+  expect(session.get()?.access_token).toBe("b");
+});
+
+it("mostra a aba Alunos só ao dono da turma", async () => {
+  signIn();
+  window.location.hash = "alunos";
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "Do problema à equação logística" })).toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "Alunos" })).not.toBeInTheDocument();
+});
+
+it("recupera a sessão pelo cookie e não guarda token no navegador", async () => {
+  signIn();
+  session.reset(); // como ao recarregar a página
+  routes["POST /auth/refresh"] = () => Response.json({ access_token: "novo" });
+  render(<App />);
+  expect(await screen.findByRole("button", { name: /Lista 1/ })).toBeInTheDocument();
+  expect(JSON.stringify(localStorage)).not.toContain("novo");
+});
+
+it("sair encerra a sessão no servidor", async () => {
+  signIn();
+  routes["POST /auth/logout"] = () => new Response(null, { status: 204 });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Sair" }));
+  expect(await screen.findByLabelText("Senha")).toBeInTheDocument();
+  expect(calls).toContain("POST /auth/logout");
+});
+
+it("segue a saída feita em outra aba", async () => {
+  signIn();
+  render(<App />);
+  await screen.findByRole("button", { name: /Lista 1/ });
+  window.dispatchEvent(new StorageEvent("storage", { key: "verhulst.signedIn", newValue: null }));
+  expect(await screen.findByLabelText("Senha")).toBeInTheDocument();
+});
