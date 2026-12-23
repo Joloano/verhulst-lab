@@ -7,7 +7,7 @@ vira uma AST própria restrita à whitelist e só então são construídos objet
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -91,7 +91,12 @@ class ParsedEquation:
 
 # --------------------------------------------------------------------------- normalização
 
-_REPLACEMENTS = [
+
+def _initial_value(match: re.Match[str]) -> str:
+    return match[1] or f"{match[2]}_0"
+
+
+_REPLACEMENTS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]] = [
     (re.compile(r"\\(?:mleft|mright|left|right|displaystyle|bigl|bigr|big|Big)(?![A-Za-z])"), ""),
     (re.compile(r"\\(?:quad|qquad)(?![A-Za-z])|\\[,;:! ]|~|&"), " "),
     (re.compile(r"\\(?:dfrac|tfrac)(?![A-Za-z])"), r"\\frac"),
@@ -100,7 +105,10 @@ _REPLACEMENTS = [
     (re.compile(r"\\op\{e\}|\\exponentialE(?![A-Za-z])"), "e"),
     (re.compile(r"\\[lr]vert(?![A-Za-z])"), "|"),
     (re.compile(r"\^\s*\{\s*\\prime\s*\}|\^\s*\\prime(?![A-Za-z])|\\prime(?![A-Za-z])|’"), "'"),
-    (re.compile(r"(\d)\{,\}(\d)"), r"\1.\2"),
+    # Vírgula decimal. Nenhuma função aceita dois argumentos, então ela não tem outro sentido.
+    (re.compile(r"(\d)\s*(?:\{,\}|,)\s*(\d)"), r"\1.\2"),
+    # P0 é o valor inicial, não P vezes zero. A primeira alternativa preserva comandos.
+    (re.compile(r"(\\[A-Za-z]+)|([A-Za-z])0(?![\d.])"), _initial_value),
     (re.compile("−"), "-"),
 ]
 

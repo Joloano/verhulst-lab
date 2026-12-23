@@ -27,7 +27,12 @@ const COMMON: readonly Task[] = [
   {
     title: "Resolver e publicar",
     steps:
-      "No exercício, clique em Resolver no Estúdio. Ajuste os parâmetros, escreva os passos e clique em Publicar no mural.",
+      "No exercício, clique em Resolver no Estúdio. Ajuste os parâmetros, monte os passos e clique em Publicar no mural.",
+  },
+  {
+    title: "Escrever à mão e conferir a solução",
+    steps:
+      "No Estúdio, clique em Escrever conta à mão, escreva com dedo, caneta ou mouse e confira a leitura. Ao chegar à solução, clique em Conferir: ela é testada na equação e aparece no gráfico.",
   },
   {
     title: "Reaproveitar um gráfico",

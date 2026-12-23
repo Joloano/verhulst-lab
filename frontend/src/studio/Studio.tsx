@@ -1,4 +1,4 @@
-import { ChartLine, FileDown, RotateCcw, ImageDown, Send } from "lucide-react";
+import { ChartLine, FileDown, ImageDown, PenLine, RotateCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { Classroom, Submission, User } from "../api/classrooms";
@@ -12,17 +12,15 @@ import { useLaboratory } from "../lab/useLaboratory";
 import { Markdown } from "../math/Markdown";
 import { Button } from "../ui/Button";
 import { inputClass } from "../ui/form";
-import { Tabs } from "../ui/Tabs";
+import { HandwritingDialog } from "../writing/HandwritingDialog";
 import { clearDraft, loadDraft, saveDraft } from "./draft";
 import { SaveGraphDialog } from "./SaveGraphDialog";
 import { BLANK_SEED, type StudioSeed } from "./seed";
 import { renderReport, SendDialog } from "./SendDialog";
+import { StepsEditor } from "./StepsEditor";
+import { useAttempt } from "./useAttempt";
 
 type Format = "pdf" | "png";
-const STEP_MODES = [
-  { id: "write", label: "Escrever" },
-  { id: "preview", label: "Visualizar" },
-] as const;
 
 interface Props {
   user?: User;
@@ -45,10 +43,10 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
   const [draft, setDraft] = useState(() => loadDraft(key));
   const lab = useLaboratory(draft?.snapshot ?? seed.snapshot);
   const [title, setTitle] = useState(draft?.title ?? seed.title);
-  const [dialog, setDialog] = useState<"send" | "save" | null>(null);
+  const [dialog, setDialog] = useState<"send" | "save" | "write" | null>(null);
   const [statement, setStatement] = useState(seed.statement ?? draft?.statement ?? "");
   const [steps, setSteps] = useState(draft?.steps ?? seed.steps);
-  const [stepMode, setStepMode] = useState<"write" | "preview">("write");
+  const attempt = useAttempt(lab);
   const [exporting, setExporting] = useState<Format | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -71,6 +69,7 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
   }, [key, title, statement, steps, JSON.stringify(snapshot)]);
 
   function discardDraft() {
+    attempt.clear();
     setDraft(null);
     setTitle(seed.title);
     setStatement(seed.statement ?? "");
@@ -202,6 +201,10 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
               </select>
             </div>
             <EquationEditor lab={lab} />
+            <Button size="sm" className="mb-2" onClick={() => setDialog("write")}>
+              <PenLine size={14} aria-hidden="true" />
+              Escrever equação à mão
+            </Button>
             {preset && <p className="text-sm text-muted">{preset.note}</p>}
           </div>
 
@@ -216,41 +219,40 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
             <Controls lab={lab} />
           </div>
 
-          <div className="px-4 pb-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium">Passos da resolução</h2>
-              <Tabs
-                label="Modo dos passos"
-                options={STEP_MODES}
-                value={stepMode}
-                onChange={setStepMode}
-              />
-            </div>
-            {stepMode === "write" ? (
-              <textarea
-                aria-label="Passos da resolução"
-                rows={8}
-                value={steps}
-                onChange={(event) => setSteps(event.target.value)}
-                placeholder={
-                  "Separe as variáveis:\n\n$$\\int \\frac{dP}{P(1-P/K)} = \\int r\\,dt$$"
-                }
-                className={`${inputClass} num`}
-              />
-            ) : steps.trim() ? (
-              <Markdown source={steps} />
-            ) : (
-              <p className="py-2 text-sm text-muted">Nenhum passo escrito.</p>
-            )}
+          <div className="px-4 pt-3 pb-4">
+            <h2 className="mb-2 text-sm font-medium">Passos da resolução</h2>
+            <StepsEditor
+              value={steps}
+              onChange={setSteps}
+              attempt={{
+                ...attempt,
+                check: (id, latex) => {
+                  // A curva da solução só aparece nesta vista.
+                  update({ view: "evolution" });
+                  attempt.check(id, latex);
+                },
+              }}
+              solutionName={`${lab.equation?.dependent_var ?? "P"}(${lab.equation?.independent_var ?? "t"})`}
+            />
           </div>
         </section>
         <section
           aria-label="Laboratório gráfico"
           className="min-w-0 border border-border lg:overflow-y-auto"
         >
-          <GraphPanel lab={lab} />
+          <GraphPanel lab={lab} attempt={attempt.verdict?.curve ?? null} />
         </section>
       </div>
+      {dialog === "write" && (
+        <HandwritingDialog
+          purpose="equation"
+          onClose={() => setDialog(null)}
+          onUse={(latex) => {
+            setDialog(null);
+            update({ latex });
+          }}
+        />
+      )}
       {dialog === "send" && classroom && report && (
         <SendDialog
           classroomId={classroom.id}

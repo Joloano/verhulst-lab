@@ -4,11 +4,12 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 interface Props {
   title: string;
   onClose: () => void;
+  size?: "normal" | "wide";
   children: ReactNode;
 }
 
 /** Diálogo modal nativo: prende o foco e fecha com Esc. Monte-o só enquanto aberto. */
-export function Dialog({ title, onClose, children }: Props) {
+export function Dialog({ title, onClose, size = "normal", children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -25,7 +26,7 @@ export function Dialog({ title, onClose, children }: Props) {
         event.preventDefault();
         onClose();
       }}
-      className="m-auto w-full max-w-lg border border-border bg-surface text-text backdrop:bg-text/30"
+      className={`m-auto w-full border border-border bg-surface text-text backdrop:bg-text/30 ${size === "wide" ? "max-w-3xl" : "max-w-lg"}`}
     >
       <div className="flex h-12 items-center justify-between border-b border-border px-4">
         <h2 id={titleId} className="text-sm font-semibold">

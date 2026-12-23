@@ -10,16 +10,34 @@ export interface MathFieldProps {
   onChange: (latex: string) => void;
   label: string;
   invalid?: boolean;
+  onEnter?: () => void;
+  autoFocus?: boolean;
+  /** Botões para montar frações, raízes e integrais sem conhecer LaTeX. */
+  palette?: boolean;
 }
 
-export default function MathLiveField({ value, onChange, label, invalid = false }: MathFieldProps) {
+const PALETTE = [
+  { label: "Fração", face: "a⁄b", latex: String.raw`\frac{#@}{#?}` },
+  { label: "Potência", face: "xⁿ", latex: "#@^{#?}" },
+  { label: "Exponencial", face: "eˣ", latex: "e^{#?}" },
+  { label: "Raiz", face: "√", latex: String.raw`\sqrt{#0}` },
+  { label: "Logaritmo natural", face: "ln", latex: String.raw`\ln\left(#0\right)` },
+  { label: "Integral", face: "∫", latex: String.raw`\int #0` },
+  { label: "Derivada dP/dt", face: "dP/dt", latex: String.raw`\frac{dP}{dt}` },
+] as const;
+
+export default function MathLiveField(props: MathFieldProps) {
+  const { value, onChange, label, invalid = false, onEnter, autoFocus, palette = false } = props;
   const host = useRef<HTMLDivElement>(null);
   const field = useRef<MathfieldElement | null>(null);
   const emit = useRef(onChange);
+  const enter = useRef(onEnter);
+  const focusFirst = useRef(autoFocus);
 
   useEffect(() => {
     emit.current = onChange;
-  }, [onChange]);
+    enter.current = onEnter;
+  }, [onChange, onEnter]);
 
   useEffect(() => {
     const element = new MathfieldElement();
@@ -31,11 +49,19 @@ export default function MathLiveField({ value, onChange, label, invalid = false 
       window.mathVirtualKeyboard.container = element.closest("dialog") ?? document.body;
     };
     element.addEventListener("focusin", placeKeyboard);
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || !enter.current) return;
+      event.preventDefault();
+      enter.current();
+    };
+    element.addEventListener("keydown", handleKey);
     host.current?.append(element);
     field.current = element;
+    if (focusFirst.current) element.focus();
     return () => {
       element.removeEventListener("input", handleInput);
       element.removeEventListener("focusin", placeKeyboard);
+      element.removeEventListener("keydown", handleKey);
       element.remove();
       field.current = null;
     };
@@ -54,5 +80,30 @@ export default function MathLiveField({ value, onChange, label, invalid = false 
     field.current?.setAttribute("aria-invalid", String(invalid));
   }, [label, invalid]);
 
-  return <div ref={host} />;
+  return (
+    <>
+      <div ref={host} />
+      {palette && (
+        <div role="group" aria-label={`Inserir em ${label}`} className="mt-1 flex flex-wrap gap-1">
+          {PALETTE.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              title={item.label}
+              // Sem isto, o clique tiraria o cursor do lugar antes de inserir.
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => {
+                field.current?.insert(item.latex, { focus: true, selectionMode: "placeholder" });
+                emit.current(field.current?.value ?? "");
+              }}
+              className="num relative h-8 min-w-9 rounded border border-border bg-surface px-2 text-sm hover:border-accent hover:bg-surface-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            >
+              <span aria-hidden="true">{item.face}</span>
+              <span className="sr-only">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }

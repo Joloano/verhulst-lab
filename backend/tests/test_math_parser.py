@@ -25,6 +25,10 @@ from tests.conftest import Register
         (r"y = e^{-x^{2}}", "e^(-x^2)"),
         # Saída do leitor local, com chaves em volta das frações.
         (r"{\frac{d P}{d t}}=r P\left(1-{\frac{P}{K}}\right)", "r * P * (1 - P / K)"),
+        # Como se escreve no Brasil, e o valor inicial sem subscrito.
+        (r"P' = 0,5P + 1{,}25", "0.5 * P + 1.25"),
+        (r"y' = 10y + 2\sin 0", "10 * y + 2 * sin(0)"),
+        (r"P(t) = rP0e^{-t}", "r * P_0 * e^(-t)"),
         (r"y' = a-(b-y)", "a - (b - y)"),
         (r"y' = \frac{1}{2}|y-1|", "1 / 2 * abs(y - 1)"),
         (r"y' = K_{max} y", "K_max * y"),

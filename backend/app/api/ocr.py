@@ -35,7 +35,7 @@ async def read_equation(
     await request.app.state.ocr_limiter.check(str(user.id))
     file = await validate_upload(image, settings.max_upload_mb)
     if not file.mime_type.startswith("image/"):
-        raise Invalid("Envie o recorte como imagem.")
+        raise Invalid("Envie a equação como imagem.")
     provider: EquationOCRProvider = request.app.state.ocr
     if settings.env == "test" and x_mock_latex is not None:
         provider = MockOCRProvider(x_mock_latex, x_mock_confidence)
@@ -43,9 +43,9 @@ async def read_equation(
     result = await provider.extract_latex(file.data)
     warnings: list[str] = []
     if provider.name == "mock" and settings.env != "test":
-        warnings.append("Leitura simulada: configure OCR_PROVIDER para ler o recorte de verdade.")
+        warnings.append("Leitura simulada: configure OCR_PROVIDER para ler a imagem de verdade.")
     if result.confidence is not None and result.confidence < LOW_CONFIDENCE:
-        warnings.append("Leitura incerta. Confira a equação com o recorte.")
+        warnings.append("Leitura incerta. Confira a equação com a imagem.")
     parsed: ParsedMathOut | None = None
     try:
         parsed = ParsedMathOut.model_validate(await asyncio.to_thread(parse_equation, result.latex))
