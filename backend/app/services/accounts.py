@@ -18,6 +18,7 @@ from app.db.models import (
     ClassroomMember,
     Comment,
     Message,
+    Notebook,
     Role,
     SavedGraph,
     Submission,
@@ -117,7 +118,7 @@ def check_managed(professor: User, student: User) -> None:
 async def _has_content(db: AsyncSession, user_id: UUID) -> bool:
     checks = [
         exists().where(model.author_id == user_id)
-        for model in (Submission, Comment, SavedGraph, Message)
+        for model in (Submission, Comment, SavedGraph, Message, Notebook)
     ]
     # As respostas das aulas também são trabalho do aluno e do professor.
     checks.append(exists().where(ActivityResponse.user_id == user_id))
@@ -172,8 +173,9 @@ async def close_account(db: AsyncSession, user: User) -> list[str]:
     keys = [*files, *snapshots]
     await db.execute(delete(Classroom).where(Classroom.professor_id == user.id))
     await db.execute(delete(ClassroomMember).where(ClassroomMember.user_id == user.id))
-    # As dúvidas são particulares: sem a conta, não há com quem continuar a conversa.
+    # Dúvidas e cadernos são particulares, ao contrário do que foi publicado no mural.
     await db.execute(delete(Message).where(Message.student_id == user.id))
+    await db.execute(delete(Notebook).where(Notebook.author_id == user.id))
     await close_all_sessions(db, user.id)
     user.name = "Conta excluída"
     user.email = None

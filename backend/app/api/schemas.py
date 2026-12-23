@@ -303,6 +303,65 @@ class ConversationOut(Out):
     awaiting_reply: bool
 
 
+NotebookSection = Literal[
+    "abstract",
+    "keywords",
+    "introduction",
+    "theory",
+    "methods",
+    "development",
+    "results",
+    "conclusion",
+]
+
+
+Reference = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=800)]
+
+
+class NotebookFigure(BaseModel):
+    graph_id: UUID
+    caption: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+
+
+class NotebookContent(BaseModel):
+    sections: dict[NotebookSection, LongText] = {}
+    references: Annotated[
+        list[
+            Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=800)]
+        ],
+        Field(max_length=80),
+    ] = []
+    figures: Annotated[list[NotebookFigure], Field(max_length=20)] = []
+
+
+class NotebookNew(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class NotebookIn(NotebookNew):
+    content: NotebookContent
+    shared: bool
+    # Versão que a tela tinha; outra aba pode ter salvado depois.
+    base: datetime
+
+
+class FeedbackIn(BaseModel):
+    feedback: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+
+
+class NotebookRef(Out):
+    id: UUID
+    title: str
+    author: AuthorOut
+    shared: bool
+    updated_at: datetime
+
+
+class NotebookOut(NotebookRef):
+    content: NotebookContent
+    feedback: str
+
+
 class CommentOut(Out):
     id: UUID
     author: AuthorOut
