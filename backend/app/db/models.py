@@ -1,0 +1,246 @@
+import enum
+from datetime import datetime
+from typing import Any
+from uuid import UUID, uuid4
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    false,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+
+class Role(enum.StrEnum):
+    PROFESSOR = "PROFESSOR"
+    STUDENT = "STUDENT"
+
+
+class SubmissionKind(enum.StrEnum):
+    INTERACTIVE = "INTERACTIVE"
+    PDF = "PDF"
+    IMAGE = "IMAGE"
+
+
+class Visibility(enum.StrEnum):
+    CLASS_FEED = "CLASS_FEED"
+    PRIVATE = "PRIVATE"
+
+
+class OwnerType(enum.StrEnum):
+    EXERCISE = "EXERCISE"
+    SUBMISSION = "SUBMISSION"
+
+
+class EquationKind(enum.StrEnum):
+    ODE_1ST = "ODE_1ST"
+    EXPLICIT_FN = "EXPLICIT_FN"
+
+
+class Identified:
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class User(Identified, Base):
+    __tablename__ = "users"
+
+    name: Mapped[str] = mapped_column(String(120))
+    # SIAPE do professor ou matrícula do aluno; nulo só em contas anteriores a este campo.
+    registration: Mapped[str | None] = mapped_column(String(20), unique=True)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[Role] = mapped_column(Enum(Role, name="user_role"))
+    # Professor que cadastrou o aluno; nulo em quem se cadastrou sozinho.
+    created_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    must_change_password: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # Aumentar invalida todos os tokens já emitidos.
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RefreshSession(Identified, Base):
+    __tablename__ = "refresh_sessions"
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # Hash do token trocado por último, para reconhecer uma cópia dele.
+    previous_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    rotated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Classroom(Identified, Base):
+    __tablename__ = "classrooms"
+
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    invite_code: Mapped[str] = mapped_column(String(12), unique=True)
+    professor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    # O professor dita o ritmo: as aulas de 1 até este número estão abertas à turma.
+    released_lessons: Mapped[int] = mapped_column(default=1, server_default="1")
+
+    professor: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+
+
+class ClassroomMember(Base):
+    """Inclui o professor dono, para que pertencer à turma seja uma única consulta."""
+
+    __tablename__ = "classroom_members"
+
+    classroom_id: Mapped[UUID] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class Exercise(Identified, Base):
+    __tablename__ = "exercises"
+    __table_args__ = (Index("ix_exercises_feed", "classroom_id", "created_at"),)
+
+    classroom_id: Mapped[UUID] = mapped_column(ForeignKey("classrooms.id", ondelete="CASCADE"))
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str] = mapped_column(String(160))
+    statement_md: Mapped[str] = mapped_column(Text, default="")
+    canonical_latex: Mapped[str | None] = mapped_column(Text)
+    default_params: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+    author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+
+
+class Submission(Identified, Base):
+    __tablename__ = "submissions"
+    __table_args__ = (Index("ix_submissions_feed", "classroom_id", "created_at"),)
+
+    exercise_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("exercises.id", ondelete="SET NULL"), index=True
+    )
+    classroom_id: Mapped[UUID] = mapped_column(ForeignKey("classrooms.id", ondelete="CASCADE"))
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    kind: Mapped[SubmissionKind] = mapped_column(Enum(SubmissionKind, name="submission_kind"))
+    title: Mapped[str] = mapped_column(String(160))
+    steps_md: Mapped[str] = mapped_column(Text, default="")
+    equation_latex: Mapped[str | None] = mapped_column(Text)
+    params_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    visibility: Mapped[Visibility] = mapped_column(
+        Enum(Visibility, name="submission_visibility"), default=Visibility.CLASS_FEED
+    )
+
+    author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+
+
+class Attachment(Identified, Base):
+    __tablename__ = "attachments"
+    __table_args__ = (Index("ix_attachments_owner", "owner_type", "owner_id"),)
+
+    owner_type: Mapped[OwnerType] = mapped_column(Enum(OwnerType, name="attachment_owner"))
+    owner_id: Mapped[UUID]
+    classroom_id: Mapped[UUID] = mapped_column(ForeignKey("classrooms.id", ondelete="CASCADE"))
+    original_filename: Mapped[str] = mapped_column(String(255))
+    storage_key: Mapped[str] = mapped_column(String(255))
+    mime_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int]
+    page_count: Mapped[int | None]
+
+
+# Sem COALESCE, uma chave ausente em `crop_rect` resultaria em NULL, que o CHECK aceita.
+CROP_RECT_CHECK = """
+source_attachment_id IS NULL OR COALESCE(
+    source_page_number >= 1
+    AND (crop_rect->>'x')::float8 BETWEEN 0 AND 1
+    AND (crop_rect->>'y')::float8 BETWEEN 0 AND 1
+    AND (crop_rect->>'w')::float8 > 0
+    AND (crop_rect->>'h')::float8 > 0
+    AND (crop_rect->>'x')::float8 + (crop_rect->>'w')::float8 <= 1.000001
+    AND (crop_rect->>'y')::float8 + (crop_rect->>'h')::float8 <= 1.000001,
+    false
+)
+"""
+
+
+class SavedGraph(Identified, Base):
+    __tablename__ = "saved_graphs"
+    __table_args__ = (
+        CheckConstraint(CROP_RECT_CHECK, name="crop_rect_normalized"),
+        Index("ix_saved_graphs_classroom", "classroom_id", "created_at"),
+    )
+
+    classroom_id: Mapped[UUID] = mapped_column(ForeignKey("classrooms.id", ondelete="CASCADE"))
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    exercise_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("exercises.id", ondelete="SET NULL")
+    )
+    source_attachment_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("attachments.id", ondelete="SET NULL"), index=True
+    )
+    source_page_number: Mapped[int | None]
+    crop_rect: Mapped[dict[str, float] | None] = mapped_column(JSONB(none_as_null=True))
+    raw_ocr_latex: Mapped[str | None] = mapped_column(Text)
+    confirmed_latex: Mapped[str] = mapped_column(Text)
+    equation_type: Mapped[EquationKind] = mapped_column(Enum(EquationKind, name="equation_type"))
+    rhs_expression: Mapped[str] = mapped_column(Text)
+    params_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    view_config_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    snapshot_storage_key: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(String(160))
+
+    author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+    exercise: Mapped[Exercise | None] = relationship(lazy="joined")
+
+    @property
+    def exercise_title(self) -> str | None:
+        return self.exercise.title if self.exercise else None
+
+
+class ActivityResponse(Base):
+    """Resposta de um aluno a uma etapa das aulas guiadas."""
+
+    __tablename__ = "activity_responses"
+
+    classroom_id: Mapped[UUID] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    lesson: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    step: Mapped[str] = mapped_column(String(40), primary_key=True)
+    answer: Mapped[Any] = mapped_column(JSONB)
+    solved: Mapped[bool]
+    finished: Mapped[bool]
+    first_try: Mapped[bool]
+    attempts: Mapped[int]
+    hints_used: Mapped[int]
+    wrong_answers: Mapped[list[str]] = mapped_column(JSONB)
+    feedback: Mapped[str | None] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class Comment(Identified, Base):
+    __tablename__ = "comments"
+
+    submission_id: Mapped[UUID] = mapped_column(
+        ForeignKey("submissions.id", ondelete="CASCADE"), index=True
+    )
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text)
+
+    author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
