@@ -21,6 +21,7 @@ Regras visuais estritas:
 ## 2. Estrutura de Navegação e Telas
 - **Barra superior fixa (`48px`):** seletor de turma (com badge copiável do código `EDO-XXXX`), abas enxutas (`Mural`, `Estúdio`, `Biblioteca de Gráficos`) e ação contextual à direita. Uma linha a partir de 1024 px; abaixo de 1360 px, os rótulos são encurtados.
 - **Mural da turma:** layout mestre-detalhe ou lista cronológica limpa com filtros imediatos (`Todos`, `Exercícios`, `Soluções PDF/Foto`, `Interativas`). Cada anexo PDF/Foto tem ação direta `Abrir & Recortar Equação`.
+- **Enunciado do exercício:** editor visual (`writing/VisualEditor.tsx`), sem código à mostra. `$` digitado é sempre cifrão; fórmulas entram por `Inserir conta` ou `Conta à mão`. Formato novo precisa existir em `writing/richMarkdown.ts` e em `export/PdfMarkdown.tsx`.
 - **Estúdio de Resolução Rápida (Split-pane assimétrico 42% / 58%):**
   - Esquerda: enunciado do exercício (colapsável), editor de equação (`MathLive`), passos de resolução em blocos (conta digitada, conta à mão ou explicação), cada conta com `Conferir` e controles numéricos (`r`, `K`, `P0`, `dt`, intervalo `t_max`).
   - Conferência (`lab/attempt.ts`): testa a solução final na equação e na condição inicial, com os valores atuais, e desenha "Sua solução" em `#7A4FA3`. Integrais e formas implícitas não são conferidas.

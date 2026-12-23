@@ -51,6 +51,10 @@ O professor recebe um roteiro por aula, abre uma de cada vez e vê as previsões
 
 ![Painel com o progresso e as previsões da turma](docs/images/turma.png)
 
+### Criar exercícios
+
+O professor escreve o enunciado em um editor visual, com negrito, listas e fórmulas já formatadas, e a turma vê exatamente o mesmo.
+
 ### Explorar no Estúdio
 
 Solução exata, Euler e RK4 lado a lado, com linha de fase, campo de direções e erro numérico atualizados ao mover os controles. Exporta em PDF e PNG.

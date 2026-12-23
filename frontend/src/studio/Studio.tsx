@@ -11,8 +11,8 @@ import { DEFAULT_SNAPSHOT } from "../lab/snapshot";
 import { useLaboratory } from "../lab/useLaboratory";
 import { Markdown } from "../math/Markdown";
 import { Button } from "../ui/Button";
-import { inputClass } from "../ui/form";
 import { HandwritingDialog } from "../writing/HandwritingDialog";
+import { RichText } from "../writing/RichText";
 import { clearDraft, loadDraft, saveDraft } from "./draft";
 import { SaveGraphDialog } from "./SaveGraphDialog";
 import { BLANK_SEED, type StudioSeed } from "./seed";
@@ -45,6 +45,9 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
   const [title, setTitle] = useState(draft?.title ?? seed.title);
   const [dialog, setDialog] = useState<"send" | "save" | "write" | null>(null);
   const [statement, setStatement] = useState(seed.statement ?? draft?.statement ?? "");
+  /** O editor só é baixado se a pessoa abrir esta parte. */
+  const [statementOpened, setStatementOpened] = useState(false);
+  const [statementVersion, setStatementVersion] = useState(0);
   const [steps, setSteps] = useState(draft?.steps ?? seed.steps);
   const attempt = useAttempt(lab);
   const [exporting, setExporting] = useState<Format | null>(null);
@@ -73,6 +76,7 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
     setDraft(null);
     setTitle(seed.title);
     setStatement(seed.statement ?? "");
+    setStatementVersion((n) => n + 1);
     setSteps(seed.steps);
     update({ ...DEFAULT_SNAPSHOT, ...seed.snapshot });
   }
@@ -165,19 +169,25 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
           aria-label="Resolução"
           className="min-w-0 divide-y divide-border border border-border bg-surface lg:overflow-y-auto"
         >
-          <details className="px-4 py-3" open={seed.statement !== null}>
+          <details
+            className="px-4 py-3"
+            open={seed.statement !== null}
+            onToggle={(event) => event.currentTarget.open && setStatementOpened(true)}
+          >
             <summary className="cursor-pointer text-sm font-medium">Enunciado</summary>
             {seed.statement !== null ? (
               <Markdown source={statement || "*Sem enunciado; veja o anexo no mural.*"} />
             ) : (
-              <textarea
-                aria-label="Enunciado"
-                rows={4}
-                value={statement}
-                onChange={(event) => setStatement(event.target.value)}
-                placeholder="Markdown, com fórmulas entre $ e $"
-                className={`${inputClass} mt-2`}
-              />
+              statementOpened && (
+              <div className="mt-2">
+                <RichText
+                  key={statementVersion}
+                  label="Enunciado"
+                  initial={statement}
+                  onChange={setStatement}
+                />
+              </div>
+              )
             )}
           </details>
 
