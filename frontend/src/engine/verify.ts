@@ -1,12 +1,26 @@
-/** Confere se uma função satisfaz `y' = f(t, y)`, derivando-a numericamente. */
-import type { RhsFunction } from "./evaluator";
+/** Confere se uma função satisfaz uma equação diferencial, derivando-a numericamente. */
+import { compileExpression, type RhsFunction } from "./evaluator";
 
-export interface EquationCheck {
-  ok: boolean;
-  /** Instante em que a taxa da curva difere da pedida, para mostrar o erro. */
-  mismatch: { t: number; y: number; slope: number; expected: number } | null;
+/** Um ponto da curva, com as derivadas dela ali. */
+export interface Sample {
+  t: number;
+  y: number;
+  /** Primeira derivada. */
+  v: number;
+  /** Derivada mais alta, a que a equação determina. */
+  slope: number;
+}
+
+export interface Observation {
+  samples: Sample[];
   /** Primeiro instante em que a função não tem valor. */
   undefinedAt: number | null;
+}
+
+export interface Comparison {
+  ok: boolean;
+  /** Ponto em que a taxa da curva difere da pedida, para mostrar o erro. */
+  mismatch: { t: number; slope: number; expected: number } | null;
 }
 
 const SAMPLES = 100;
@@ -23,77 +37,206 @@ function instants(tMax: number, h: number): number[] {
   return [...spread, ...early].sort((a, b) => a - b);
 }
 
-/** Derivada mais alta da curva e a que a equação pede, em um instante. */
-type Compare = (t: number, value: number, h: number) => { slope: number; expected: number };
-
-const firstDerivative = (y: (t: number) => number, t: number, h: number) =>
-  (y(t - 2 * h) - 8 * y(t - h) + 8 * y(t + h) - y(t + 2 * h)) / (12 * h);
-
-export const satisfiesEquation = (
-  y: (t: number) => number,
-  f: RhsFunction,
-  tMax: number,
-): EquationCheck =>
-  scan(y, tMax, Math.min(1e-3, tMax * 1e-4), (t, value, h) => ({
-    slope: firstDerivative(y, t, h),
-    expected: f(t, value),
-  }));
-
-/** O mesmo para `y'' = f(t, y, y')`. */
-export const satisfiesSecondOrder = (
-  y: (t: number) => number,
-  f: RhsFunction,
-  tMax: number,
-): EquationCheck =>
-  // O passo maior evita que o arredondamento domine a segunda derivada.
-  scan(y, tMax, Math.min(5e-3, tMax * 1e-3), (t, value, h) => ({
-    slope:
-      (-y(t - 2 * h) + 16 * y(t - h) - 30 * value + 16 * y(t + h) - y(t + 2 * h)) / (12 * h * h),
-    expected: f(t, value, firstDerivative(y, t, h)),
-  }));
-
-function scan(y: (t: number) => number, tMax: number, h: number, compare: Compare): EquationCheck {
-  const failures: NonNullable<EquationCheck["mismatch"]>[] = [];
-  let compared = 0;
-  let undefinedAt: number | null = null;
+/** Deriva a curva em vários instantes, até a ordem da equação. */
+export function observe(y: (t: number) => number, tMax: number, order: 1 | 2): Observation {
+  // Na segunda derivada, o passo maior evita que o arredondamento domine.
+  const h = order === 1 ? Math.min(1e-3, tMax * 1e-4) : Math.min(5e-3, tMax * 1e-3);
+  const samples: Sample[] = [];
   for (const t of instants(tMax, h)) {
-    const value = y(t);
-    if (!Number.isFinite(value)) {
-      undefinedAt = t;
-      break;
-    }
-    const { slope, expected } = compare(t, value, h);
-    const rate = Math.abs(slope) + Math.abs(expected);
-    // Já estacionada: qualquer curva concorda ali, então o ponto não prova nada.
-    if (rate <= 1e-6 * Math.max(1, Math.abs(value))) continue;
-    compared += 1;
-    if (!(Math.abs(slope - expected) <= RELATIVE * rate)) {
-      failures.push({ t, y: value, slope, expected });
-    }
+    const [a, b, c, d, e] = [y(t - 2 * h), y(t - h), y(t), y(t + h), y(t + 2 * h)];
+    if (!Number.isFinite(c)) return { samples, undefinedAt: t };
+    const v = (a - 8 * b + 8 * d - e) / (12 * h);
+    const slope = order === 1 ? v : (-a + 16 * b - 30 * c + 16 * d - e) / (12 * h * h);
+    samples.push({ t, y: c, v, slope });
   }
-  const ok = undefinedAt === null && failures.length <= compared * (1 - AGREEMENT);
-  return { ok, mismatch: ok ? null : (failures[failures.length >> 1] ?? null), undefinedAt };
+  return { samples, undefinedAt: null };
 }
 
-/** Compara dois lados direitos em uma grade de pontos. */
-export function sameRate(
-  f: RhsFunction,
-  g: RhsFunction,
-  { tMin, tMax, yMin, yMax }: { tMin: number; tMax: number; yMin: number; yMax: number },
-): boolean {
-  const steps = 12;
+/** Derivada em `t = 0`. Só olha para a frente: a função pode não existir antes. */
+export function initialRate(y: (t: number) => number, tMax: number): number {
+  const h = Math.min(1e-4, tMax * 1e-5);
+  return (-3 * y(0) + 4 * y(h) - y(2 * h)) / (2 * h);
+}
+
+/** Já estacionada: qualquer curva concorda ali, então o ponto não prova nada. */
+const isResting = (size: number, y: number) => size <= 1e-6 * Math.max(1, Math.abs(y));
+
+/** Compara, em cada ponto, a taxa observada com a que a equação pede. */
+export function compare({ samples, undefinedAt }: Observation, f: RhsFunction): Comparison {
+  const failures: NonNullable<Comparison["mismatch"]>[] = [];
   let compared = 0;
+  for (const { t, y, v, slope } of samples) {
+    const expected = f(t, y, v);
+    const size = Math.abs(slope) + Math.abs(expected);
+    if (isResting(size, y)) continue;
+    compared += 1;
+    if (!(Math.abs(slope - expected) <= RELATIVE * size)) failures.push({ t, slope, expected });
+  }
+  const ok = undefinedAt === null && failures.length <= compared * (1 - AGREEMENT);
+  return { ok, mismatch: ok ? null : (failures[failures.length >> 1] ?? null) };
+}
+
+interface Region {
+  tMin: number;
+  tMax: number;
+  yMin: number;
+  yMax: number;
+}
+
+/** Valores de um lado direito em uma grade de pontos. */
+export function sampleRate(g: RhsFunction, { tMin, tMax, yMin, yMax }: Region): Sample[] {
+  const steps = 12;
+  const samples: Sample[] = [];
   for (let i = 0; i <= steps; i += 1) {
     for (let j = 0; j <= steps; j += 1) {
       const t = tMin + ((tMax - tMin) * i) / steps;
       const y = yMin + ((yMax - yMin) * (j + 0.5)) / (steps + 1);
       // Em segunda ordem, a velocidade também varia de ponto a ponto.
       const v = ((i * 7 + j * 3) % 11) - 5;
-      const [a, b] = [f(t, y, v), g(t, y, v)];
-      if (!Number.isFinite(a) && !Number.isFinite(b)) continue;
-      compared += 1;
-      if (!(Math.abs(a - b) <= 1e-6 * (Math.abs(a) + Math.abs(b)) + 1e-9)) return false;
+      samples.push({ t, y, v, slope: g(t, y, v) });
+    }
+  }
+  return samples;
+}
+
+/** Se `f` dá, em toda a grade, os valores já calculados com o outro lado direito. */
+export function sameRate(samples: readonly Sample[], f: RhsFunction): boolean {
+  let compared = 0;
+  for (const { t, y, v, slope } of samples) {
+    const value = f(t, y, v);
+    if (!Number.isFinite(value) && !Number.isFinite(slope)) continue;
+    compared += 1;
+    if (!(Math.abs(value - slope) <= 1e-6 * (Math.abs(value) + Math.abs(slope)) + 1e-9)) {
+      return false;
     }
   }
   return compared > 0;
+}
+
+/** Uma equação com os valores atuais das constantes. */
+export interface Model {
+  expression: string;
+  independent: string;
+  dependent: string;
+  rate: string;
+  values: Readonly<Record<string, number>>;
+}
+
+/** Os números escritos na equação também são constantes que alguém pode ter arredondado. */
+function nameNumbers(expression: string): { source: string; numbers: Record<string, number> } {
+  const numbers: Record<string, number> = {};
+  // Expoentes ficam de fora: em `x^2`, o 2 faz parte da forma da equação.
+  const source = expression.replace(
+    /\^\s*\d+(?:\.\d+)?|[A-Za-z]\w*|\d+(?:\.\d+)?/g,
+    (token) => {
+      if (!/^\d/.test(token)) return token;
+      const name = `n__${Object.keys(numbers).length}`;
+      numbers[name] = Number(token);
+      return name;
+    },
+  );
+  return { source, numbers };
+}
+
+const dot = (a: readonly number[], b: readonly number[]) =>
+  a.reduce((total, value, i) => total + value * (b[i] ?? 0), 0);
+
+/**
+ * Mínimos quadrados por gradientes conjugados, com um peso pequeno contra mudanças grandes.
+ *
+ * Em `(E - R I)/L`, dobrar as três constantes não muda nada: o peso escolhe a menor mudança e
+ * impede que o ruído da derivada numérica cresça nessas direções. O que ele deixa por corrigir
+ * em uma volta, a seguinte corrige.
+ */
+function leastSquares(matrix: readonly number[][], values: readonly number[]): number[] {
+  const penalty = 1e-4 * Math.sqrt(matrix.reduce((top, column) => Math.max(top, dot(column, column)), 0));
+  const columns = matrix.map((column, j) => [
+    ...column, ...matrix.map((_, i) => (i === j ? penalty : 0)),
+  ]);
+  const target = [...values, ...matrix.map(() => 0)];
+  const solution = columns.map(() => 0);
+  const residual = [...target];
+  let gradient = columns.map((column) => dot(column, residual));
+  let direction = [...gradient];
+  let size = dot(gradient, gradient);
+  const enough = size * 1e-24;
+  for (let turn = 0; turn < 4 * columns.length && size > enough; turn += 1) {
+    const image = residual.map((_, i) =>
+      columns.reduce((total, column, j) => total + (column[i] ?? 0) * (direction[j] ?? 0), 0),
+    );
+    const length = dot(image, image);
+    if (!(length > 0)) break;
+    const step = size / length;
+    solution.forEach((_, j) => (solution[j] = (solution[j] ?? 0) + step * (direction[j] ?? 0)));
+    residual.forEach((_, i) => (residual[i] = (residual[i] ?? 0) - step * (image[i] ?? 0)));
+    gradient = columns.map((column) => dot(column, residual));
+    const next = dot(gradient, gradient);
+    direction = gradient.map((value, j) => value + (next / size) * (direction[j] ?? 0));
+    size = next;
+  }
+  return solution;
+}
+
+/** Pontos que bastam para encontrar as constantes; todos são usados depois, para confirmar. */
+const FIT_POINTS = 60;
+const FIT_TURNS = 4;
+
+/**
+ * Quanto as constantes da equação precisariam mudar para explicar os pontos: 0,01 é 1%.
+ *
+ * Quem arredonda uma constante resolve, sem erro, uma equação vizinha. Encontrá-la separa o
+ * arredondamento de um erro de conta, por menor que seja a diferença entre as curvas.
+ * `null` se nenhuma vizinha explica, pelo critério de `agrees`.
+ */
+export function roundingOf(
+  { expression, independent, dependent, rate, values }: Model,
+  samples: readonly Sample[],
+  limit: number,
+  agrees: (f: RhsFunction) => boolean,
+): number | null {
+  const { source, numbers } = nameNumbers(expression);
+  const family = compileExpression(source, independent, dependent, rate);
+  const names = family.parameters;
+  const original: Record<string, number> = { ...values, ...numbers };
+  const stride = Math.max(1, Math.floor(samples.length / FIT_POINTS));
+  const points = samples.filter((point, i) => i % stride === 0 && Number.isFinite(point.slope));
+  const at = (constants: Record<string, number>) => {
+    const f = family.bind(constants);
+    return points.map(({ t, y, v }) => f(t, y, v));
+  };
+
+  let constants = original;
+  for (let turn = 0; turn < FIT_TURNS; turn += 1) {
+    const expected = at(constants);
+    // O erro é relativo em cada ponto, como na conferência.
+    const weights = points.map(({ y, slope }, i) => {
+      const size = Math.abs(slope) + Math.abs(expected[i] ?? NaN);
+      return !Number.isFinite(size) || isResting(size, y) ? 0 : 1 / size;
+    });
+    const weigh = (list: number[]) =>
+      list.map((value, i) => (weights[i] === 0 ? 0 : value * (weights[i] ?? 0)));
+    const nudge = 1e-4;
+    const columns = names.map((name) => {
+      const value = constants[name] ?? 0;
+      const above = at({ ...constants, [name]: value * (1 + nudge) });
+      const below = at({ ...constants, [name]: value * (1 - nudge) });
+      return weigh(above.map((high, i) => (high - (below[i] ?? NaN)) / (2 * nudge)));
+    });
+    const change = leastSquares(
+      columns,
+      weigh(points.map(({ slope }, i) => slope - (expected[i] ?? NaN))),
+    );
+    if (!change.every(Number.isFinite)) return null;
+    constants = Object.fromEntries(
+      Object.entries(constants).map(([name, value]) => {
+        const j = names.indexOf(name);
+        return [name, j === -1 ? value : value * (1 + (change[j] ?? 0))];
+      }),
+    );
+  }
+  const change = names.reduce((largest, name) => {
+    const [before = 0, after = 0] = [original[name], constants[name]];
+    return before === 0 ? largest : Math.max(largest, Math.abs(after / before - 1));
+  }, 0);
+  return change <= limit && agrees(family.bind(constants)) ? change : null;
 }

@@ -102,3 +102,59 @@ describe("segunda ordem", () => {
     expect(judge({ ...ode("x"), dependent_var: "x" }, spring).status).toBe("unsupported");
   });
 });
+
+describe("arredondamento", () => {
+  const verdict = (equation: ParsedEquation, rhs: string, values: Record<string, number>, change = {}) =>
+    evaluateAttempt(
+      equation,
+      { ...equation, equation_type: "EXPLICIT_FN", rhs_expression: rhs },
+      { ...inputs, values, ...change },
+      bounds,
+    );
+  const rounded = "Confere, a menos de arredondamento";
+  const decay = ode("-k * P");
+  const cooling = ode("-k * (P - A)");
+  const spring: ParsedEquation = { ...ode("-b*P_dot/m - k*P/m"), equation_type: "ODE_2ND" };
+  const car = { m: 300, b: 1200, k: 20_000 };
+
+  it("aceita a constante arredondada, no controle ou na resposta", () => {
+    expect(verdict(decay, "10 * e^(-ln(2) / 5.73 * t)", { k: 0.121 }).title).toBe(rounded);
+    expect(verdict(decay, "10 * e^(-0.121 * t)", { k: Math.LN2 / 5.73 }).title).toBe(rounded);
+    expect(verdict(decay, "10 * e^(-ln(2) / 5.73 * t)", { k: Math.LN2 / 5.73 }).title).toBe("Solução correta");
+    // Também quando a equação foi escrita com números.
+    expect(verdict(ode("-0.121 * P"), "10 * e^(-ln(2) / 5.73 * t)", {}).title).toBe(rounded);
+    expect(verdict(logistic, "87.3 / (1 + 7.7 * e^(-0.5 * t))", { r: 0.5, K: 87.3 }).detail).toContain("até 0,34%");
+  });
+
+  it("não confunde um erro pequeno com arredondamento", () => {
+    expect(verdict(decay, "10 * e^(-0.125 * t)", { k: 0.121 }).status).toBe("wrong");
+    const extra = "20 + 70 * e^(-0.067 * t) + 0.01 * t";
+    expect(verdict(cooling, extra, { k: 0.067, A: 20 }, { y0: 90, tMax: 60 }).status).toBe("wrong");
+    // A força muda a curva em menos de 1%, mas esquecê-la não é arredondar.
+    const forced = { ...spring, rhs_expression: "F * cos(t) - 4 * P" };
+    const start = { y0: 100, v0: 0, tMax: 30 };
+    expect(verdict(forced, "100 * cos(2 * t)", { F: 1 }, start).status).toBe("wrong");
+    expect(verdict(forced, "(100 - 1 / 3) * cos(2 * t) + cos(t) / 3", { F: 1 }, start).status).toBe("correct");
+  });
+
+  it("mede a velocidade inicial mesmo com aceleração alta", () => {
+    const start = { y0: 10, v0: 0, tMax: 3 };
+    const w = "sqrt(188 / 3)";
+    const exact = `10 * e^(-2 * t) * (cos(${w} * t) + 2 / ${w} * sin(${w} * t))`;
+    expect(verdict(spring, exact, car, start).title).toBe("Solução correta");
+    expect(verdict(spring, "10 * e^(-2 * t) * (cos(7.92 * t) + 0.253 * sin(7.92 * t))", car, start).title).toBe(rounded);
+    const still = verdict(spring, "10 * e^(-2 * t) * cos(7.92 * t)", car, start);
+    expect(still.title).toBe("Satisfaz a equação, mas com outra velocidade inicial");
+    expect(still.detail).toContain("P'(0) = -20,");
+  });
+
+  it("vale para a solução geral e para a equação reescrita", () => {
+    expect(verdict(decay, "C * e^(-0.121 * t)", { k: Math.LN2 / 5.73 })).toMatchObject({
+      status: "partial", title: "Solução geral correta, a menos de arredondamento",
+    });
+    const near = evaluateAttempt(decay, ode("-0.121 * P"), { ...inputs, values: { k: 0.12097 } }, bounds);
+    expect(near.title).toBe("Equivale à equação do modelo, a menos de arredondamento");
+    const far = evaluateAttempt(decay, ode("-0.121 * P - 0.1"), { ...inputs, values: { k: 0.12097 } }, bounds);
+    expect(far.status).toBe("wrong");
+  });
+});

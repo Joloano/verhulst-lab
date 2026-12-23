@@ -43,6 +43,11 @@ Todos os integradores devem ser funções puras, determinísticas e com proteç�
 - **Campo de direções:**
   Grade configurável (padrão 18x14) de segmentos unitários normalizados pela proporção dos eixos com inclinação m = f(t, y).
 
+- **Conferência de uma solução escrita (`engine/verify.ts` e `lab/attempt.ts`):**
+  Derivar a curva numericamente e comparar com `f(t, y)` em 200 pontos, com tolerância relativa de 1e-4. Se não bater, medir o **erro retroativo**: a menor mudança relativa nas constantes da equação (parâmetros e números escritos nela) que torna a curva uma solução exata, por mínimos quadrados. Até 1%, é arredondamento; acima disso, ou se nenhuma equação vizinha explica a curva, é erro.
+  - O erro retroativo não depende do tamanho da curva: esquecer uma força pequena é erro, mesmo que mude a curva em menos de 1%.
+  - Velocidade inicial: fórmula progressiva de segunda ordem, `(-3y(0) + 4y(h) - y(2h)) / 2h`, comparada na escala da maior velocidade do movimento.
+
 ## 3. Contrato do Parser Simbólico Seguro (Backend FastAPI + SymPy)
 Entrada: `latex: str` (máx. 500 caracteres).
 Pipeline em `backend/app/services/math_parser.py`:

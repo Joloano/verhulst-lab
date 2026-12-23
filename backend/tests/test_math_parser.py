@@ -185,12 +185,20 @@ def test_second_order_that_cannot_be_isolated(latex: str) -> None:
         parse_equation(latex)
 
 
-def test_studio_models_match_what_the_parser_returns() -> None:
-    """O Estúdio reconhece um modelo pela expressão devolvida aqui, para explicar cada letra."""
-    source = (Path(__file__).parents[2] / "frontend/src/lab/presets.ts").read_text("utf-8")
-    models = re.findall(r'latex: String\.raw`(.+?)`,\s+rhs: "(.+?)"', source)
-    assert len(models) >= 14
-    for latex, rhs in models:
+@pytest.mark.parametrize(
+    ("file", "minimum"),
+    [
+        # O Estúdio reconhece um modelo por esta expressão, para explicar cada letra.
+        ("lab/presets.ts", 14),
+        # A conferência é testada com as soluções do gabarito já lidas.
+        ("problems/catalog.test.ts", 15),
+    ],
+)
+def test_interface_formulas_match_what_the_parser_returns(file: str, minimum: int) -> None:
+    source = (Path(__file__).parents[2] / "frontend/src" / file).read_text("utf-8")
+    formulas = re.findall(r'latex: String\.raw`(.+?)`,\s+rhs: "(.+?)"', source)
+    assert len(formulas) >= minimum
+    for latex, rhs in formulas:
         assert parse_equation(latex).rhs_expression == rhs
 
 

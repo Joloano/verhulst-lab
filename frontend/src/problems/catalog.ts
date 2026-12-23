@@ -50,6 +50,7 @@ export const PROBLEMS: readonly Problem[] = [
 4. Há quanto tempo o animal morreu?
 5. Se a medida pode errar em $1$ ponto percentual, quanto muda a sua resposta?`,
     presetId: "decay",
+    params: { values: { k: 0.12097 } },
     answer: String.raw`$N(t)=100e^{-kt}$, com $k=\frac{\ln 2}{5{,}73}\approx 0{,}121$. De $N=30$ vem $t=\frac{\ln(100/30)}{k}\approx 9{,}95$ mil anos. Entre $29\%$ e $31\%$, a idade vai de cerca de $10{,}2$ a $9{,}7$ mil anos.`,
     checks: [{ t: 9.95, y: 30 }, { t: 5.73, y: 50 }],
     reading: BOTH,
@@ -68,6 +69,7 @@ export const PROBLEMS: readonly Problem[] = [
 4. Quando o café chega a $50\,°C$?
 5. Você tem pressa: é melhor pôr o leite frio logo ou só na hora de beber? Justifique pelo modelo.`,
     presetId: "cooling",
+    params: { values: { k: 0.067294, A: 20 } },
     answer: String.raw`$T(t)=20+70e^{-kt}$, com $k=\frac{1}{5}\ln\frac{70}{50}\approx 0{,}0673$. Chega a $50\,°C$ em $t=\frac{\ln(7/3)}{k}\approx 12{,}6$ min. Quem tem pressa põe o leite no fim: o café mais quente perde calor mais depressa.`,
     checks: [{ t: 5, y: 70 }, { t: 12.6, y: 50 }],
     reading: BOTH,
