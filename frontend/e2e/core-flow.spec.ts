@@ -63,6 +63,19 @@ async function expectTyping(field: Locator) {
     .toBe(true);
 }
 
+/** Uma página em branco também seria um canvas visível: confere se há algo desenhado nele. */
+async function expectDrawn(canvas: Locator) {
+  await expect
+    .poll(() =>
+      canvas.evaluate((element: HTMLCanvasElement) => {
+        const { width, height } = element;
+        const pixels = element.getContext("2d")?.getImageData(0, 0, width, height).data ?? [];
+        return new Set(pixels).size;
+      }),
+    )
+    .toBeGreaterThan(10);
+}
+
 async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
@@ -549,6 +562,13 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expectAccessible(peer);
   await upload.getByRole("button", { name: "Enviar" }).click();
   await expect(peer.getByText(/Em sigilo: os colegas veem a partir de/)).toBeVisible();
+  // Pela aba Rodadas, o envio já sai ligado ao problema.
+  await peer.getByRole("tab", { name: "Rodadas" }).click();
+  await peer.getByRole("button", { name: "Enviar foto ou PDF" }).click();
+  await upload.getByLabel("Arquivo").setInputFiles(SHEET);
+  await upload.getByLabel("Teoria utilizada").fill("Meia-vida");
+  await upload.getByRole("button", { name: "Enviar" }).click();
+  await expect(peer.getByText(/Solução entregue. Os colegas a veem a partir de/)).toBeVisible();
   await student.reload();
   await student.getByRole("tab", { name: "Mural" }).click();
   await expect(student.getByRole("button", { name: /Quando este animal morreu/ }).first()).toBeVisible();
@@ -562,7 +582,6 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await dialog.getByRole("button", { name: "Encerrar e abrir soluções" }).click();
   await expect(professor.getByText("Rodada encerrada. As soluções estão abertas.")).toBeVisible();
 
-  await peer.getByRole("tab", { name: "Rodadas" }).click();
   await peer.reload();
   await peer.getByRole("button", { name: "Apresentar a solução de Ana" }).click();
   const show = peer.getByRole("dialog");
@@ -576,6 +595,26 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expectAccessible(peer);
   await peer.keyboard.press("Escape");
   await expect(show).toHaveCount(0);
+
+  // A foto aparece inteira na tela, e o PDF, uma página por vez, com as mesmas setas.
+  const deliveries = peer.getByRole("button", { name: "Apresentar a solução de Bruno" });
+  await deliveries.first().click();
+  await expect(show.getByRole("heading", { name: "O problema" })).toBeVisible();
+  for (let i = 0; i < 2; i += 1) await peer.keyboard.press("ArrowRight");
+  const photo = show.getByRole("img", { name: "caderno.png" });
+  await expect(photo.locator("canvas")).toBeInViewport({ ratio: 1 });
+  await expectDrawn(photo.locator("canvas"));
+  await expectAccessible(peer);
+  await peer.keyboard.press("Escape");
+  await deliveries.last().click();
+  await expect(show.getByRole("heading", { name: "O problema" })).toBeVisible();
+  for (let i = 0; i < 2; i += 1) await peer.keyboard.press("ArrowRight");
+  await expect(show.getByRole("img", { name: "lista-1.pdf, página 1 de 2" })).toBeVisible();
+  await peer.keyboard.press("ArrowRight");
+  const second = show.getByRole("img", { name: "lista-1.pdf, página 2 de 2" });
+  await expect(second.locator("canvas")).toBeInViewport({ ratio: 1 });
+  await expectDrawn(second.locator("canvas"));
+  await peer.keyboard.press("Escape");
   await context.close();
 });
 

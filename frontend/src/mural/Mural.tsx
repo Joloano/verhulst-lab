@@ -199,16 +199,7 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
         />
       )}
       {presenting && (
-        <Presentation
-          submissionId={presenting}
-          exercise={items.find(
-            (item): item is Exercise =>
-              item.type === "EXERCISE" &&
-              selected?.type === "SUBMISSION" &&
-              item.id === selected.exercise_id,
-          )}
-          onClose={() => setPresenting(null)}
-        />
+        <Presentation submissionId={presenting} onClose={() => setPresenting(null)} />
       )}
       {dialog?.type === "exercise" && (
         <ExerciseDialog

@@ -35,7 +35,7 @@ type Open =
   | { type: "round"; round?: Round }
   | { type: "exercise"; round: Round }
   | { type: "delete" | "close"; round: Round }
-  | { type: "present"; submissionId: string; exercise: Exercise }
+  | { type: "present"; submissionId: string }
   | { type: "upload"; exercise: Exercise }
   | null;
 
@@ -246,7 +246,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                   user={user}
                   students={data.students}
                   onPresent={({ submission_id }) =>
-                    setOpen({ type: "present", submissionId: submission_id, exercise })
+                    setOpen({ type: "present", submissionId: submission_id })
                   }
                 />
               </li>
@@ -293,11 +293,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
         />
       )}
       {open?.type === "present" && (
-        <Presentation
-          submissionId={open.submissionId}
-          exercise={open.exercise}
-          onClose={() => setOpen(null)}
-        />
+        <Presentation submissionId={open.submissionId} onClose={() => setOpen(null)} />
       )}
       {(open?.type === "delete" || open?.type === "close") && (
         <Dialog
