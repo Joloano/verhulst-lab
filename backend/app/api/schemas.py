@@ -1,0 +1,311 @@
+import json
+from datetime import datetime
+from typing import Annotated, Any, Literal, Self
+from uuid import UUID
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    model_validator,
+)
+
+from app.core.errors import Invalid
+from app.db.models import (
+    Attachment,
+    EquationKind,
+    Exercise,
+    Role,
+    Submission,
+    SubmissionKind,
+    Visibility,
+)
+from app.services.feed import FeedEntry
+
+MAX_JSON_LENGTH = 10_000
+
+
+def _blank_to_none(value: Any) -> Any:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+LongText = Annotated[str, StringConstraints(max_length=20_000)]
+Latex = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+OptionalLatex = Annotated[Latex | None, BeforeValidator(_blank_to_none)]
+OptionalId = Annotated[UUID | None, BeforeValidator(_blank_to_none)]
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
+OptionalEmail = Annotated[Email | None, BeforeValidator(_blank_to_none)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Registration = Annotated[str, StringConstraints(max_length=40)]
+NewPassword = Annotated[str, StringConstraints(min_length=8, max_length=128)]
+CurrentPassword = Annotated[str, StringConstraints(max_length=128)]
+
+
+def json_object(text: str) -> dict[str, Any]:
+    """Campo JSON enviado dentro de um formulário multipart."""
+    if len(text) > MAX_JSON_LENGTH:
+        raise Invalid("Parâmetros longos demais.")
+    try:
+        # NaN e Infinity não existem em JSON e seriam recusados pelo PostgreSQL.
+        value = json.loads(text or "{}", parse_constant=lambda name: 1 / 0)
+    except (ValueError, ZeroDivisionError, RecursionError) as error:
+        raise Invalid("Parâmetros em formato inválido.") from error
+    if not isinstance(value, dict):
+        raise Invalid("Parâmetros em formato inválido.")
+    return value
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RegisterIn(BaseModel):
+    name: Name
+    registration: Registration
+    email: OptionalEmail = None
+    password: NewPassword
+    role: Role
+    professor_code: Annotated[str, StringConstraints(max_length=128)] = ""
+
+
+class SignupOut(BaseModel):
+    professor_code_required: bool
+
+
+class LoginIn(BaseModel):
+    """`login` é o SIAPE, a matrícula ou o e-mail."""
+
+    login: Annotated[str, StringConstraints(max_length=254)]
+    password: CurrentPassword
+
+
+class PasswordProof(BaseModel):
+    current_password: CurrentPassword
+
+
+class PasswordIn(PasswordProof):
+    new_password: NewPassword
+
+
+class AccountPatch(PasswordProof):
+    name: Name
+    registration: Registration
+    email: OptionalEmail = None
+
+
+class TokensOut(BaseModel):
+    """O token de renovação não aparece aqui: ele vai em cookie HttpOnly."""
+
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"  # noqa: S105
+
+
+class UserOut(Out):
+    id: UUID
+    name: str
+    registration: str | None
+    email: str | None
+    role: Role
+    must_change_password: bool
+    created_by_id: UUID | None
+
+
+class StudentIn(BaseModel):
+    name: Name
+    registration: Registration
+    email: OptionalEmail = None
+
+
+class StudentPatch(BaseModel):
+    name: Name | None = None
+    registration: Registration | None = None
+    email: OptionalEmail = None
+
+
+class StudentOut(BaseModel):
+    id: UUID
+    name: str
+    registration: str | None
+    email: str | None
+    # Verdadeiro se este professor criou a conta e, portanto, pode alterá-la.
+    managed: bool
+    must_change_password: bool
+
+
+class TemporaryPasswordOut(BaseModel):
+    """A senha só aparece nesta resposta; no banco fica apenas o hash."""
+
+    temporary_password: str
+
+
+class StudentCreatedOut(TemporaryPasswordOut):
+    student: StudentOut
+
+
+class StudentRemovedOut(BaseModel):
+    account_deleted: bool
+
+
+class AuthorOut(Out):
+    id: UUID
+    name: str
+    role: Role
+
+
+class ClassroomIn(BaseModel):
+    title: Title
+    description: LongText = ""
+
+
+class JoinIn(BaseModel):
+    invite_code: Annotated[
+        str, StringConstraints(strip_whitespace=True, to_upper=True, max_length=12)
+    ]
+
+
+class ClassroomOut(Out):
+    id: UUID
+    title: str
+    description: str
+    invite_code: str
+    professor: AuthorOut
+
+
+class ExercisePatch(BaseModel):
+    title: Title | None = None
+    statement_md: LongText | None = None
+    canonical_latex: OptionalLatex = None
+    default_params: dict[str, Any] | None = None
+
+
+class AttachmentOut(Out):
+    id: UUID
+    original_filename: str
+    mime_type: str
+    size_bytes: int
+    page_count: int | None
+
+
+class ExerciseOut(BaseModel):
+    type: Literal["EXERCISE"] = "EXERCISE"
+    id: UUID
+    classroom_id: UUID
+    author: AuthorOut
+    title: str
+    statement_md: str
+    canonical_latex: str | None
+    default_params: dict[str, Any]
+    attachments: list[AttachmentOut]
+    created_at: datetime
+
+
+class SubmissionOut(BaseModel):
+    type: Literal["SUBMISSION"] = "SUBMISSION"
+    id: UUID
+    classroom_id: UUID
+    exercise_id: UUID | None
+    author: AuthorOut
+    kind: SubmissionKind
+    title: str
+    steps_md: str
+    equation_latex: str | None
+    params_json: dict[str, Any]
+    visibility: Visibility
+    attachments: list[AttachmentOut]
+    comment_count: int
+    created_at: datetime
+
+
+class FeedOut(BaseModel):
+    items: list[Annotated[ExerciseOut | SubmissionOut, Field(discriminator="type")]]
+    next_cursor: str | None
+
+
+class CommentIn(BaseModel):
+    body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class CommentOut(Out):
+    id: UUID
+    author: AuthorOut
+    body: str
+    created_at: datetime
+
+
+class CropRect(BaseModel):
+    """Recorte relativo à página, com a origem no canto superior esquerdo."""
+
+    x: float = Field(ge=0, le=1, allow_inf_nan=False)
+    y: float = Field(ge=0, le=1, allow_inf_nan=False)
+    w: float = Field(gt=0, le=1, allow_inf_nan=False)
+    h: float = Field(gt=0, le=1, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _inside_page(self) -> Self:
+        if self.x + self.w > 1 + 1e-6 or self.y + self.h > 1 + 1e-6:
+            raise ValueError("O recorte ultrapassa a página")
+        return self
+
+
+class GraphOut(Out):
+    id: UUID
+    classroom_id: UUID
+    author: AuthorOut
+    exercise_id: UUID | None
+    exercise_title: str | None
+    source_attachment_id: UUID | None
+    source_page_number: int | None
+    crop_rect: CropRect | None
+    raw_ocr_latex: str | None
+    confirmed_latex: str
+    equation_type: EquationKind
+    rhs_expression: str
+    params_json: dict[str, Any]
+    view_config_json: dict[str, Any]
+    title: str
+    created_at: datetime
+
+
+def exercise_out(exercise: Exercise, attachments: list[Attachment]) -> ExerciseOut:
+    return ExerciseOut(
+        id=exercise.id,
+        classroom_id=exercise.classroom_id,
+        author=AuthorOut.model_validate(exercise.author),
+        title=exercise.title,
+        statement_md=exercise.statement_md,
+        canonical_latex=exercise.canonical_latex,
+        default_params=exercise.default_params,
+        attachments=[AttachmentOut.model_validate(a) for a in attachments],
+        created_at=exercise.created_at,
+    )
+
+
+def submission_out(
+    submission: Submission, attachments: list[Attachment], comment_count: int = 0
+) -> SubmissionOut:
+    return SubmissionOut(
+        id=submission.id,
+        classroom_id=submission.classroom_id,
+        exercise_id=submission.exercise_id,
+        author=AuthorOut.model_validate(submission.author),
+        kind=submission.kind,
+        title=submission.title,
+        steps_md=submission.steps_md,
+        equation_latex=submission.equation_latex,
+        params_json=submission.params_json,
+        visibility=submission.visibility,
+        attachments=[AttachmentOut.model_validate(a) for a in attachments],
+        comment_count=comment_count,
+        created_at=submission.created_at,
+    )
+
+
+def feed_item(entry: FeedEntry) -> ExerciseOut | SubmissionOut:
+    if isinstance(entry.item, Exercise):
+        return exercise_out(entry.item, entry.attachments)
+    return submission_out(entry.item, entry.attachments, entry.comment_count)
