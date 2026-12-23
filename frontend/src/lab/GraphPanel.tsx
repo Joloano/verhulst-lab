@@ -1,0 +1,90 @@
+import { Tabs } from "../ui/Tabs";
+import { Diagnostics, diagnosticRows } from "./Diagnostics";
+import { Plot } from "./Plot";
+import type { Curve, View } from "./snapshot";
+import type { Laboratory } from "./useLaboratory";
+
+const CURVES: readonly { id: Curve; label: string; line: string }[] = [
+  { id: "analytic", label: "Analítica", line: "border-dashed border-curve-analytic" },
+  { id: "rk4", label: "RK4", line: "border-curve-rk4" },
+  { id: "euler", label: "Euler", line: "border-curve-euler" },
+];
+
+function viewMessage(lab: Laboratory): string | null {
+  const { equation, result, snapshot, status } = lab;
+  if (!equation || !result) {
+    if (status === "empty") return "Digite uma equação ou escolha um modelo para ver o gráfico.";
+    return status === "loading" ? "Lendo equação…" : "Corrija a equação para ver o gráfico.";
+  }
+  if (!result.ok) return result.error;
+  if (snapshot.view === "evolution") return null;
+  if (result.data.kind === "explicit") return "Esta vista só se aplica a equações diferenciais.";
+  if (snapshot.view === "phase" && !result.data.phase) {
+    return `A linha de fase exige uma EDO autônoma, e esta depende de ${equation.independent_var}.`;
+  }
+  return null;
+}
+
+export function GraphPanel({ lab }: { lab: Laboratory }) {
+  const { equation, result, figure, snapshot, update } = lab;
+  const y = equation?.dependent_var ?? "P";
+  const t = equation?.independent_var ?? "t";
+  const views: { id: View; label: string }[] = [
+    { id: "evolution", label: `Evolução ${y}(${t})` },
+    { id: "phase", label: "Linha de Fase" },
+    { id: "field", label: "Campo de Direções" },
+  ];
+  const message = viewMessage(lab);
+  const sim = result?.ok ? result.data : null;
+  return (
+    <div className="flex h-full flex-col bg-surface">
+      <div className="flex flex-wrap items-center justify-between border-b border-border px-2">
+        <Tabs
+          label="Vista do gráfico"
+          options={views}
+          value={snapshot.view}
+          onChange={(view) => update({ view })}
+        />
+        {snapshot.view === "evolution" && sim?.kind === "ode" && (
+          <fieldset className="flex gap-3 px-2 text-sm">
+            <legend className="sr-only">Curvas visíveis</legend>
+            {CURVES.map(({ id, label, line }) => {
+              const unavailable = id === "analytic" && !sim.analytic;
+              return (
+                <label
+                  key={id}
+                  title={unavailable ? "Sem solução analítica conhecida" : undefined}
+                  className={`flex items-center gap-1.5 ${unavailable ? "text-muted" : ""}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="accent-accent"
+                    disabled={unavailable}
+                    checked={!unavailable && snapshot.curves[id]}
+                    onChange={(event) =>
+                      update({ curves: { ...snapshot.curves, [id]: event.target.checked } })
+                    }
+                  />
+                  <span aria-hidden="true" className={`w-5 border-t-[3px] ${line}`} />
+                  {label}
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
+      </div>
+      <div className="min-h-80 flex-1">
+        {message || !figure ? (
+          <p className="p-4 text-sm text-muted">{message}</p>
+        ) : (
+          <Plot
+            figure={figure}
+            legend={snapshot.view === "field"}
+            label={views.find((view) => view.id === snapshot.view)?.label ?? "Gráfico"}
+          />
+        )}
+      </div>
+      {equation && sim && <Diagnostics rows={diagnosticRows(equation, sim)} />}
+    </div>
+  );
+}
