@@ -1,0 +1,172 @@
+<div align="center">
+
+# Verhulst Lab
+
+**Equações diferenciais a partir de problemas.**
+
+O aluno prevê, testa e constrói a equação logística. O professor vê como a turma está pensando.
+
+[![CI](https://github.com/Joloano/verhulst-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/Joloano/verhulst-lab/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Joloano/verhulst-lab/actions/workflows/codeql.yml/badge.svg)](https://github.com/Joloano/verhulst-lab/actions/workflows/codeql.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-1f6048)
+![React 19](https://img.shields.io/badge/React-19-0f5c6e)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL-16-6b4527)
+
+![Tela de entrada, com a curva logística desenhada em um quadro de giz](docs/images/login.png)
+
+</div>
+
+## A ideia
+
+Um lago fechado recebe 10 mil peixes. Quantos haverá em 20 anos?
+
+Em vez de começar pela fórmula, o Verhulst Lab começa pela pergunta. O aluno desenha uma previsão, escreve a primeira equação, descobre que ela leva a 220 milhões de peixes e precisa consertá-la. É assim que chega a
+
+$$\frac{dP}{dt}=rP\left(1-\frac{P}{K}\right)$$
+
+e, depois, resolve a equação, testa o modelo com dados reais e o usa para decidir quanto se pode pescar.
+
+## O que dá para fazer
+
+### Aprender com oito aulas guiadas
+
+Cada erro previsível tem o seu próprio retorno, há dicas graduais, e ninguém fica preso. O que o aluno descobre vai sendo anotado no quadro ao lado.
+
+![Etapa de uma aula, com o quadro de anotações ao lado](docs/images/aula.png)
+
+| Aula | Pergunta | O que se constrói |
+| --- | --- | --- |
+| 1 | Quantos peixes haverá no lago? | Derivada como ritmo e modelo exponencial |
+| 2 | O que freia o crescimento? | Equação logística |
+| 3 | Dá para ler o futuro sem resolver? | Equilíbrios, estabilidade e inflexão |
+| 4 | Quando o lago chega à metade? | Separação de variáveis e a curva em S |
+| 5 | O modelo funciona de verdade? | Ajuste a dados de levedura (Carlson, 1913) |
+| 6 | Quanto se pode pescar? | Colheita, bifurcação e tomada de decisão |
+| 7 | E quando não há fórmula? | Método de Euler e seus limites |
+| 8 | Qual é o seu problema? | Formulação de um problema próprio |
+
+### Acompanhar a turma
+
+O professor recebe um roteiro por aula, abre uma de cada vez e vê as previsões sobrepostas, os erros mais comuns e as respostas abertas, com espaço para devolutivas. Os nomes ficam ocultos por padrão, para projetar e discutir.
+
+![Painel com o progresso e as previsões da turma](docs/images/turma.png)
+
+### Explorar no Estúdio
+
+Solução exata, Euler e RK4 lado a lado, com linha de fase, campo de direções e erro numérico atualizados ao mover os controles. Exporta em PDF e PNG.
+
+![Estúdio com o modelo de capacidade sazonal](docs/images/estudio.png)
+
+### Recortar uma equação de um PDF ou foto
+
+Selecione a fórmula, confira a leitura e ganhe um gráfico interativo, ancorado no ponto da página de onde ela saiu.
+
+![Documento aberto, com o gráfico da equação recortada ao lado](docs/images/recorte.png)
+
+Há ainda mural da turma, biblioteca de gráficos e cadastro de alunos por matrícula.
+
+## Como rodar
+
+Você precisa de Python 3.12, Node.js 22 e Docker.
+
+```powershell
+git clone https://github.com/Joloano/verhulst-lab.git
+cd verhulst-lab
+Copy-Item .env.example .env
+docker compose up -d --wait db
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e "./backend[dev]"
+npm --prefix frontend ci
+```
+
+No Linux, macOS ou WSL, use `cp .env.example .env` e `source .venv/bin/activate`.
+
+Crie as tabelas e a turma de demonstração, e inicie a API:
+
+```powershell
+cd backend
+alembic upgrade head
+python -m scripts.seed_demo
+uvicorn app.main:app --reload
+```
+
+Em outro terminal, na raiz do projeto, inicie a interface e abra http://localhost:5173:
+
+```powershell
+npm --prefix frontend run dev
+```
+
+| Conta de demonstração | Usuário |
+| --- | --- |
+| Professora Helena | `1234567` |
+| Ana | `20260001` |
+| Bruno | `20260002` |
+
+A senha é `DEMO_PASSWORD`, em [`seed_demo.py`](backend/scripts/seed_demo.py). O seed não roda em produção.
+
+## Leitura de equações
+
+Defina `OCR_PROVIDER` no `.env` e reinicie a API:
+
+| Valor | Uso |
+| --- | --- |
+| `mock` (padrão) | Sem rede: devolve sempre a logística clássica, com aviso na tela. Recusado em produção. |
+| `gemini` | Lê manuscritos, lousas e PDFs. Exige `GEMINI_API_KEY`. **O recorte é enviado ao Google.** |
+| `local_onnx` | Roda em CPU, melhor para texto tipografado. Exige `pip install -e "./backend[local-ocr]"`. |
+
+## Em produção
+
+```powershell
+Copy-Item .env.prod.example .env.prod
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
+
+Preencha o `.env.prod` antes do segundo comando. O sistema fica em `127.0.0.1:8080`, e um proxy com HTTPS deve publicá-lo. A API se recusa a iniciar com segredos padrão, sem código de cadastro de professor ou com OCR simulado.
+
+## Segurança
+
+- Sessão em cookie HttpOnly, com rotação e encerramento se um token copiado for usado.
+- Senhas com Argon2, limites de tentativas e cadastro de professor mediante código da escola.
+- Acesso conferido por turma em cada rota; o professor só altera contas que ele criou.
+- Fórmulas interpretadas por um parser próprio com lista de permissões, sem `eval`.
+- Fotos perdem os metadados, inclusive a localização, ao serem enviadas.
+- CSP restrita, contêineres sem privilégios e banco sem porta exposta.
+
+Encontrou uma falha? Veja o [`SECURITY.md`](SECURITY.md).
+
+## Arquitetura
+
+```mermaid
+flowchart LR
+  A[Navegador<br/>React e TypeScript] -->|/api| B[API<br/>FastAPI]
+  A --- C[Motor numérico<br/>Euler, RK4, fase]
+  B --> D[(PostgreSQL)]
+  B --> E[Arquivos<br/>disco ou S3]
+  B --> F[Parser<br/>LaTeX e SymPy]
+  B -.->|opcional| G[OCR<br/>Gemini ou ONNX]
+```
+
+Os gráficos são calculados no navegador, então mover um controle não gera requisições. O servidor interpreta o LaTeX e, quando existe, encontra a solução exata.
+
+```text
+backend/    API, regras de negócio, migrações e testes
+frontend/   interface, motor numérico, aulas e testes E2E
+deploy/     imagens e nginx de produção
+docs/       base de conhecimento, decisões e imagens
+scripts/    verificação completa do projeto
+```
+
+## Testes
+
+```powershell
+python scripts/verify_harness.py --e2e
+```
+
+O comando roda lint, tipos, testes do backend e do frontend, build e os fluxos completos no Chrome. A matemática das aulas é conferida pelo mesmo motor que desenha os gráficos. Os testes criam os próprios bancos, sem tocar no de desenvolvimento.
+
+## Documentação
+
+- [Base de conhecimento](docs/knowledge/): matemática, API, interface e aulas.
+- [Fases e decisões](docs/harness/PROGRESS.md): o que foi feito, os desvios e o que falta verificar.
+- [`AGENTS.md`](AGENTS.md): regras para quem contribui, inclusive agentes de IA.
