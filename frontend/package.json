@@ -15,7 +15,7 @@
   "dependencies": {
     "@react-pdf/renderer": "^4.9.2",
     "lucide-react": "^1.96.0",
-    "mathjax-full": "^3.2.1",
+    "mathjax-full": "^3.2.2",
     "mathlive": "^0.111.4",
     "pdfjs-dist": "^6.5.438",
     "plotly.js-dist-min": "^4.4.0",
