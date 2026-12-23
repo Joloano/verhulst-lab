@@ -1,0 +1,67 @@
+# Knowledge 01 — Núcleo Matemático e Numérico
+
+## 1. Modelos Suportados de Primeira Classe
+1. **Logística clássica (Verhulst):**
+   dP/dt = r * P * (1 - P / K)
+   - Solução analítica fechada (quando P0 > 0, K > 0, r != 0):
+     P(t) = K / (1 + ((K - P0) / P0) * exp(-r * t))
+   - Equilíbrios: P* = 0 (instável se r > 0) e P* = K (estável se r > 0).
+   - Ponto de inflexão: P = K / 2 (taxa máxima dP/dt = r * K / 4).
+2. **Logística com colheita/tratamento constante:**
+   dP/dt = r * P * (1 - P / K) - h
+   - Limiar crítico de colapso: h_c = r * K / 4 (bifurcação sela-nó).
+3. **Logística com taxa sazonal:**
+   dP/dt = r * (1 + a * sin(w * t)) * P * (1 - P / K)
+   - P* = K continua sendo equilíbrio: soluções com 0 < P0 < K se aproximam de K sem cruzá-lo (monótonas se |a| <= 1).
+   - Solução exata: P(t) = K / (1 + ((K - P0) / P0) * exp(-R(t))), com R(t) = r * (t + a * (1 - cos(w * t)) / w).
+4. **Logística com capacidade sazonal (0 <= a < 1):**
+   dP/dt = r * P * (1 - P / (K * (1 + a * sin(w * t))))
+   - Demonstra oscilações em torno de K (não presentes na clássica): existe um único regime periódico positivo, que atrai toda solução com P0 > 0.
+   - Com u = 1/P, a EDO é linear: u' = -r * u + r / K(t). Logo, em regime, a média harmônica de P é exatamente K * sqrt(1 - a^2).
+   - Para a pequeno: amplitude ~ a * K * r / sqrt(r^2 + w^2) e atraso de fase ~ arctan(w / r).
+5. **Modelo de Gompertz (crescimento tumoral):**
+   dP/dt = r * P * ln(K / P)
+6. **EDO geral de 1ª ordem e função explícita:**
+   - Forma EDO: y' = f(t, y) ou dP/dt = f(t, P)
+   - Forma explícita: y = g(t) ou P(t) = g(t)
+
+## 2. Especificação dos Integradores (TypeScript puro em `frontend/src/engine/`)
+Todos os integradores devem ser funções puras, determinísticas e com proteção contra explosão numérica (`|y| > 1e9` ou `NaN`/`Infinity` interrompe com status `DIVERGED` em vez de travar o gráfico).
+
+- **Euler explícito:**
+  y_{n+1} = y_n + dt * f(t_n, y_n)
+- **Runge-Kutta 4ª ordem (RK4):**
+  k1 = f(t_n, y_n)
+  k2 = f(t_n + dt/2, y_n + (dt/2)*k1)
+  k3 = f(t_n + dt/2, y_n + (dt/2)*k2)
+  k4 = f(t_n + dt, y_n + dt*k3)
+  y_{n+1} = y_n + (dt/6) * (k1 + 2*k2 + 2*k3 + k4)
+- **Métrica de erro (quando solução analítica existir):**
+  Calcular erro absoluto máximo `max |y_num(t_i) - y_exact(t_i)|` e RMSE para exibição didática com `tabular-nums`.
+- **Retrato/Linha de fase (EDO autônoma f(y)):**
+  Amostrar f(y) em [y_min, y_max], detectar trocas de sinal (bisseção em 20 iterações) para raízes/equilíbrios e classificar estabilidade pelo sinal de f(y - eps) e f(y + eps).
+- **Campo de direções:**
+  Grade configurável (padrão 18x14) de segmentos unitários normalizados pela proporção dos eixos com inclinação m = f(t, y).
+
+## 3. Contrato do Parser Simbólico Seguro (Backend FastAPI + SymPy)
+Entrada: `latex: str` (máx. 500 caracteres).
+Pipeline em `backend/app/services/math_parser.py`:
+1. Normalização prévia: mapear `\frac{dP}{dt}`, `P'(t)`, `\dot{P}`, `\frac{dy}{dx}` para formato canônico de derivada; rejeitar macros perigosas ou comandos não matemáticos.
+2. Parsing via `sympy.parsing.latex` (ou fallback regex estruturado -> `parse_expr` com `evaluate=True` e `local_dict` estrito).
+3. Whitelist única permitida: `+ - * / ^`, `sin, cos, tan, exp, ln, log, sqrt, abs, pi, e`. Qualquer outra função/símbolo malicioso retorna HTTP 422 com erro explicativo.
+4. Classificação do output JSON:
+   - `equation_type`: `"ODE_1ST" | "EXPLICIT_FN"`
+   - `dependent_var`: ex. `"P"` ou `"y"`
+   - `independent_var`: ex. `"t"` ou `"x"`
+   - `rhs_expression`: expressão normalizada compatível com o avaliador TS (ex.: `"r * P * (1 - P / K)"`)
+   - `analytic_closed_form`: expressão opcional se reconhecida como logística clássica ou resolvida em tempo < 150ms
+   - `detected_parameters`: lista ordenada com defaults didáticos (`r -> 0.5`, `K -> 100`, `h -> 5`, `a -> 0.3`, `w -> 1.0`, demais -> `1.0`) e bounds sugeridos `[min, max, step]`.
+
+## 4. Golden Tests Obrigatórios
+- Logística clássica (r=0.5, K=100, P0=10, t in [0, 20], dt=0.1):
+  - `P(0) = 10`
+  - Erro máximo RK4 vs analítica < 1e-4
+  - Erro máximo Euler > Erro máximo RK4 (verifica ordem de convergência)
+  - Ponto de inflexão detectado em `P = 50` com `dP/dt = 12.5`
+- Instabilidade didática de Euler: com `dt = 4.5` e `r = 0.5`, Euler oscila/diverge enquanto RK4 com passo menor permanece estável.
+- Segurança do parser: entradas como `__import__('os').system('ls')` ou strings com 2000 caracteres retornam HTTP 422 sem executar código.

@@ -1,0 +1,43 @@
+# Knowledge 03 — Interface Autoral, Estúdio 60fps e Recorte de PDF/Foto
+
+## 1. Identidade Visual (Caderno Técnico-Científico)
+Regras visuais estritas:
+- **Conceito:** quadro de sala de aula. O fundo é um quadro verde `#24483C` com moldura de madeira `#6B4527` e contas reais dos modelos escritas a giz; o trabalho acontece em folhas brancas sobre ele.
+- **Fundo:** `src/assets/math-backdrop.svg`, gerado por `npm run backdrop`. Nenhum texto da interface fica direto sobre as contas. Com `prefers-contrast: more` ou na impressão, as contas somem.
+- **Superfícies:** folhas `#FFFFFF`, superfície secundária `#EEF3EE`, bordas finas `1px solid #D5DCD5`, contorno de campos e botões `#74837A` (3:1 ou mais).
+- **Texto e dados:** primário `#181B1A`, secundário `#57605C`; métricas, coordenadas, passos `dt`, erros numéricos e códigos de turma sempre em fonte monoespaçada com `font-variant-numeric: tabular-nums`.
+- **Cor de ação:** verde-quadro `#1F6048` (hover `#164736`) para ação primária, seleção e foco (`focus-visible:outline-2`); sobre madeira ou quadro, o foco é giz amarelo `#F2D06B`. A curva principal (RK4) continua `#0F5C6E`. Curvas secundárias em cores de contraste científico: Euler `#C2591A` (terracota), Analítica `#181B1A` (tracejada), Equilíbrio estável `#1F7A4D`, Instável `#B42318`.
+- **Botões:** uma ação `primary` por área; as demais são `secondary`; exclusão usa `danger`. Altura de 36 px, ou 44 px em telas de toque. Botão desabilitado tem cor própria e, quando o motivo não é óbvio, a tela o explica.
+- **Proibições:** sem gradientes roxo/azul, sem hero de marketing em telas de trabalho, sem grades de 3 cards idênticos empilhados, sem sombras difusas pesadas.
+
+### Usabilidade (Nielsen e Krug)
+- Toda ação concluída gera confirmação (`notify`); erro aparece junto do campo ou botão.
+- Parâmetro de modelo conhecido mostra o significado. Em equação própria, não: `a` pode ser qualquer coisa.
+- O Estúdio guarda rascunho por pessoa, turma e exercício, e permite começar de novo e restaurar valores.
+- Ações da barra têm texto visível, e cada tipo de publicação tem ícone e rótulo.
+- Em tela larga, o mural abre a publicação mais recente: nenhum painel fica vazio pedindo uma escolha.
+- A Ajuda responde por tarefa ("Resolver e publicar"), não por tela.
+
+## 2. Estrutura de Navegação e Telas
+- **Barra superior fixa (`48px`):** seletor de turma (com badge copiável do código `EDO-XXXX`), abas enxutas (`Mural`, `Estúdio`, `Biblioteca de Gráficos`) e ação contextual à direita.
+- **Mural da turma:** layout mestre-detalhe ou lista cronológica limpa com filtros imediatos (`Todos`, `Exercícios`, `Soluções PDF/Foto`, `Interativas`). Cada anexo PDF/Foto tem ação direta `Abrir & Recortar Equação`.
+- **Estúdio de Resolução Rápida (Split-pane assimétrico 42% / 58%):**
+  - Esquerda: enunciado do exercício (colapsável), editor de equação (`MathLive`), passos de resolução em Markdown+LaTeX e controles numéricos (`r`, `K`, `P0`, `dt`, intervalo `t_max`).
+  - Direita: abas de visualização (`Evolução P(t)` | `Linha de Fase` | `Campo de Direções`), toggles de curvas (`Analítica`, `RK4`, `Euler`), tabela compacta de diagnóstico (equilíbrios, inflexão, erro máximo Euler vs RK4).
+  - Ações de envio rápido no topo do Estúdio:
+    - `Exportar & Enviar PDF ao Grupo`: gera PDF vetorial/alta nitidez (`@react-pdf/renderer` combinando enunciado + passos + snapshot PNG em alta resolução do gráfico) e publica direto em `POST /submissions` (ou baixa localmente).
+    - `Enviar como Foto (PNG)`: renderiza cartão-resumo limpo (equação + parâmetros + gráfico) em PNG 2x pronto para o mural ou WhatsApp/Telegram.
+
+## 3. Fluxo do Botão "Recortar Equação" (PDF e Foto)
+1. O `DocumentViewer` renderiza PDFs com `pdfjs-dist` (paginação + zoom) ou fotos (`<img>` em `<canvas>`).
+2. No topo do visualizador existe o botão proeminente **`Recortar equação`** (atalho `S`).
+3. Ao ativar o modo de recorte:
+   - O cursor muda para mira (`crosshair`) sobre um `<canvas>` de overlay transparente.
+   - O usuário arrasta um retângulo sobre qualquer equação na página.
+   - Ao soltar o mouse, o frontend calcula `crop_rect` normalizado `[0, 1]` e extrai a sub-imagem da fonte em alta resolução (para PDF, re-renderiza a região ou usa canvas em escala >= 2.0x; para imagem, recorta das dimensões `naturalWidth x naturalHeight`).
+4. Envia o PNG recortado para `POST /api/v1/ocr/equation` mostrando estado de carregamento inline ("Lendo equação…").
+5. Um **Drawer lateral** abre à direita sem tirar o PDF de vista contendo:
+   - Miniatura do recorte + campo `MathLive` editável com o LaTeX reconhecido (editar recalcula via `/math/parse` com debounce de 300ms).
+   - Gráfico interativo ao vivo com sliders gerados automaticamente para os parâmetros detectados.
+   - Botão **`Salvar gráfico`** (persiste em `/graphs` com snapshot PNG + `source_attachment_id`, `source_page_number` e `crop_rect`).
+6. Pinos persistidos: ao reabrir o PDF/foto, todos os gráficos salvos naquela página aparecem como marcadores sutis ancorados ao canto superior direito do `crop_rect`, abrindo o gráfico salvo em 1 clique.
