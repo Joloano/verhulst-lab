@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { ParsedEquation } from "../api/math";
 import { diagnosticRows } from "./Diagnostics";
@@ -29,9 +29,60 @@ it("compara os dois métodos com a solução analítica", () => {
   expect(gap?.max).toBeCloseTo(errors?.euler?.max ?? 0, 3);
 });
 
-it("ignora a solução analítica fora do domínio dela", () => {
-  expect(run(logistic, { y0: 0 }).analytic).toBeNull();
-  expect(run(logistic, { y0: -5 }).errors).toBeNull();
+describe("a solução exata só aparece enquanto vale", () => {
+  const equation = (rhs_expression: string, analytic_closed_form: string) => ({
+    ...logistic, dependent_var: "y", rhs_expression, analytic_closed_form,
+  });
+  const last = ({ analytic }: OdeSimulation) => analytic?.t.at(-1);
+
+  it("em uma população, para qualquer valor inicial, até a curva explodir", () => {
+    expect(run(logistic, { y0: 0 }).analytic?.y.every((y) => y === 0)).toBe(true);
+    expect(last(run(logistic, { y0: 150 }))).toBeCloseTo(20);
+    // Abaixo de zero, vai a -∞ em t = ln(21)/r, e a fórmula reaparece vinda de +∞.
+    const sim = run(logistic, { y0: -5 });
+    expect(last(sim)).toBeCloseTo(Math.log(21) / 0.5, 1);
+    expect(Math.max(...(sim.analytic?.y ?? [NaN]))).toBeLessThan(0);
+    expect(sim.errors?.rk4?.max).toBeGreaterThan(0);
+  });
+
+  it("com duas raízes, não atravessa a assíntota nem quando volta depressa", () => {
+    const reaction = {
+      ...logistic, dependent_var: "X", rhs_expression: "k * (a - X) * (b - X)",
+      analytic_closed_form:
+        "(100 - 60 * ((X0 - 100) / (X0 - 60) * exp(k * 40 * t))) / (1 - ((X0 - 100) / (X0 - 60) * exp(k * 40 * t)))",
+    };
+    const values = { k: 0.02, a: 100, b: 60 } as never;
+    expect(last(run(reaction, { values, y0: 120, tMax: 4 }))).toBeCloseTo(Math.log(3) / 0.8, 1);
+    expect(run(reaction, { values, y0: 120, tMax: 4000 }).analytic).toBeNull();
+    expect(last(run(reaction, { values, y0: 0, tMax: 4 }))).toBeCloseTo(4);
+  });
+
+  it("com módulo, só enquanto a curva não muda de sinal", () => {
+    const decay = equation("-abs(y)", "y0 * exp(-t)");
+    expect(last(run(decay, { y0: 2 }))).toBeCloseTo(20);
+    expect(run(decay, { y0: -2 })).toMatchObject({ analytic: null, errors: null });
+    // Parte de 2 e cruza o zero em t = ln 3.
+    const falling = equation("-1 - abs(y)", "-1 + (y0 + 1) * exp(-t)");
+    expect(last(run(falling, { y0: 2 }))).toBeCloseTo(Math.log(3), 1);
+  });
+
+  it("não some com constantes grandes, atrito zero ou valores minúsculos", () => {
+    const cooling = equation("-k * (y - A)", "A + (y0 - A) * exp(-k * t)");
+    for (const k of [0, 1e-6, 0.5, 40, 500, 1e5]) {
+      for (const y0 of [90, 20, 1e-7, -3e6]) {
+        const sim = run(cooling, { values: { k, A: 20 } as never, y0 });
+        expect([k, y0, last(sim)]).toEqual([k, y0, expect.closeTo(20)]);
+      }
+    }
+    const seasonal = {
+      ...logistic, rhs_expression: "r * (1 + a * sin(w * t)) * P * (1 - P / K)",
+      analytic_closed_form:
+        "K / (1 + ((K - P0) / P0) * exp(-(r*(t + a*(1 - cos(w*t))/w))))",
+    };
+    // A taxa troca de sinal muitas vezes: a curva vai e volta, sem saltar.
+    const values = { r: 3, a: 40, w: 31, K: 100 } as never;
+    expect(last(run(seasonal, { values }))).toBeCloseTo(20);
+  });
 });
 
 it("mantém a escala legível quando a colheita causa colapso", () => {

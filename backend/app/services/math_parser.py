@@ -556,12 +556,17 @@ _SYMPY_FUNCTIONS: dict[str, Any] = {
 }
 
 
+def _symbol(name: str) -> Any:
+    """Um número real, que pode ser negativo. Supor o contrário trocaria |x| por x."""
+    return sp.Symbol(name, real=True)
+
+
 def to_sympy(node: Node) -> Any:
     match node:
         case Num(text=text):
             return sp.Rational(text)
         case Sym(name=name):
-            return sp.Symbol(name, positive=True)
+            return _symbol(name)
         case Const(name=name):
             return sp.pi if name == "pi" else sp.E
         case Neg(arg=arg):
@@ -602,9 +607,13 @@ def _checked(value: Any) -> Any:
 
 
 def _render(expression: Any) -> str | None:
-    if expression.has(sp.E, sp.zoo, sp.nan):
+    if expression.has(sp.I, sp.zoo, sp.nan):
         return None
+    # O SymPy escreve o número de Euler como E, que aqui seria uma letra qualquer.
+    expression = expression.xreplace({sp.E: sp.Symbol("e")})
     text = str(expression).replace("**", "^").replace("log(", "ln(").replace("Abs(", "abs(")
+    if not FUNCTIONS.issuperset(re.findall(r"(\w+)\(", text)):
+        return None
     return text if re.fullmatch(r"[\w\s+\-*/^().]+", text) else None
 
 
@@ -676,8 +685,13 @@ def closed_form(rhs: Any, dependent: str, independent: str) -> str | None:
 
     A taxa pode variar no tempo, r(t), pois a EDO continua separável e basta trocar r*t pela
     integral de r. A capacidade precisa ser constante.
+
+    A busca é feita com y > 0 e t > 0. Se a equação tem |y|, a fórmula só vale enquanto y não troca
+    de sinal; e a que explode só vale até lá. Isso depende do valor inicial, que só a interface
+    conhece: é `validUntil`, em `frontend/src/engine/verify.ts`, que decide até onde mostrá-la.
     """
     y, t = sp.Symbol(dependent, positive=True), sp.Symbol(independent, positive=True)
+    rhs = rhs.subs({_symbol(dependent): y, _symbol(independent): t})
     y0 = f"{dependent}0"
     if not rhs.has(y) or y0 in {s.name for s in rhs.free_symbols}:
         return None
@@ -780,7 +794,7 @@ def _parse_second_order(text: str, dependent: str, explicit: str | None) -> Pars
     ):
         expression: str | None = to_expression(trees[1])
     else:
-        second = sp.Symbol(f"{rate}2", positive=True)
+        second = _symbol(f"{rate}2")
         difference = sp.expand(to_sympy(trees[0]) - to_sympy(trees[1]))
         slope = difference.coeff(second, 1)
         rest = difference.subs(second, 0)

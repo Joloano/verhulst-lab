@@ -76,6 +76,55 @@ export function compare({ samples, undefinedAt }: Observation, f: RhsFunction): 
   return { ok, mismatch: ok ? null : (failures[failures.length >> 1] ?? null) };
 }
 
+/** Trechos em que uma solução pronta é conferida; os mesmos da curva desenhada. */
+export const CHECKED_STEPS = 400;
+
+/** Se a curva dá um salto entre dois instantes. Um salto de verdade não diminui visto de perto. */
+function jumps(y: (t: number) => number, start: number, end: number, direction: number): boolean {
+  let [a, b] = [start, end];
+  const size = Math.abs(y(b) - y(a));
+  for (let turn = 0; turn < 50; turn += 1) {
+    const middle = (a + b) / 2;
+    const value = y(middle);
+    if (!Number.isFinite(value)) return true;
+    if ((value - y(a)) * direction < 0) b = middle;
+    else a = middle;
+  }
+  return Math.abs(y(b) - y(a)) >= size;
+}
+
+/**
+ * Até quando uma fórmula pronta é mesmo a solução; 0 se não vale nem no começo.
+ *
+ * Ela deixa de valer em dois casos. Encontrada para `y > 0`, erra quando a curva muda de sinal e a
+ * equação tem |y|: a derivada deixa de bater. E a de uma curva que explode continua depois da
+ * assíntota, por outro ramo que também satisfaz a equação, mas não é a solução: ali a curva salta
+ * contra o sentido em que vinha.
+ */
+export function validUntil(y: (t: number) => number, f: RhsFunction, tMax: number): number {
+  const step = tMax / CHECKED_STEPS;
+  const h = step / 200;
+  let largest = Math.abs(y(0));
+  for (let i = 0; i < CHECKED_STEPS; i += 1) {
+    const [start, end] = [i * step, (i + 1) * step];
+    const middle = start + step / 2;
+    const [from, to, at] = [y(start), y(end), y(middle)];
+    const [a, b, d, e] = [y(middle - 2 * h), y(middle - h), y(middle + h), y(middle + 2 * h)];
+    const slope = (a - 8 * b + 8 * d - e) / (12 * h);
+    const expected = f(middle, at);
+    const size = Math.abs(slope) + Math.abs(expected);
+    largest = Math.max(largest, Math.abs(at));
+    // Variações que nem aparecem no gráfico são só arredondamento.
+    const isStill = size * tMax <= 1e-6 * largest;
+    const agrees = isStill || Math.abs(slope - expected) <= 1e-3 * size;
+    if (!agrees || !Number.isFinite(to)) return start;
+    const direction = Math.sign(f(start, from));
+    const isBackward = (to - from) * direction < -1e-9 * largest;
+    if (isBackward && jumps(y, start, end, direction)) return start;
+  }
+  return Infinity;
+}
+
 interface Region {
   tMin: number;
   tMax: number;

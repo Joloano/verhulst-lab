@@ -77,7 +77,7 @@ export function GraphPanel({ lab, attempt = null, withheld = null }: Props) {
               return (
                 <label
                   key={id}
-                  title={unavailable ? "Sem solução analítica conhecida" : undefined}
+                  title={unavailable ? "Sem solução exata conhecida para estes valores" : undefined}
                   className={`flex items-center gap-1.5 ${unavailable ? "text-muted" : ""}`}
                 >
                   <input

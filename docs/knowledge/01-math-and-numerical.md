@@ -48,12 +48,18 @@ Todos os integradores devem ser funções puras, determinísticas e com proteç�
   - O erro retroativo não depende do tamanho da curva: esquecer uma força pequena é erro, mesmo que mude a curva em menos de 1%.
   - Velocidade inicial: fórmula progressiva de segunda ordem, `(-3y(0) + 4y(h) - y(2h)) / 2h`, comparada na escala da maior velocidade do movimento.
 
+- **Validade da solução exata (`validUntil`, em `engine/verify.ts`):**
+  A curva exata só aparece enquanto satisfaz a equação, conferida pela derivada em 400 pontos (tolerância relativa de 1e-3), e enquanto não salta contra o sentido em que vinha.
+  - A fórmula é encontrada para `y > 0`. Se a equação tem |y|, ela deixa de valer quando a curva muda de sinal.
+  - A fórmula de uma curva que explode continua, depois da assíntota, por outro ramo. Ele satisfaz a equação, mas não é a solução.
+
 ## 3. Contrato do Parser Simbólico Seguro (Backend FastAPI + SymPy)
 Entrada: `latex: str` (máx. 500 caracteres).
 Pipeline em `backend/app/services/math_parser.py`:
 1. Normalização prévia: mapear `\frac{dP}{dt}`, `P'(t)`, `\dot{P}`, `\frac{dy}{dx}` para formato canônico de derivada; rejeitar macros perigosas ou comandos não matemáticos.
 2. Parsing via `sympy.parsing.latex` (ou fallback regex estruturado -> `parse_expr` com `evaluate=True` e `local_dict` estrito).
 3. Whitelist única permitida: `+ - * / ^`, `sin, cos, tan, exp, ln, log, sqrt, abs, pi, e`. Qualquer outra função/símbolo malicioso retorna HTTP 422 com erro explicativo.
+   - Toda letra é um número real, que pode ser negativo (`real=True` no SymPy). Com `positive=True`, ele trocaria |x| e √(x²) por x, e a equação seria outra.
    - `sen` e `tg` valem o mesmo que `sin` e `tan`; a expressão devolvida usa sempre `sin` e `tan`.
    - Letras seguidas são um produto, exceto quando contêm o nome de uma função: `senu` retorna 422 com a explicação, em vez de virar s·e·n·u.
 4. Classificação do output JSON:
