@@ -1,13 +1,16 @@
 import type { FormEvent } from "react";
 
 import {
+  type Classroom,
   createSubmission,
-  type RoundRef,
+  type Exercise,
   type Submission,
   type SubmissionKind,
+  type User,
 } from "../api/classrooms";
 import { type Report, reportFilename } from "../export/report";
 import { type LabSnapshot, paramsOf } from "../lab/snapshot";
+import { useProblemChoice } from "../rounds/problemChoice";
 import { PublishFields } from "../rounds/PublishFields";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -27,9 +30,9 @@ export async function renderReport(report: Report, format: "pdf" | "png"): Promi
 }
 
 interface Props {
-  classroomId: string;
-  exerciseId: string | null;
-  round: RoundRef | null;
+  user: User;
+  classroom: Classroom;
+  exercise: Exercise | null;
   report: Report;
   snapshot: LabSnapshot;
   onClose: () => void;
@@ -37,8 +40,14 @@ interface Props {
 }
 
 export function SendDialog(props: Props) {
-  const { classroomId, exerciseId, round, report, snapshot, onClose, onSent } = props;
+  const { user, classroom, exercise, report, snapshot, onClose, onSent } = props;
   const { pending, error, run } = useAction();
+  const problem = useProblemChoice({
+    user,
+    classroom,
+    exercise,
+    question: "É a solução de qual problema?",
+  });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,10 +63,10 @@ export function SendDialog(props: Props) {
         file = new File([blob], reportFilename(title, format), { type: blob.type });
       }
       onSent(
-        await createSubmission(classroomId, {
+        await createSubmission(classroom.id, {
           kind,
           title,
-          exercise_id: exerciseId,
+          exercise_id: problem.exercise?.id ?? null,
           visibility: form.has("private") ? "PRIVATE" : "CLASS_FEED",
           steps_md: report.steps,
           theory_md: theory,
@@ -98,9 +107,10 @@ export function SendDialog(props: Props) {
             </label>
           ))}
         </fieldset>
-        <PublishFields round={round} />
+        {problem.field}
+        <PublishFields round={problem.exercise?.round ?? null} />
         <FormError message={error} />
-        <Button type="submit" variant="primary" disabled={pending}>
+        <Button type="submit" variant="primary" disabled={pending || !problem.ready}>
           {pending ? "Publicando…" : "Publicar"}
         </Button>
       </form>

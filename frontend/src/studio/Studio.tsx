@@ -169,7 +169,7 @@ export function Studio(props: Props) {
           <FileDown size={16} aria-hidden="true" />
           {exporting === "pdf" ? "Gerando PDF…" : "Baixar PDF"}
         </Button>
-        {classroom && (
+        {user && classroom && (
           <>
             <Button disabled={!report} onClick={() => setDialog("save")}>
               <ChartLine size={16} aria-hidden="true" />
@@ -218,7 +218,7 @@ export function Studio(props: Props) {
                 aria-label="Modelo"
                 value={preset?.id ?? ""}
                 onChange={(event) => applyPreset(event.target.value)}
-                className="h-8 rounded border border-control bg-surface px-2 text-sm"
+                className="h-8 min-w-0 rounded border border-control bg-surface px-2 text-sm"
               >
                 <option value="" disabled>
                   Equação própria
@@ -295,11 +295,11 @@ export function Studio(props: Props) {
           }}
         />
       )}
-      {dialog === "send" && classroom && report && (
+      {dialog === "send" && user && classroom && report && (
         <SendDialog
-          classroomId={classroom.id}
-          exerciseId={exercise?.id ?? null}
-          round={exercise?.round ?? null}
+          user={user}
+          classroom={classroom}
+          exercise={exercise}
           report={report}
           snapshot={lab.snapshot}
           onClose={() => setDialog(null)}
@@ -310,10 +310,11 @@ export function Studio(props: Props) {
           }}
         />
       )}
-      {dialog === "save" && classroom && report && (
+      {dialog === "save" && user && classroom && report && (
         <SaveGraphDialog
-          classroomId={classroom.id}
-          exerciseId={exercise?.id ?? null}
+          user={user}
+          classroom={classroom}
+          exercise={exercise}
           report={report}
           snapshot={lab.snapshot}
           onClose={() => setDialog(null)}

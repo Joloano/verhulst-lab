@@ -1,10 +1,20 @@
-import { CalendarClock, Lock, LockOpen, MapPin, Pencil, Presentation as Play, Trash2 } from "lucide-react";
+import {
+  CalendarClock,
+  Lock,
+  LockOpen,
+  MapPin,
+  Pencil,
+  Presentation as Play,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useState } from "react";
 
 import type { Author, Classroom, Exercise, User } from "../api/classrooms";
 import { type Delivery, deleteRound, listRounds, type Round, updateRound } from "../api/rounds";
 import { ExerciseDialog } from "../mural/ExerciseDialog";
 import { formatDate } from "../mural/format";
+import { UploadDialog } from "../mural/UploadDialog";
 import type { StudioSource } from "../studio/source";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -26,6 +36,7 @@ type Open =
   | { type: "exercise"; round: Round }
   | { type: "delete" | "close"; round: Round }
   | { type: "present"; submissionId: string; exercise: Exercise }
+  | { type: "upload"; exercise: Exercise }
   | null;
 
 const DAY = 86_400_000;
@@ -222,6 +233,12 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                   >
                     Resolver no Estúdio
                   </Button>
+                  {!isTeacher && (
+                    <Button size="sm" onClick={() => setOpen({ type: "upload", exercise })}>
+                      <Upload size={14} aria-hidden="true" />
+                      Enviar foto ou PDF
+                    </Button>
+                  )}
                 </div>
                 <Deliveries
                   round={round}
@@ -258,6 +275,21 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
           roundId={open.round.id}
           onClose={() => setOpen(null)}
           onSaved={() => done("Problema adicionado à rodada.")}
+        />
+      )}
+      {open?.type === "upload" && (
+        <UploadDialog
+          user={user}
+          classroom={classroom}
+          exercise={open.exercise}
+          onClose={() => setOpen(null)}
+          onSent={({ sealed_until }) =>
+            done(
+              sealed_until
+                ? `Solução entregue. Os colegas a veem a partir de ${formatDate(sealed_until)}.`
+                : "Solução entregue.",
+            )
+          }
         />
       )}
       {open?.type === "present" && (
