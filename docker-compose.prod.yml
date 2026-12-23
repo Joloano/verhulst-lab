@@ -14,6 +14,14 @@ x-api: &api
     ALLOWED_HOSTS: ${ALLOWED_HOSTS:?defina ALLOWED_HOSTS}
     CORS_ORIGINS: "[]"
     STORAGE_DIR: /srv/storage
+    EMAIL_BACKEND: ${EMAIL_BACKEND:-none}
+    EMAIL_FROM: ${EMAIL_FROM:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
+    PUBLIC_URL: ${PUBLIC_URL:-}
     OCR_PROVIDER: ${OCR_PROVIDER:-local_onnx}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   security_opt: ["no-new-privileges:true"]
@@ -48,7 +56,7 @@ services:
     read_only: true
     tmpfs: ["/tmp"]
     volumes: ["storage:/srv/storage"]
-    # `outbound` permite chamar o OCR externo, se configurado.
+    # `outbound` permite chamar o OCR externo e o servidor de e-mail, se configurados.
     networks: [internal, outbound]
     depends_on:
       migrate: { condition: service_completed_successfully }

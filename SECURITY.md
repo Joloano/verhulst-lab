@@ -13,6 +13,7 @@ Informe o que é possível fazer, os passos para reproduzir e a versão testada.
 | Roubo de sessão por script | Token de renovação em cookie HttpOnly e SameSite=Strict; token de acesso só na memória, por 15 minutos |
 | Uso de um token copiado | Troca a cada uso; o reuso encerra a sessão e invalida os acessos emitidos |
 | Adivinhação de senha | Argon2, recusa de senhas óbvias e limites por IP, por conta e pela combinação dos dois |
+| Abuso da recuperação de senha | Link de uso único por 30 minutos, guardado só como hash; mesma resposta exista a conta ou não; limites por IP e por conta |
 | Falso professor | `PROFESSOR_SIGNUP_CODE`, obrigatório em produção |
 | Tomada da conta de um aluno | O professor só altera contas que criou; matrícula existente não revela o dono |
 | Acesso a outra turma | Regras centralizadas em `app/services/access.py`, com testes para não membros |
@@ -25,6 +26,7 @@ Informe o que é possível fazer, os passos para reproduzir e a versão testada.
 ## Limites conhecidos
 
 - Os limites de tentativas ficam na memória de cada processo. Com várias réplicas, aplique-os também no proxy.
+- O e-mail da conta não é confirmado no cadastro. Quem errar o próprio endereço pode entregar a recuperação a outra pessoa.
 - O SIAPE e a matrícula são conferidos só no formato.
 - As aulas são formativas: a correção acontece no navegador, e um aluno pode ver as respostas no código. Não as use como avaliação.
 - PDFs não passam por antivírus. Eles são exibidos por um leitor que não executa scripts.
