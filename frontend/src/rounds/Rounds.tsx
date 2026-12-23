@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 
 import type { Author, Classroom, Exercise, User } from "../api/classrooms";
-import { type Delivery, deleteRound, listRounds, type Round, updateRound } from "../api/rounds";
+import { type Delivery, deleteRound, listRounds, type Round } from "../api/rounds";
 import { ExerciseDialog } from "../mural/ExerciseDialog";
 import { formatDate } from "../mural/format";
 import { UploadDialog } from "../mural/UploadDialog";
@@ -22,8 +22,10 @@ import { FormError } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { notify } from "../ui/toast";
+import { CloseRoundDialog } from "./CloseRoundDialog";
+import { timeLeft } from "./deadline";
 import { Presentation } from "./Presentation";
-import { RoundDialog } from "./RoundDialog";
+import { CLOSED_MESSAGE, RoundDialog } from "./RoundDialog";
 
 interface Props {
   user: User;
@@ -38,17 +40,6 @@ type Open =
   | { type: "present"; submissionId: string }
   | { type: "upload"; exercise: Exercise }
   | null;
-
-const DAY = 86_400_000;
-function timeLeft(deadline: string): string {
-  const left = new Date(deadline).getTime() - Date.now();
-  if (left > DAY) {
-    const days = Math.floor(left / DAY);
-    return days === 1 ? "falta 1 dia" : `faltam ${days} dias`;
-  }
-  const hours = Math.max(1, Math.ceil(left / 3_600_000));
-  return hours === 1 ? "falta menos de 1 hora" : `faltam ${hours} horas`;
-}
 
 function Meeting({ round }: { round: Round }) {
   if (!round.meeting_at && !round.meeting_place) return null;
@@ -266,7 +257,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
           round={open.round}
           number={data.rounds.length + 1}
           onClose={() => setOpen(null)}
-          onSaved={() => done(open.round ? "Rodada atualizada." : "Rodada criada. Adicione os problemas.")}
+          onSaved={done}
         />
       )}
       {open?.type === "exercise" && (
@@ -295,38 +286,33 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
       {open?.type === "present" && (
         <Presentation submissionId={open.submissionId} onClose={() => setOpen(null)} />
       )}
-      {(open?.type === "delete" || open?.type === "close") && (
-        <Dialog
-          title={open.type === "delete" ? "Excluir rodada" : "Encerrar rodada agora"}
+      {open?.type === "close" && (
+        <CloseRoundDialog
+          round={open.round}
+          draft={open.round}
           onClose={() => setOpen(null)}
-        >
+          onClosed={() => done(CLOSED_MESSAGE)}
+        />
+      )}
+      {open?.type === "delete" && (
+        <Dialog title="Excluir rodada" onClose={() => setOpen(null)}>
           <p className="mb-4 text-sm">
-            {open.type === "delete"
-              ? `Os problemas e as soluções de ${open.round.title} continuam no Mural, sem prazo. As soluções ficam visíveis à turma.`
-              : `As soluções de ${open.round.title} abrem agora para toda a turma.`}
+            Os problemas e as soluções de {open.round.title} continuam no Mural, sem prazo. As
+            soluções ficam visíveis à turma.
           </p>
           <FormError message={action.error} />
           <div className="mt-3 flex gap-2">
             <Button
-              variant={open.type === "delete" ? "danger" : "primary"}
+              variant="danger"
               disabled={action.pending}
               onClick={() =>
                 void action.run(async () => {
-                  if (open.type === "delete") {
-                    await deleteRound(open.round.id);
-                    done("Rodada excluída.");
-                    return;
-                  }
-                  const { title, focus, meeting_at, meeting_place } = open.round;
-                  const deadline = new Date().toISOString();
-                  await updateRound(open.round.id, {
-                    title, focus, meeting_at, meeting_place, deadline,
-                  });
-                  done("Rodada encerrada. As soluções estão abertas.");
+                  await deleteRound(open.round.id);
+                  done("Rodada excluída.");
                 })
               }
             >
-              {open.type === "delete" ? "Excluir rodada" : "Encerrar e abrir soluções"}
+              Excluir rodada
             </Button>
             <Button onClick={() => setOpen(null)}>Cancelar</Button>
           </div>

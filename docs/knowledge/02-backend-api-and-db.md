@@ -32,7 +32,7 @@ Constraint crítica em `saved_graphs`: quando `source_attachment_id IS NOT NULL`
 Auth & Turmas:
 - `POST /auth/register`, `POST /auth/login` (`login` = SIAPE, matrícula ou e-mail), `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/signup`
 - Recuperação: `GET /auth/password-reset` (se está ativa), `POST /auth/password-reset` (sempre 202), `POST /auth/password-reset/confirm`
-- Rodadas: `GET`/`POST /classrooms/{id}/rounds`, `PUT`/`DELETE /rounds/{id}`. Enquanto o prazo não termina, envios, anexos, comentários e gráficos dos problemas só aparecem ao autor e ao professor (`services/access.py`)
+- Rodadas: `GET`/`POST /classrooms/{id}/rounds`, `PUT`/`DELETE /rounds/{id}`. Em uma rodada aberta, o `PUT` recusa (409) um prazo que já passou; com `closes: true`, ele a encerra, pelo relógio do servidor. Enquanto o prazo não termina, envios, anexos, comentários e gráficos dos problemas só aparecem ao autor e ao professor (`services/access.py`)
 - Cadernos: `GET`/`POST /notebooks` (os da própria pessoa), `GET /classrooms/{id}/notebooks` (os compartilhados com o professor), `GET`/`PUT`/`DELETE /notebooks/{id}` (o `PUT` leva a versão lida em `base` e devolve 409 se outra aba salvou antes), `GET /notebooks/{id}/figures/{gráfico}`, `PUT /notebooks/{id}/feedback`. Para escrever, `GET /submissions/mine` e `GET /graphs/mine` trazem o que a pessoa fez em qualquer turma
 - Dúvidas: `GET /classrooms/{id}/conversations` (todas para o professor, só a própria para o aluno), `GET`/`POST .../{student_id}`, `POST .../{student_id}/read`
 - Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release`, `GET .../overview`, `PUT .../{aula}/{etapa}`, `PUT .../{aula}/{etapa}/feedback/{aluno}`

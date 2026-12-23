@@ -600,6 +600,21 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expect(professor.getByText(/^Ana/).first()).toBeVisible();
   await expect(professor.getByText(/^Bruno/).first()).toBeVisible();
   await expect(professor.getByText(/Ainda sem entrega/)).toHaveCount(0);
+  // Um engano na data não abre as soluções: a tela pede a mesma confirmação de Encerrar agora.
+  await professor.getByRole("button", { name: /^Editar Rodada 1/ }).click();
+  const deadline = professor.getByLabel("Prazo");
+  const chosen = await deadline.inputValue();
+  await deadline.fill("2020-01-23T23:59");
+  await expect(professor.getByText(/quinta-feira, 23 de janeiro de 2020.*já passou/)).toBeVisible();
+  await expectAccessible(professor);
+  await professor.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(professor.getByText(/As soluções de Rodada 1 abrem agora/)).toBeVisible();
+  await expectAccessible(professor);
+  await professor.getByRole("button", { name: "Corrigir o prazo" }).click();
+  await deadline.fill(chosen);
+  await professor.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(professor.getByText("Rodada atualizada.")).toBeVisible();
+  await expect(professor.getByText(/Soluções em sigilo até/)).toBeVisible();
   await professor.getByRole("button", { name: "Encerrar agora" }).click();
   await dialog.getByRole("button", { name: "Encerrar e abrir soluções" }).click();
   await expect(professor.getByText("Rodada encerrada. As soluções estão abertas.")).toBeVisible();

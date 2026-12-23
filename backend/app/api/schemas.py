@@ -199,6 +199,11 @@ class RoundIn(BaseModel):
     meeting_place: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
 
 
+class RoundUpdate(RoundIn):
+    # Encerra a rodada. Sem isto, uma rodada aberta recusa um prazo que já passou.
+    closes: bool = False
+
+
 class RoundRef(Out):
     id: UUID
     title: str

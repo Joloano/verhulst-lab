@@ -39,6 +39,13 @@ export const listRounds = (classroomId: string) =>
   request<Rounds>(`/classrooms/${classroomId}/rounds`);
 export const createRound = (classroomId: string, draft: RoundDraft) =>
   sendJson<RoundRef>(`/classrooms/${classroomId}/rounds`, draft);
-export const updateRound = (id: string, draft: RoundDraft) =>
-  sendJson<RoundRef>(`/rounds/${id}`, draft, "PUT");
+/**
+ * Em uma rodada aberta, o servidor recusa (409) um prazo que já passou. `closes` a encerra e abre
+ * as soluções, pelo relógio do servidor.
+ */
+export const updateRound = (id: string, draft: RoundDraft, closes = false) => {
+  const { title, focus, deadline, meeting_at, meeting_place } = draft;
+  const body = { title, focus, deadline, meeting_at, meeting_place, closes };
+  return sendJson<RoundRef>(`/rounds/${id}`, body, "PUT");
+};
 export const deleteRound = (id: string) => request<void>(`/rounds/${id}`, { method: "DELETE" });

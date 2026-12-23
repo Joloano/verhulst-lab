@@ -1,10 +1,15 @@
-import type { FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 
-import { createRound, type Round, updateRound } from "../api/rounds";
+import { ApiError } from "../api/client";
+import { createRound, type Round, type RoundDraft, updateRound } from "../api/rounds";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field, FormError, inputClass } from "../ui/form";
 import { useAction } from "../ui/hooks";
+import { CloseRoundDialog } from "./CloseRoundDialog";
+import { fullDate, timeLeft } from "./deadline";
+
+export const CLOSED_MESSAGE = "Rodada encerrada. As soluções estão abertas.";
 
 /** `datetime-local` trabalha no fuso da pessoa, sem indicá-lo. */
 function toLocalInput(iso: string | null): string {
@@ -27,11 +32,14 @@ interface Props {
   /** Número sugerido para o nome. */
   number: number;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (message: string) => void;
 }
 
 export function RoundDialog({ classroomId, round, number, onClose, onSaved }: Props) {
   const { pending, error, run } = useAction();
+  const [deadline, setDeadline] = useState(() => toLocalInput(round?.deadline ?? nextWeek()));
+  /** Rodada editada com um prazo que já passou, à espera de confirmação. */
+  const [closing, setClosing] = useState<RoundDraft | null>(null);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,9 +54,20 @@ export function RoundDialog({ classroomId, round, number, onClose, onSaved }: Pr
         meeting_at: moment("meeting_at"),
         meeting_place: text("meeting_place"),
       };
-      if (round) await updateRound(round.id, draft);
-      else await createRound(classroomId, draft);
-      onSaved();
+      if (!round) {
+        await createRound(classroomId, draft);
+        onSaved("Rodada criada. Adicione os problemas.");
+        return;
+      }
+      try {
+        await updateRound(round.id, draft);
+      } catch (failure) {
+        // Quem diz se o prazo já passou é o servidor: o relógio daqui pode estar errado.
+        if (!(failure instanceof ApiError) || failure.status !== 409) throw failure;
+        setClosing(draft);
+        return;
+      }
+      onSaved("Rodada atualizada.");
     });
   }
 
@@ -67,18 +86,22 @@ export function RoundDialog({ classroomId, round, number, onClose, onSaved }: Pr
         <Field label="Teoria em foco" hint="Ex.: equações separáveis e problemas de valor inicial.">
           <input name="focus" maxLength={300} defaultValue={round?.focus} className={inputClass} />
         </Field>
-        <Field
-          label="Prazo"
-          hint="Até lá, ninguém vê a solução dos colegas. Depois, todas abrem juntas."
-        >
-          <input
-            name="deadline"
-            type="datetime-local"
-            required
-            defaultValue={toLocalInput(round?.deadline ?? nextWeek())}
-            className={inputClass}
-          />
-        </Field>
+        <div>
+          <Field label="Prazo">
+            <input
+              name="deadline"
+              type="datetime-local"
+              required
+              value={deadline}
+              onChange={(event) => setDeadline(event.target.value)}
+              className={inputClass}
+            />
+          </Field>
+          <DeadlineInFull value={deadline} isClosed={round?.is_open === false} />
+          <p className="mt-1 text-sm text-muted">
+            Até lá, ninguém vê a solução dos colegas. Depois, todas abrem juntas.
+          </p>
+        </div>
         <Field label="Encontro para dúvidas (opcional)">
           <input
             name="meeting_at"
@@ -100,6 +123,27 @@ export function RoundDialog({ classroomId, round, number, onClose, onSaved }: Pr
           {pending ? "Salvando…" : round ? "Salvar alterações" : "Criar rodada"}
         </Button>
       </form>
+      {round && closing && (
+        <CloseRoundDialog
+          round={round}
+          draft={closing}
+          onClose={() => setClosing(null)}
+          onClosed={() => onSaved(CLOSED_MESSAGE)}
+        />
+      )}
     </Dialog>
+  );
+}
+
+/** No campo, um ano errado passa despercebido; por extenso, não. */
+function DeadlineInFull({ value, isClosed }: { value: string; isClosed: boolean }) {
+  const date = new Date(value);
+  const isValid = !Number.isNaN(date.getTime());
+  const left = isValid ? timeLeft(date.toISOString()) : "";
+  const isMistake = !isClosed && date.getTime() <= Date.now();
+  return (
+    <p role="status" className={`mt-1 text-sm ${isMistake ? "font-medium text-danger" : ""}`}>
+      {isValid && `${fullDate(date.toISOString())}: ${left}`}
+    </p>
   );
 }

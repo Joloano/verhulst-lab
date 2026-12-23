@@ -45,9 +45,7 @@ async def solve(classroom: ClassroomFixture, who: Account, exercise: str, **data
 
 
 async def close(classroom: ClassroomFixture, round_id: str) -> None:
-    done = await classroom.professor.http.put(
-        f"/api/v1/rounds/{round_id}", json=plan(deadline=when())
-    )
+    done = await classroom.professor.http.put(f"/api/v1/rounds/{round_id}", json=plan(closes=True))
     assert done.status_code == 200
     assert done.json()["is_open"] is False
 
@@ -90,6 +88,38 @@ async def test_solutions_stay_sealed_until_the_deadline(classroom: ClassroomFixt
     opened = (await bruno.get(secrets[0])).json()
     assert opened["sealed_until"] is None
     assert opened["theory_md"] == "Separação de variáveis"
+
+
+async def test_an_open_round_only_closes_when_asked(classroom: ClassroomFixture) -> None:
+    round_id, exercise = await open_round(classroom)
+    await solve(classroom, classroom.student, exercise)
+
+    async def save(**changes: Any) -> Any:
+        return await classroom.professor.http.put(
+            f"/api/v1/rounds/{round_id}", json=plan(**changes)
+        )
+
+    async def seen_by_peer() -> int:
+        listed = await classroom.other_student.get(f"/classrooms/{classroom.id}/rounds")
+        return len(listed.json()["rounds"][0]["deliveries"])
+
+    # Um engano na data, como deixar o ano antigo, não abre as soluções.
+    mistake = await save(title="Outro nome", deadline=when(days=-330))
+    assert (mistake.status_code, await seen_by_peer()) == (409, 0)
+    path = f"/classrooms/{classroom.id}/rounds"
+    assert (await classroom.professor.get(path)).json()["rounds"][0]["title"] == "Rodada 1"
+
+    # Vale o relógio do servidor, mesmo que o computador de quem encerra esteja adiantado.
+    closed = (await save(deadline=when(minutes=10), closes=True)).json()
+    assert closed["is_open"] is False
+    assert datetime.fromisoformat(closed["deadline"]) <= datetime.now(UTC)
+    assert await seen_by_peer() == 1
+
+    # Encerrada, ela aceita correções sem perguntar de novo, inclusive no próprio prazo.
+    earlier = when(days=-2)
+    fixed = await save(title="Rodada um", deadline=earlier)
+    assert (fixed.status_code, fixed.json()["title"]) == (200, "Rodada um")
+    assert datetime.fromisoformat(fixed.json()["deadline"]) == datetime.fromisoformat(earlier)
 
 
 async def test_private_and_late_solutions(classroom: ClassroomFixture) -> None:

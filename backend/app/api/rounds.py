@@ -15,9 +15,10 @@ from app.api.schemas import (
     RoundOut,
     RoundRef,
     RoundsOut,
+    RoundUpdate,
     exercise_out,
 )
-from app.core.errors import Invalid, NotFound
+from app.core.errors import Conflict, Invalid, NotFound
 from app.db.models import Exercise, Round, Submission, User
 from app.services.access import member_classroom, owned_classroom, visible_submissions
 from app.services.accounts import list_students
@@ -114,11 +115,17 @@ async def _owned(db: AsyncSession, user: User, round_id: UUID) -> Round:
 
 
 @router.put("/rounds/{round_id}")
-async def update(round_id: UUID, payload: RoundIn, user: CurrentUser, db: Db) -> RoundRef:
-    """Um prazo no passado encerra a rodada e abre as soluções à turma."""
+async def update(round_id: UUID, payload: RoundUpdate, user: CurrentUser, db: Db) -> RoundRef:
+    """Encerrar abre as soluções, e o que alguém viu não volta a ser segredo: só com `closes`."""
     item = await _owned(db, user, round_id)
-    for field, value in payload.model_dump().items():
+    now = datetime.now(UTC)
+    if item.is_open and payload.deadline <= now and not payload.closes:
+        raise Conflict("Este prazo já passou: com ele, a rodada encerra, e as soluções abrem.")
+    for field, value in payload.model_dump(exclude={"closes"}).items():
         setattr(item, field, value)
+    if payload.closes:
+        # Vale o relógio do servidor: o de quem encerra pode estar adiantado.
+        item.deadline = min(payload.deadline, now)
     await db.commit()
     return RoundRef.model_validate(item)
 
