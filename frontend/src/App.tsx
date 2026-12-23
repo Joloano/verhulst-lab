@@ -47,6 +47,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
   const [helping, setHelping] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [source, setSource] = useState<{ seed: StudioSeed; key: number } | null>(null);
+  const [homeVersion, setHomeVersion] = useState(0);
   const [feedVersion, setFeedVersion] = useState(0);
   const classroom = classrooms?.find((c) => c.id === activeId) ?? classrooms?.[0] ?? null;
   // A aba Alunos só existe nas turmas do próprio professor.
@@ -76,6 +77,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
         onSection={goTo}
         onClassroom={selectClassroom}
         onAddClassroom={() => setAdding(true)}
+        onHome={() => setHomeVersion((n) => n + 1)}
         onHelp={() => setHelping(true)}
         onAccount={() => setAccountOpen(true)}
       />
@@ -133,7 +135,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
               )}
               {classroom && section === "aulas" && (
                 <Lessons
-                  key={classroom.id}
+                  key={`${classroom.id}:${homeVersion}`}
                   user={user}
                   classroom={classroom}
                   onOpenStudio={() => goTo("estudio")}
