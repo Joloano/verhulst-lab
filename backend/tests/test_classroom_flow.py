@@ -67,7 +67,7 @@ async def test_login_fails_uniformly_and_is_rate_limited(
 
 def test_production_requires_a_real_secret() -> None:
     with pytest.raises(ValueError, match="JWT_SECRET"):
-        Settings(env="prod", ocr_provider="local_onnx")
+        Settings(env="prod", ocr_provider="local_onnx", email_backend="none")
 
 
 # ----------------------------------------------------------------------------------- turmas

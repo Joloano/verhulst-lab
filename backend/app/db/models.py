@@ -81,6 +81,18 @@ class RefreshSession(Identified, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class PasswordReset(Identified, Base):
+    """Link de recuperação ainda não usado; some ao trocar a senha."""
+
+    __tablename__ = "password_resets"
+
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # Hash da senha e do e-mail no momento do pedido.
+    account_state: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Classroom(Identified, Base):
     __tablename__ = "classrooms"
 

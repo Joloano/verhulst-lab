@@ -1,5 +1,6 @@
 """Contas: SIAPE do professor, matrícula do aluno e o que cada um pode alterar."""
 
+import asyncio
 import re
 import secrets
 from collections.abc import Sequence
@@ -11,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Conflict, Forbidden, Invalid, NotFound
+from app.core.security import hash_password
 from app.db.models import (
     ActivityResponse,
     Attachment,
@@ -43,6 +45,17 @@ def clean_registration(role: Role, value: str) -> str:
 def temporary_password() -> str:
     parts = ("".join(secrets.choice(READABLE_CHARACTERS) for _ in range(4)) for _ in range(3))
     return "-".join(parts)
+
+
+async def assign_temporary_password(db: AsyncSession, user: User) -> str:
+    """Troca a senha por uma provisória e encerra as sessões abertas."""
+    password = temporary_password()
+    user.password_hash = await asyncio.to_thread(hash_password, password)
+    user.must_change_password = True
+    user.token_version += 1
+    await close_all_sessions(db, user.id)
+    await db.commit()
+    return password
 
 
 async def commit_account(
