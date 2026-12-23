@@ -46,6 +46,8 @@ jobs:
       - run: npm --prefix frontend ci
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
+      # Os testes do proxy usam o nginx de verdade.
+      - run: command -v nginx || (sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx-light)
       - run: python scripts/verify_harness.py --e2e
       - uses: actions/upload-artifact@v7
         if: failure()

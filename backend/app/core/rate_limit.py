@@ -3,6 +3,7 @@ import secrets
 import time
 from collections import defaultdict, deque
 from datetime import timedelta
+from ipaddress import IPv6Address, ip_address, ip_network
 from typing import Protocol
 
 from sqlalchemy import text
@@ -13,6 +14,19 @@ from app.core.audit import audit
 from app.core.errors import TooManyRequests
 
 MESSAGE = "Muitas tentativas. Aguarde um pouco e tente de novo."
+
+
+def address_key(host: str) -> str:
+    """Chave dos limites por IP. Em IPv6, a menor rede entregue a um cliente é uma /64."""
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return host
+    if not isinstance(address, IPv6Address):
+        return host
+    if address.ipv4_mapped is not None:
+        return str(address.ipv4_mapped)
+    return str(ip_network((address, 64), strict=False))
 
 
 class RateLimiter(Protocol):

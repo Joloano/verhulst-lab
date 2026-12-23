@@ -129,6 +129,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Segunda ordem isolada no servidor (`x'' = f`) e integrada no navegador como sistema de duas equações | Mantém a regra de cálculo no cliente e aceita a equação como se escreve em aula |
 | 2026-12-23 | Calor e corda em tela própria, com série de Fourier e diferenças finitas lado a lado | A solução depende de x e t; o Estúdio de curvas não a representa |
 | 2026-12-23 | Caderno de pesquisa particular, com exportação em LaTeX além de PDF | Quem publica costuma receber modelos em LaTeX; o texto é do acadêmico até ele compartilhar |
+| 2026-12-23 | O nginx usa só o último endereço de `X-Forwarded-For`, e só se a conexão vier da rede privada | É o que o proxy com HTTPS escreveu; os anteriores vêm de quem acessa |
+| 2026-12-23 | Em IPv6, os limites contam por rede `/64` | É a menor rede entregue a um cliente, que pode trocar de endereço dentro dela |
 
 ## Ainda não verificado
 

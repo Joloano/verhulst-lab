@@ -159,6 +159,12 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 
 Preencha o `.env.prod` antes do segundo comando. O sistema fica em `127.0.0.1:8080`, e um proxy com HTTPS deve publicá-lo. A API se recusa a iniciar com segredos padrão, sem código de cadastro de professor ou com OCR simulado.
 
+O proxy precisa informar em `X-Forwarded-For` o IP de quem acessa, que os limites de tentativas usam. Caddy, Traefik e Apache já fazem isso; no nginx, inclua `proxy_set_header X-Forwarded-For $remote_addr;`. Para conferir, entre no sistema e veja se o `ip` do evento `login` é o seu:
+
+```powershell
+docker compose -f docker-compose.prod.yml --env-file .env.prod logs api
+```
+
 ### Arquivos em S3
 
 Por padrão, os anexos ficam em um volume do Docker. Para usar AWS S3, Cloudflare R2 ou MinIO, defina `STORAGE_BACKEND=s3` e os campos `S3_*`. O bucket deve ser privado, e a chave precisa só das permissões de [`deploy/s3-policy.json`](deploy/s3-policy.json), com o nome do seu bucket.
