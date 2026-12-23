@@ -23,6 +23,7 @@ Regras visuais estritas:
 - **Mural da turma:** layout mestre-detalhe ou lista cronológica limpa com filtros imediatos (`Todos`, `Exercícios`, `Soluções PDF/Foto`, `Interativas`). Cada anexo PDF/Foto tem ação direta `Abrir & Recortar Equação`.
 - **Estúdio de Resolução Rápida (Split-pane assimétrico 42% / 58%):**
   - Esquerda: enunciado do exercício (colapsável), editor de equação (`MathLive`), passos de resolução em Markdown+LaTeX e controles numéricos (`r`, `K`, `P0`, `dt`, intervalo `t_max`).
+  - Arraste dos controles: `lab/preview.ts` desenha em canvas e o Plotly refaz ao parar. Mudou a aparência em `lab/figure.ts`? Atualize os dois.
   - Direita: abas de visualização (`Evolução P(t)` | `Linha de Fase` | `Campo de Direções`), toggles de curvas (`Analítica`, `RK4`, `Euler`), tabela compacta de diagnóstico (equilíbrios, inflexão, erro máximo Euler vs RK4).
   - Ações de envio rápido no topo do Estúdio:
     - `Exportar & Enviar PDF ao Grupo`: gera PDF vetorial/alta nitidez (`@react-pdf/renderer` combinando enunciado + passos + snapshot PNG em alta resolução do gráfico) e publica direto em `POST /submissions` (ou baixa localmente).

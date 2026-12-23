@@ -104,6 +104,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | A API não inicia em produção com configuração insegura | Evita publicar com segredos padrão |
 | 2026-12-23 | Busca da conta e envio do link de recuperação acontecem depois da resposta | Nem o texto nem o tempo revelam se a conta existe |
 | 2026-12-23 | Conta sem e-mail é recuperada por um link gerado com `python -m app.recovery_link`, no servidor | Sem e-mail não há como confirmar a identidade pela internet |
+| 2026-12-23 | Durante o arraste, o gráfico é uma prévia em canvas (`lab/preview.ts`); o Plotly redesenha ao parar | O `Plotly.react` leva de 50 a 100 ms por quadro com a CPU pela metade; a prévia fica em 16,7 ms |
 
 ## Ainda não verificado
 
