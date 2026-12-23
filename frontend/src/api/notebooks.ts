@@ -41,16 +41,29 @@ export interface Notebook extends NotebookRef {
   feedback: string;
 }
 
+/** Uma conexão parada conta como queda: sem isto, uma gravação sem fim seguraria as seguintes. */
+const TIMEOUT_MS = 20_000;
+
 /** Os da própria pessoa, inclusive de turmas de que ela saiu. */
 export const listMyNotebooks = () => request<NotebookRef[]>("/notebooks");
 /** Os que a turma compartilhou com o professor. */
 export const listSharedNotebooks = (classroomId: string) =>
   request<NotebookRef[]>(`/classrooms/${classroomId}/notebooks`);
-export const createNotebook = (title: string, classroomId: string | null) =>
-  sendJson<Notebook>("/notebooks", { title, classroom_id: classroomId });
-export const fetchNotebook = (id: string) => request<Notebook>(`/notebooks/${id}`);
-export const saveNotebook = ({ id, title, content, shared, updated_at }: Notebook) =>
-  sendJson<Notebook>(`/notebooks/${id}`, { title, content, shared, base: updated_at }, "PUT");
+export const createNotebook = (title: string, classroomId: string | null) => {
+  const body = { title, classroom_id: classroomId };
+  return sendJson<Notebook>("/notebooks", body, "POST", AbortSignal.timeout(TIMEOUT_MS));
+};
+export const fetchNotebook = (id: string) =>
+  request<Notebook>(`/notebooks/${id}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+/** `base` é a versão de que o texto partiu: se outra foi gravada depois, o servidor recusa. */
+export const saveNotebook = (
+  id: string,
+  { title, content, shared }: Pick<Notebook, "title" | "content" | "shared">,
+  base: string,
+) => {
+  const body = { title, content, shared, base };
+  return sendJson<Notebook>(`/notebooks/${id}`, body, "PUT", AbortSignal.timeout(TIMEOUT_MS));
+};
 export const sendFeedback = (id: string, feedback: string) =>
   sendJson<Notebook>(`/notebooks/${id}/feedback`, { feedback }, "PUT");
 export const deleteNotebook = (id: string) =>

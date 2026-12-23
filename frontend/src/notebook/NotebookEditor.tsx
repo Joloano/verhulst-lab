@@ -1,10 +1,11 @@
 import { ArrowLeft, Check, Copy, FileCode, FileDown, Import, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import type { User } from "../api/classrooms";
-import { errorMessage } from "../api/client";
+import { ApiError } from "../api/client";
 import { listMyGraphs } from "../api/graphs";
 import {
+  createNotebook,
   deleteNotebook,
   fetchFigure,
   listMySubmissions,
@@ -25,9 +26,15 @@ import { LoadError, Loading } from "../ui/LoadState";
 import { notify } from "../ui/toast";
 import { RichText } from "../writing/RichText";
 import { draftFromSubmission } from "./fromSubmission";
+import { saveLabel, SaveNotice, SectionCounter } from "./SaveNotice";
 import { citation, LIBRARY, SECTIONS, sortReferences, uncited } from "./structure";
+import { useAutosave } from "./useAutosave";
+import { copyKeys, oversized, workToMarkdown } from "./work";
 
-const SAVE_DELAY = 1_500;
+/** Limites do servidor. */
+const MAX_FIGURES = 20;
+const MAX_REFERENCES = 80;
+
 type Tab = SectionId | "figures" | "references" | "feedback";
 
 function toDataUrl(blob: Blob): Promise<string> {
@@ -39,79 +46,73 @@ function toDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-/** Salva sozinho, um pedido por vez, sempre com a versão mais recente. */
-function useAutosave(initial: Notebook, enabled: boolean) {
-  const [notebook, setNotebook] = useState(initial);
-  const [state, setState] = useState<"saved" | "pending" | "error">("saved");
-  const [error, setError] = useState<string | null>(null);
-  const latest = useRef(initial);
-  const version = useRef(initial.updated_at);
-  const dirty = useRef(false);
-  const running = useRef<Promise<void> | null>(null);
-
-  const flush = useCallback(async (): Promise<void> => {
-    if (running.current) await running.current;
-    if (!dirty.current) return;
-    dirty.current = false;
-    running.current = saveNotebook({ ...latest.current, updated_at: version.current })
-      .then((saved) => {
-        version.current = saved.updated_at;
-        setError(null);
-        if (!dirty.current) setState("saved");
-      })
-      .catch((failure: unknown) => {
-        // O texto continua na tela e na fila: a próxima edição tenta de novo.
-        dirty.current = true;
-        setState("error");
-        setError(errorMessage(failure));
-      })
-      .finally(() => {
-        running.current = null;
-      });
-    await running.current;
-  }, []);
-
-  useEffect(() => {
-    if (!enabled || state !== "pending") return;
-    const timer = setTimeout(() => void flush(), SAVE_DELAY);
-    return () => clearTimeout(timer);
-  }, [enabled, flush, notebook, state]);
-
-  // Sair da tela antes do tempo não pode perder a última frase.
-  useEffect(
-    () => () => {
-      if (enabled && dirty.current) void flush();
-    },
-    [enabled, flush],
-  );
-
-  function change(next: Partial<Pick<Notebook, "title" | "content" | "shared">>) {
-    latest.current = { ...latest.current, ...next };
-    dirty.current = true;
-    setNotebook(latest.current);
-    setState("pending");
-  }
-  return { notebook, change, state, error, flush };
-}
-
 interface Props {
   user: User;
   initial: Notebook;
   onBack: () => void;
+  /** Continua em outro caderno, criado a partir deste. */
+  onOpen: (notebook: Notebook) => void;
 }
 
-export function NotebookEditor({ user, initial, onBack }: Props) {
+export function NotebookEditor({ user, initial, onBack, onOpen }: Props) {
   const isAuthor = initial.author.id === user.id;
-  const { notebook, change, state, error, flush } = useAutosave(initial, isAuthor);
+  const autosave = useAutosave(user.id, initial);
+  const { work, change, state, pending: unsaved, flush } = autosave;
+  const notebook: Notebook = { ...initial, ...work };
+  const excess = oversized(work.content);
   const [tab, setTab] = useState<Tab>("introduction");
   const [textVersion, setTextVersion] = useState(0);
   const [importing, setImporting] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const exporting = useAction();
+  const saving = useAction();
   const { content } = notebook;
   const edit = (next: Partial<NotebookContent>) => change({ content: { ...content, ...next } });
   const section = SECTIONS.find(({ id }) => id === tab);
   const pending = uncited(content);
+
+  /** O editor de texto só lê o conteúdo ao abrir. */
+  const refreshText = () => setTextVersion((n) => n + 1);
+
+  function leave() {
+    void saving.run(async () => {
+      if (!isAuthor || (await flush())) onBack();
+      else setLeaving(true);
+    });
+  }
+
+  function saveAsNew() {
+    void saving.run(async () => {
+      if (excess.length > 0) {
+        throw new ApiError("Antes, reduza as partes que passaram do limite.", 422);
+      }
+      const title = `${work.title.slice(0, 290)} (cópia)`;
+      const created = await createNotebook(title, notebook.classroom?.id ?? null).catch(
+        (error: unknown) => {
+          // Quem saiu da turma continua com o caderno, mas não começa outro nela.
+          const isOut = error instanceof ApiError && [403, 404].includes(error.status);
+          if (isOut) return createNotebook(title, null);
+          throw error;
+        },
+      );
+      const copy = await saveNotebook(created.id, { ...work, title, shared: false }, created.updated_at);
+      autosave.release();
+      notify("O seu texto agora está em um novo caderno.");
+      onOpen(copy);
+    });
+  }
+
+  function copyText() {
+    void saving.run(async () => {
+      try {
+        await navigator.clipboard.writeText(workToMarkdown(work));
+      } catch {
+        throw new ApiError("O navegador não deixou copiar. Selecione o texto e copie à mão.", 0);
+      }
+      notify("Texto copiado.");
+    });
+  }
 
   function exportAs(format: "pdf" | "tex") {
     void exporting.run(async () => {
@@ -142,7 +143,7 @@ export function NotebookEditor({ user, initial, onBack }: Props) {
   return (
     <div className="mx-auto max-w-6xl space-y-3 p-3 lg:p-4">
       <header className="flex flex-wrap items-center gap-2 border border-border bg-surface p-3">
-        <Button onClick={onBack}>
+        <Button disabled={saving.pending} onClick={leave}>
           <ArrowLeft size={16} aria-hidden="true" />
           Cadernos
         </Button>
@@ -161,7 +162,7 @@ export function NotebookEditor({ user, initial, onBack }: Props) {
         )}
         {isAuthor && (
           <span role="status" className="text-sm text-muted">
-            {state === "saved" ? "Salvo" : state === "pending" ? "Salvando…" : "Não salvo"}
+            {saveLabel(state, unsaved, excess.length > 0)}
           </span>
         )}
         <Button disabled={exporting.pending} onClick={() => exportAs("pdf")}>
@@ -177,8 +178,8 @@ export function NotebookEditor({ user, initial, onBack }: Props) {
             <Trash2 size={16} aria-hidden="true" />
           </Button>
         )}
-        <div className="w-full">
-          <FormError message={error ?? exporting.error} />
+        <div className="w-full empty:hidden">
+          <FormError message={exporting.error} />
         </div>
         {isAuthor && !notebook.classroom && (
           <p className="w-full text-sm text-muted">
@@ -197,6 +198,26 @@ export function NotebookEditor({ user, initial, onBack }: Props) {
           </label>
         )}
       </header>
+      {isAuthor && (
+        <SaveNotice
+          state={state}
+          oversized={excess}
+          recovered={autosave.recovered}
+          busy={saving.pending}
+          error={saving.error}
+          onRetry={() => void flush()}
+          onCopy={copyText}
+          onSaveAsNew={saveAsNew}
+          onTakeTheirs={() => {
+            autosave.takeTheirs();
+            refreshText();
+          }}
+          onUndoRecovery={() => {
+            autosave.undoRecovery();
+            refreshText();
+          }}
+        />
+      )}
 
       <div className="grid gap-3 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <nav aria-label="Partes do trabalho" className="self-start border border-border bg-surface">
@@ -241,6 +262,7 @@ export function NotebookEditor({ user, initial, onBack }: Props) {
                       edit({ sections: { ...content.sections, [section.id]: text } })
                     }
                   />
+                  <SectionCounter length={content.sections[section.id]?.length ?? 0} />
                 </>
               ) : content.sections[section.id] ? (
                 <Markdown source={content.sections[section.id] ?? ""} />
@@ -277,10 +299,24 @@ export function NotebookEditor({ user, initial, onBack }: Props) {
                 development: before ? `${before}\n\n${text}` : text,
               },
             });
-            setTextVersion((n) => n + 1);
+            refreshText();
             setImporting(false);
           }}
         />
+      )}
+      {leaving && (
+        <Dialog title="O texto ainda não foi salvo" onClose={() => setLeaving(false)}>
+          <p className="mb-4 text-sm">
+            As últimas mudanças não chegaram ao servidor. Elas estão guardadas neste navegador e
+            voltam quando você abrir o caderno aqui de novo.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="primary" onClick={() => setLeaving(false)}>
+              Continuar no caderno
+            </Button>
+            <Button onClick={onBack}>Sair mesmo assim</Button>
+          </div>
+        </Dialog>
       )}
       {removing && (
         <Dialog title="Excluir caderno" onClose={() => setRemoving(false)}>
@@ -296,6 +332,8 @@ export function NotebookEditor({ user, initial, onBack }: Props) {
               onClick={() =>
                 void exporting.run(async () => {
                   await deleteNotebook(notebook.id);
+                  autosave.release();
+                  for (const key of copyKeys(user.id, notebook.id)) localStorage.removeItem(key);
                   notify("Caderno excluído.");
                   onBack();
                 })
@@ -384,7 +422,7 @@ function Figures({ titles, content, onChange }: PartProps & { titles: Record<str
                 <span className="min-w-0 flex-1 truncate">{graph.title}</span>
                 <Button
                   size="sm"
-                  disabled={figures.length >= 20}
+                  disabled={figures.length >= MAX_FIGURES}
                   onClick={() =>
                     onChange({ figures: [...figures, { graph_id: graph.id, caption: "" }] })
                   }
@@ -404,6 +442,7 @@ function Figures({ titles, content, onChange }: PartProps & { titles: Record<str
 function References(props: PartProps & { uncited: string[] }) {
   const { content, uncited: missing, onChange } = props;
   const { references } = content;
+  const isFull = references.length >= MAX_REFERENCES;
   const available = LIBRARY.filter((item) => !references.includes(item));
 
   function add(event: FormEvent<HTMLFormElement>) {
@@ -454,7 +493,12 @@ function References(props: PartProps & { uncited: string[] }) {
       {references.length === 0 && (
         <p className="text-sm text-muted">Nenhuma referência ainda.</p>
       )}
-      {onChange && (
+      {onChange && isFull && (
+        <p className="text-sm text-muted">
+          O limite é de {MAX_REFERENCES} referências. Tire uma para incluir outra.
+        </p>
+      )}
+      {onChange && !isFull && (
         <>
           {available.length > 0 && (
             <div className="space-y-2 border-t border-border pt-3 text-sm">

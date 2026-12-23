@@ -664,6 +664,53 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
   await student.getByLabel(/Deixar o professor de EDO I ler/).check();
   await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
 
+  // O servidor para de responder, e a página é recarregada: o texto volta e é salvo sozinho.
+  const introduction = student.getByRole("textbox", { name: "Introdução" });
+  await student.route("**/api/v1/notebooks/*", (route) =>
+    route.request().method() === "PUT" ? route.abort() : route.continue(),
+  );
+  await parts.getByRole("button", { name: "Introdução" }).click();
+  await introduction.click();
+  await student.keyboard.type("Escrito sem rede.");
+  await expect(student.getByText("Sem conexão")).toBeVisible();
+  await expectAccessible(student);
+  const warning = student.waitForEvent("dialog");
+  const reloading = student.reload();
+  const dialog = await warning;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.accept();
+  await reloading;
+  await student.unroute("**/api/v1/notebooks/*");
+  await expect(student.getByText("Há mudanças não salvas, guardadas neste navegador")).toBeVisible();
+  await student.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();
+  await expect(student.getByText(/Recuperamos mudanças que não tinham chegado ao servidor/)).toBeVisible();
+  await expect(introduction).toContainText("Escrito sem rede.");
+  await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
+
+  // Outra aba grava antes: esta não passa por cima e deixa escolher.
+  const other = await studentContext.newPage();
+  await other.goto("/#caderno");
+  await other.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();
+  await other.getByRole("textbox", { name: "Introdução" }).click();
+  await other.keyboard.press("Control+End");
+  await other.keyboard.type(" E da outra aba.");
+  await expect(other.getByText("Salvando…")).toBeVisible();
+  await expect(other.getByText("Salvo", { exact: true })).toBeVisible();
+  await other.close();
+  // No celular, quem escreve não vê o alto da página: o aviso acompanha a rolagem.
+  const desktop = student.viewportSize();
+  await student.setViewportSize({ width: 390, height: 700 });
+  await introduction.click();
+  await student.keyboard.type("Meu. ");
+  await expect(student.getByText(/alterado em outra aba ou aparelho/)).toBeInViewport({ ratio: 1 });
+  await expect(introduction).toBeInViewport();
+  await expectAccessible(student);
+  await student.getByRole("button", { name: "Ficar com a versão salva" }).click();
+  if (desktop) await student.setViewportSize(desktop);
+  await expect(introduction).toContainText("E da outra aba.");
+  await expect(introduction).not.toContainText("Meu.");
+  await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
+
   const [pdf] = await Promise.all([
     student.waitForEvent("download"),
     student.getByRole("button", { name: "Baixar PDF" }).click(),
@@ -702,9 +749,10 @@ test("quem sai da turma continua com o próprio caderno, inclusive as figuras", 
   await expect(student.getByRole("heading", { name: "Comece por uma turma" })).toBeVisible();
   await student.getByRole("tab", { name: "Caderno" }).click();
   await student.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();
-  const introduction = student.getByRole("textbox", { name: "Introdução" });
-  await introduction.click();
+  const text = student.getByRole("textbox", { name: "Introdução" });
+  await text.click();
   await student.keyboard.type("Escrita depois da turma.");
+  await expect(student.getByText("Salvando…")).toBeVisible();
   await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
   await expectAccessible(student);
   const files: string[] = [];

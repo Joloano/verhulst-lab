@@ -16,6 +16,7 @@ import { FormError, inputClass } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { NotebookEditor } from "./NotebookEditor";
+import { copyKeys } from "./work";
 
 interface Props {
   user: User;
@@ -45,6 +46,7 @@ export function Notebooks({ user, classroom }: Props) {
         key={open.id}
         user={user}
         initial={open}
+        onOpen={setOpen}
         onBack={() => {
           setOpen(null);
           mine.reload();
@@ -66,6 +68,7 @@ export function Notebooks({ user, classroom }: Props) {
             key={item.id}
             item={item}
             isMine={item.author.id === user.id}
+            isWaiting={copyKeys(user.id, item.id).length > 0}
             disabled={action.pending}
             onOpen={() => void action.run(async () => setOpen(await fetchNotebook(item.id)))}
           />
@@ -108,10 +111,12 @@ export function Notebooks({ user, classroom }: Props) {
 function NotebookRow(props: {
   item: NotebookRef;
   isMine: boolean;
+  /** Este navegador guarda mudanças que não chegaram ao servidor. */
+  isWaiting: boolean;
   disabled: boolean;
   onOpen: () => void;
 }) {
-  const { item, isMine, disabled, onOpen } = props;
+  const { item, isMine, isWaiting, disabled, onOpen } = props;
   const details = isMine
     ? [
         item.classroom?.title ?? "Sem turma",
@@ -125,6 +130,11 @@ function NotebookRow(props: {
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{item.title}</span>
         <span className="text-xs text-muted">{details.filter(Boolean).join(", ")}</span>
+        {isWaiting && (
+          <span className="block text-xs text-danger">
+            Há mudanças não salvas, guardadas neste navegador
+          </span>
+        )}
       </span>
       <Button disabled={disabled} onClick={onOpen}>
         Abrir<span className="sr-only"> {item.title}</span>
