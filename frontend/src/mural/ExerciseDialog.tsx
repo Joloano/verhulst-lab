@@ -1,3 +1,4 @@
+import { Library } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { createExercise, type Exercise, updateExercise } from "../api/classrooms";
@@ -6,6 +7,8 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field, FormError, inputClass } from "../ui/form";
 import { useAction } from "../ui/hooks";
+import { type Problem, problemLatex, problemParams } from "../problems/catalog";
+import { ProblemBank } from "../problems/ProblemBank";
 import { RichText } from "../writing/RichText";
 import { ACCEPTED_FILES } from "./format";
 
@@ -21,6 +24,9 @@ interface Props {
 export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSaved }: Props) {
   const [latex, setLatex] = useState(exercise?.canonical_latex ?? "");
   const [statement, setStatement] = useState(exercise?.statement_md ?? "");
+  const [params, setParams] = useState(exercise?.default_params ?? {});
+  const [chosen, setChosen] = useState<Problem | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   const { pending, error, run } = useAction();
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -32,7 +38,7 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
       statement_md: statement,
       canonical_latex: latex,
       round_id: exercise ? (exercise.round?.id ?? null) : (roundId ?? null),
-      default_params: exercise?.default_params ?? {},
+      default_params: params,
       file: file instanceof File && file.size > 0 ? file : null,
     };
     void run(async () => {
@@ -46,13 +52,32 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
 
   return (
     <Dialog title={exercise ? "Editar exercício" : "Novo exercício"} size="wide" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
+      {!exercise && (
+        <div className="mb-4 border-b border-border pb-4">
+          <Button aria-expanded={browsing} onClick={() => setBrowsing(!browsing)}>
+            <Library size={16} aria-hidden="true" />
+            {browsing ? "Escrever o meu problema" : "Escolher um problema pronto"}
+          </Button>
+        </div>
+      )}
+      {browsing && (
+        <ProblemBank
+          onChoose={(problem) => {
+            setChosen(problem);
+            setStatement(problem.statement);
+            setLatex(problemLatex(problem));
+            setParams({ ...problemParams(problem) });
+            setBrowsing(false);
+          }}
+        />
+      )}
+      <form key={chosen?.id} hidden={browsing} onSubmit={submit} className="space-y-4">
         <Field label="Título">
           <input
             name="title"
             required
             maxLength={160}
-            defaultValue={exercise?.title}
+            defaultValue={chosen?.title ?? exercise?.title}
             className={inputClass}
           />
         </Field>
@@ -60,7 +85,7 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
           <span className="mb-1 block font-medium">Enunciado</span>
           <RichText
             label="Enunciado"
-            initial={exercise?.statement_md ?? ""}
+            initial={statement}
             onChange={setStatement}
           />
           <span className="mt-1 block text-muted">
@@ -69,6 +94,11 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
         </div>
         <div className="text-sm">
           <span className="mb-1 block font-medium">Equação inicial (opcional)</span>
+          {chosen && (
+            <span className="mb-1 block text-muted">
+              Apague-a se quiser que o aluno chegue sozinho ao modelo.
+            </span>
+          )}
           <MathField label="Equação inicial" value={latex} onChange={setLatex} />
         </div>
         {!exercise && (

@@ -403,9 +403,12 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expectAccessible(professor);
   await dialog.getByRole("button", { name: "Criar rodada" }).click();
   await professor.getByRole("button", { name: "Adicionar problema" }).click();
-  await dialog.getByRole("textbox", { name: "Título" }).fill("Datar um fóssil");
-  await dialog.getByRole("textbox", { name: "Enunciado" }).click();
-  await professor.keyboard.type("Quando o animal morreu?");
+  await dialog.getByRole("button", { name: "Escolher um problema pronto" }).click();
+  await dialog.locator("summary", { hasText: "Quando este animal morreu?" }).click();
+  await expect(dialog.getByText("Para o professor").first()).toBeVisible();
+  await expectAccessible(professor);
+  await dialog.getByRole("button", { name: /Usar este problema.*animal/ }).click();
+  await expect(dialog.getByRole("textbox", { name: "Enunciado" })).toContainText("carbono-14");
   await dialog.getByRole("button", { name: "Publicar exercício" }).click();
   await expect(professor.getByText("Ainda sem entrega: Ana")).toBeVisible();
   await expectAccessible(professor);
@@ -413,7 +416,10 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await student.getByRole("tab", { name: "Rodadas" }).click();
   await expect(student.getByText(/Soluções em sigilo até/)).toBeVisible();
   await student.getByRole("button", { name: "Resolver no Estúdio" }).click();
-  await student.getByLabel("Modelo").selectOption({ label: "Logística clássica" });
+  await expect(student.getByText("constante de decaimento")).toBeVisible();
+  await expect(student.getByRole("row", { name: /Erro do RK4/ })).toBeVisible();
+  // O gabarito nunca vai junto com o problema.
+  await expect(student.getByText("Para o professor")).toHaveCount(0);
   await student.getByRole("button", { name: "Explicar" }).click();
   await student.getByRole("textbox", { name: "Passo 1, explicação" }).fill("Separei as variáveis.");
   await student.getByRole("button", { name: "Publicar no mural" }).click();

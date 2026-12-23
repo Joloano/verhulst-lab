@@ -22,6 +22,7 @@ Regras visuais estritas:
 - **Barra superior fixa (`48px`):** seletor de turma (com badge copiável do código `EDO-XXXX`), abas enxutas (`Mural`, `Estúdio`, `Biblioteca de Gráficos`) e ação contextual à direita. Uma linha a partir de 1024 px; abaixo de 1536 px, os rótulos são encurtados.
 - **Mural da turma:** layout mestre-detalhe ou lista cronológica limpa com filtros imediatos (`Todos`, `Exercícios`, `Soluções PDF/Foto`, `Interativas`). Cada anexo PDF/Foto tem ação direta `Abrir & Recortar Equação`.
 - **Rodadas:** problemas com prazo; as soluções abrem juntas. A apresentação (`rounds/Presentation.tsx`) mostra problema, teoria, um passo por vez e o gráfico, com as setas do teclado.
+- **Problemas prontos:** `problems/catalog.ts`, na ordem da teoria. Todo problema começa por uma pergunta, pede uma previsão e tem gabarito numérico em `checks`, conferido por teste.
 - **Enunciado do exercício:** editor visual (`writing/VisualEditor.tsx`), sem código à mostra. `$` digitado é sempre cifrão; fórmulas entram por `Inserir conta` ou `Conta à mão`. Formato novo precisa existir em `writing/richMarkdown.ts` e em `export/PdfMarkdown.tsx`.
 - **Estúdio de Resolução Rápida (Split-pane assimétrico 42% / 58%):**
   - Esquerda: enunciado do exercício (colapsável), editor de equação (`MathLive`), passos de resolução em blocos (conta digitada, conta à mão ou explicação), cada conta com `Conferir` e controles numéricos (`r`, `K`, `P0`, `dt`, intervalo `t_max`).

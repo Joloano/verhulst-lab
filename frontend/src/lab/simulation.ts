@@ -76,9 +76,12 @@ function analyticSolution(
     ...values,
     [`${y}0`]: y0,
   });
-  // Descarta parâmetros fora do domínio da fórmula (P0 <= 0, K <= 0, ...).
+  // As fórmulas de população dividem por P0 e só valem para P0 > 0; as lineares, para qualquer um.
+  const needsPositive = new RegExp(`/ ${y}0\\b|ln\\(`).test(equation.analytic_closed_form);
+  if (needsPositive && !(y0 > 0)) return null;
+  // Descarta parâmetros fora do domínio da fórmula (K <= 0, raízes iguais, ...).
   const start = solution(0, 0);
-  if (!(y0 > 0) || !(Math.abs(start - y0) <= 1e-6 * Math.max(1, y0))) return null;
+  if (!(Math.abs(start - y0) <= 1e-6 * Math.max(1, Math.abs(y0)))) return null;
   return (time) => solution(time, 0);
 }
 
