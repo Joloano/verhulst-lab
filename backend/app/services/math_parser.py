@@ -569,8 +569,46 @@ def _accumulated(rate: Any, t: Any) -> Any | None:
     return total
 
 
+def _linear_form(rhs: Any, y: Any, t: Any) -> str | None:
+    """`y' = ay + b`, com a e b constantes, ou `y' = a(t)y`: decaimento, resfriamento, mistura."""
+    slope, constant = sp.Poly(rhs, y).all_coeffs()
+    y0 = f"{y.name}0"
+    if constant == 0:
+        total = _accumulated(slope, t)
+        exponent = None if total is None else _render(sp.factor(total))
+        return None if exponent is None else f"{y0} * exp({exponent})"
+    if slope.has(t) or constant.has(t):
+        return None
+    level, rate = _render(sp.cancel(-constant / slope)), _render(sp.factor(slope))
+    if level is None or rate is None:
+        return None
+    level = _wrapped(level)
+    return f"{level} + ({y0} - {level}) * exp({_wrapped(rate)} * {t.name})"
+
+
+def _two_roots_form(rhs: Any, y: Any, t: Any) -> str | None:
+    """`y' = k(y - a)(y - b)`: reação entre duas substâncias."""
+    if rhs.has(t):
+        return None
+    _, factors = sp.factor_list(rhs, y)
+    linear = [factor for factor, power in factors if power == 1 and sp.degree(factor, y) == 1]
+    if len(linear) != 2:
+        return None
+    first, second = (sp.cancel(-f.coeff(y, 0) / f.coeff(y, 1)) for f in map(sp.expand, linear))
+    speed = sp.factor(sp.Poly(rhs, y).LC() * (first - second))
+    texts = [_render(value) for value in (first, second, speed)]
+    if None in texts:
+        return None
+    a, b, rate = (_wrapped(str(text)) for text in texts)
+    y0 = f"{y.name}0"
+    growth = f"(({y0} - {a}) / ({y0} - {b}) * exp({rate} * {t.name}))"
+    return f"({a} - {b} * {growth}) / (1 - {growth})"
+
+
 def closed_form(rhs: Any, dependent: str, independent: str) -> str | None:
-    """Solução exata das famílias logística e de Gompertz, com valor inicial `<dep>0`.
+    """Solução exata das famílias linear, de duas raízes, logística e de Gompertz.
+
+    O valor inicial aparece como `<dep>0`.
 
     A taxa pode variar no tempo, r(t), pois a EDO continua separável e basta trocar r*t pela
     integral de r. A capacidade precisa ser constante.
@@ -581,6 +619,14 @@ def closed_form(rhs: Any, dependent: str, independent: str) -> str | None:
         return None
     if any(p.exp.is_Rational and abs(p.exp) > 3 for p in rhs.atoms(sp.Pow)):
         return None
+
+    expanded = sp.expand(rhs)
+    if expanded.is_polynomial(y):
+        degree = sp.degree(expanded, y)
+        if degree == 1:
+            return _linear_form(expanded, y, t)
+        if degree == 2 and expanded.subs(y, 0) != 0:
+            return _two_roots_form(expanded, y, t)
 
     log_y = sp.Dummy("log_y")
     per_capita = sp.expand(sp.expand_log(sp.expand(rhs / y)))
