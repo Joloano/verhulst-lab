@@ -392,6 +392,19 @@ test("aluno tira uma dúvida em particular, e o professor responde", async () =>
   await expect(log).toContainText("lida");
 });
 
+test("aluno estuda uma vibração de segunda ordem no plano de fase", async () => {
+  await student.getByRole("tab", { name: "Estúdio" }).click();
+  await student.getByLabel("Modelo").selectOption({ label: "Massa e mola, com atrito" });
+  await expect(student.getByRole("row", { name: /Movimento subamortecido/ })).toBeVisible();
+  await expect(student.getByText("velocidade inicial")).toBeVisible();
+  await student.getByRole("slider", { name: "b" }).fill("0");
+  await expect(student.getByRole("row", { name: /Movimento sem amortecimento/ })).toBeVisible();
+  await student.getByRole("tab", { name: "Plano de Fase" }).click();
+  await expect(student.getByRole("img", { name: "Plano de Fase" })).toBeVisible();
+  await expect(student.getByRole("tab", { name: "Campo de Direções" })).toHaveCount(0);
+  await expectAccessible(student);
+});
+
 test("na rodada, as soluções ficam em sigilo até o prazo e depois são apresentadas", async ({
   browser,
 }) => {

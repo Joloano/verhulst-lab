@@ -83,18 +83,18 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
 
   /** Volta os números ao modelo ou ao exercício, sem tocar na equação nem no texto. */
   function resetParameters() {
-    const { values, y0, dt, tMax } = {
+    const { values, y0, v0, dt, tMax } = {
       ...DEFAULT_SNAPSHOT,
       ...(seed.exerciseId || !preset ? seed.snapshot : preset.overrides),
     };
-    update({ values, y0, dt, tMax });
+    update({ values, y0, v0, dt, tMax });
   }
 
   function applyPreset(id: string) {
     const next = PRESETS.find((p) => p.id === id);
     if (!next) return;
-    const { y0, dt, tMax } = DEFAULT_SNAPSHOT;
-    lab.update({ latex: next.latex, values: {}, y0, dt, tMax, ...next.overrides });
+    const { y0, v0, dt, tMax } = DEFAULT_SNAPSHOT;
+    lab.update({ latex: next.latex, values: {}, y0, v0, dt, tMax, ...next.overrides });
   }
 
   async function exportAs(format: Format) {

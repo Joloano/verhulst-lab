@@ -6,6 +6,7 @@ export const STAGES = [
   { id: "separable", title: "1. Modelar e separar variáveis" },
   { id: "linear", title: "2. Equações lineares de primeira ordem" },
   { id: "qualitative", title: "3. Equilíbrio, estabilidade e parâmetros" },
+  { id: "second", title: "4. Segunda ordem e vibrações" },
 ] as const;
 export type StageId = (typeof STAGES)[number]["id"];
 
@@ -174,6 +175,62 @@ export const PROBLEMS: readonly Problem[] = [
     params: { values: { r: 0.5, K: 100, h: 8 }, y0: 30, tMax: 40 },
     answer: String.raw`$P=50\pm 50\sqrt{1-\frac{h}{12{,}5}}$. O limite é $h=\frac{rK}{4}=12{,}5$ mil por ano; acima dele não há equilíbrio e a população colapsa. Com $h=8$, o equilíbrio instável é $P=20$. No limite, qualquer queda leva ao colapso.`,
     checks: [],
+    reading: BOTH,
+  },
+  {
+    id: "suspension",
+    stage: "second",
+    title: "O amortecedor está gasto?",
+    area: "Engenharia",
+    theory: "Equação linear homogênea de segunda ordem; equação característica; amortecimento",
+    statement: String.raw`Cada roda de um carro sustenta $300$ kg, com uma mola de $20\,000$ N/m e um amortecedor. Ao empurrar o carro $10$ cm para baixo e soltar, com o amortecedor gasto ($b=1200$ kg/s), ele balança.
+
+1. Desenhe o movimento que você espera com o amortecedor gasto e com um novo.
+2. Escreva a equação do deslocamento $x(t)$ a partir da segunda lei de Newton.
+3. Encontre as raízes da equação característica. O que a parte real e a imaginária dizem sobre o movimento?
+4. Resolva a equação, com $x(0)=10$ e $x'(0)=0$. Qual é a altura do primeiro retorno ao mesmo lado?
+5. Que valor de $b$ faz o carro voltar ao lugar o mais rápido possível, sem balançar?`,
+    presetId: "spring",
+    params: { values: { m: 300, b: 1200, k: 20000 }, y0: 10, dt: 0.01, tMax: 3 },
+    answer: String.raw`$300x''+1200x'+20\,000x=0$, com raízes $-2\pm 7{,}92i$ e $x(t)=10e^{-2t}\left(\cos 7{,}92t+0{,}253\sin 7{,}92t\right)$. O período é de $0{,}79$ s, e o primeiro retorno chega a cerca de $2$ cm. O valor crítico é $b=2\sqrt{mk}\approx 4\,900$ kg/s.`,
+    checks: [{ t: 0.7937, y: 2.0445 }],
+    reading: BOTH,
+  },
+  {
+    id: "resonance",
+    stage: "second",
+    title: "Por que os soldados não marcham na ponte?",
+    area: "Engenharia",
+    theory: "Equação não homogênea; coeficientes a determinar; ressonância",
+    statement: String.raw`Uma passarela se comporta como massa e mola, com $m=1$ e $k=4$, em unidades convenientes. Um grupo marcha sobre ela e aplica a força $\cos(wt)$.
+
+1. Qual é a frequência com que a passarela oscila sozinha?
+2. Resolva a equação sem atrito para $w=1$, com a passarela em repouso.
+3. O que acontece com a sua tentativa de solução particular quando $w=2$? Como corrigi-la?
+4. Compare no Estúdio as duas situações. Em qual delas a passarela corre perigo?
+5. Inclua um atrito $b=0{,}2$. O perigo desaparece?`,
+    presetId: "forced",
+    answer: String.raw`A frequência natural é $\sqrt{k/m}=2$. Para $w=1$, $x(t)=\frac{1}{3}\left(\cos t-\cos 2t\right)$, limitada. Para $w=2$, a tentativa precisa do fator $t$: $x(t)=\frac{t}{4}\sin 2t$, que cresce sem limite. Com $b=0{,}2$, a amplitude para em $\frac{F}{bw}=2{,}5$, dez vezes o deslocamento que a mesma força causaria se fosse constante.`,
+    checks: [{ t: 10.2102, y: 2.5525 }],
+    reading: BOTH,
+  },
+  {
+    id: "pendulum",
+    stage: "second",
+    title: "O pêndulo sempre marca o mesmo tempo?",
+    area: "Física",
+    theory: "Equação não linear; linearização; plano de fase",
+    statement: String.raw`Um pêndulo de $1$ m oscila sem atrito. Nos relógios, costuma-se dizer que o período não depende da amplitude. O ângulo $u(t)$ obedece a $u''=-\frac{g}{L}\sin u$, com $g=9{,}8$ m/s².
+
+1. Por que não dá para usar a equação característica aqui?
+2. Troque $\sin u$ por $u$ e resolva. Qual é o período?
+3. Meça no Estúdio o período para $u(0)=0{,}2$ e para $u(0)=1{,}57$, soltando do repouso.
+4. A partir de que ângulo o erro da aproximação passa de $1\%$?
+5. No plano de fase, o que muda quando o pêndulo é lançado com velocidade suficiente para dar a volta?`,
+    presetId: "pendulum",
+    params: { values: { g: 9.8, L: 1 }, y0: 1.5708, dt: 0.01, tMax: 10 },
+    answer: String.raw`A aproximação dá $T=2\pi\sqrt{L/g}\approx 2{,}01$ s. Para $u(0)=1{,}57$, o período real é de cerca de $2{,}37$ s, $18\%$ maior. O erro passa de $1\%$ perto de $0{,}4$ rad, ou $23^\circ$. No plano de fase, as curvas fechadas dão lugar a curvas abertas quando a velocidade em $u=0$ passa de $2\sqrt{g/L}\approx 6{,}26$ rad/s.`,
+    checks: [{ t: 2.369, y: 1.5708 }],
     reading: BOTH,
   },
 ];

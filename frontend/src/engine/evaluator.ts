@@ -8,7 +8,7 @@ export class ExpressionError extends Error {
 }
 
 /** Lado direito com os parâmetros já fixados. */
-export type RhsFunction = (independent: number, dependent: number) => number;
+export type RhsFunction = (independent: number, dependent: number, rate?: number) => number;
 
 export interface CompiledExpression {
   /** Símbolos livres, sem as variáveis, em ordem de aparição. */
@@ -62,13 +62,17 @@ export function compileExpression(
   source: string,
   independent: string,
   dependent: string,
+  /** Nome da primeira derivada, nas equações de segunda ordem. */
+  rate?: string,
 ): CompiledExpression {
   if (source.length > MAX_LENGTH) throw new ExpressionError("Expressão longa demais");
   const tokens = tokenize(source);
   const slots = new Map([
     [independent, 0],
     [dependent, 1],
+    ...(rate ? ([[rate, 2]] as const) : []),
   ]);
+  const variables = slots.size;
   let position = 0;
   let depth = 0;
 
@@ -167,7 +171,7 @@ export function compileExpression(
 
   const root = sum();
   if (position < tokens.length) throw new ExpressionError("Símbolo inesperado");
-  const parameters = [...slots.keys()].slice(2);
+  const parameters = [...slots.keys()].slice(variables);
 
   return {
     parameters,
@@ -178,9 +182,10 @@ export function compileExpression(
         if (value === undefined) throw new ExpressionError(`Parâmetro sem valor: ${name}`);
         memory[slots.get(name) as number] = value;
       }
-      return (x, y) => {
+      return (x, y, v = 0) => {
         memory[0] = x;
         memory[1] = y;
+        if (rate) memory[2] = v;
         return root(memory);
       };
     },

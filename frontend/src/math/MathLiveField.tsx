@@ -24,6 +24,7 @@ const PALETTE = [
   { label: "Logaritmo natural", face: "ln", latex: String.raw`\ln\left(#0\right)` },
   { label: "Integral", face: "∫", latex: String.raw`\int #0` },
   { label: "Derivada dP/dt", face: "dP/dt", latex: String.raw`\frac{dP}{dt}` },
+  { label: "Segunda derivada", face: "d²x/dt²", latex: String.raw`\frac{d^{2}x}{dt^{2}}` },
 ] as const;
 
 export default function MathLiveField(props: MathFieldProps) {

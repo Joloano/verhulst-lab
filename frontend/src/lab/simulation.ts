@@ -1,4 +1,4 @@
-import type { ParsedEquation } from "../api/math";
+import { type ParsedEquation, rateName } from "../api/math";
 import { directionField, type FieldBounds, type FieldSegment } from "../engine/directionField";
 import { compileExpression, ExpressionError } from "../engine/evaluator";
 import {
@@ -9,6 +9,13 @@ import {
   sampleFunction,
   type Trajectory,
 } from "../engine/integrators";
+import {
+  type LinearMotion,
+  type Motion,
+  motionByEuler,
+  motionByRk4,
+  solveLinear,
+} from "../engine/secondOrder";
 import { analyzePhase, constantSolutions, type PhasePortrait } from "../engine/phase";
 import type { LabSnapshot } from "./snapshot";
 
@@ -35,10 +42,26 @@ export interface ExplicitSimulation {
   bounds: FieldBounds;
 }
 
-export type Simulation = OdeSimulation | ExplicitSimulation;
+export interface MotionSimulation {
+  kind: "motion";
+  rk4: Motion;
+  euler: Motion;
+  /** Existe quando a equação é linear, com coeficientes constantes e sem força variável. */
+  linear: LinearMotion | null;
+  analytic: Trajectory | null;
+  errors: OdeSimulation["errors"];
+  gap: ErrorMetrics | null;
+  bounds: FieldBounds;
+  /** Faixa de velocidades, no plano de fase. */
+  speeds: [number, number];
+  /** Direções no plano de fase; vazio se a equação depende do tempo. */
+  flow: FieldSegment[];
+}
+
+export type Simulation = OdeSimulation | MotionSimulation | ExplicitSimulation;
 export type SimulationResult = { ok: true; data: Simulation } | { ok: false; error: string };
 
-type Inputs = Pick<LabSnapshot, "values" | "y0" | "dt" | "tMax">;
+type Inputs = Pick<LabSnapshot, "values" | "y0" | "dt" | "tMax"> & { v0?: number };
 
 /** Pontos da curva analítica, independentes do `dt` numérico. */
 const ANALYTIC_POINTS = 400;
@@ -85,7 +108,73 @@ function analyticSolution(
   return (time) => solution(time, 0);
 }
 
+/** Faixa simétrica em torno do que o movimento percorre, sem esconder a curva exata. */
+function spread(values: number[], fallback: number): [number, number] {
+  const low = values.reduce((a, b) => Math.min(a, b), Infinity);
+  const high = values.reduce((a, b) => Math.max(a, b), -Infinity);
+  const margin = (high - low || Math.abs(fallback) || 1) * 0.1;
+  return [low - margin, high + margin];
+}
+
+function runMotion(equation: ParsedEquation, inputs: Inputs): MotionSimulation {
+  const { values, y0, v0 = 0, dt, tMax } = inputs;
+  const { independent_var: t, dependent_var: y } = equation;
+  const f = compileExpression(equation.rhs_expression, t, y, rateName(equation)).bind(values);
+  const problem = { f, y0, v0, dt, tMax };
+  const rk4 = motionByRk4(problem);
+  const euler = motionByEuler(problem);
+  const linear = solveLinear(f, y0, v0);
+  const analytic =
+    linear && sampleFunction(linear.solution, { dt: tMax / ANALYTIC_POINTS, tMax });
+  // O Euler costuma explodir em oscilações: ele não define a escala.
+  const [yMin, yMax] = spread([...rk4.y, ...(analytic?.y ?? [])], y0);
+  const speeds = spread(rk4.v, v0);
+  const bounds = { tMin: 0, tMax, yMin, yMax };
+  const dependsOnTime = [0.3, 1.7, 4.1].some((time) => f(time, 1, 1) !== f(0, 1, 1));
+  let index = 0;
+  return {
+    kind: "motion",
+    rk4,
+    euler,
+    linear,
+    analytic,
+    errors: linear && {
+      rk4: errorMetrics(rk4, linear.solution),
+      euler: errorMetrics(euler, linear.solution),
+    },
+    gap: errorMetrics(euler, () => rk4.y[index++] ?? NaN),
+    bounds,
+    speeds,
+    flow: dependsOnTime ? [] : phaseFlow(f, [yMin, yMax], speeds),
+  };
+}
+
+/** Setas do plano de fase: para onde vai cada par de posição e velocidade. */
+function phaseFlow(
+  f: ReturnType<ReturnType<typeof compileExpression>["bind"]>,
+  [yMin, yMax]: [number, number],
+  [vMin, vMax]: [number, number],
+): FieldSegment[] {
+  const columns = 18;
+  const rows = 14;
+  const [width, height] = [(yMax - yMin) / columns, (vMax - vMin) / rows];
+  const segments: FieldSegment[] = [];
+  for (let i = 0; i < columns; i += 1) {
+    for (let j = 0; j < rows; j += 1) {
+      const y = yMin + (i + 0.5) * width;
+      const v = vMin + (j + 0.5) * height;
+      const [dy, dv] = [v / width, f(0, y, v) / height];
+      const size = Math.hypot(dy, dv);
+      if (!(size > 0) || !Number.isFinite(size)) continue;
+      const reach = 0.36 / size;
+      segments.push({ t: y, y: v, dt: dy * reach * width, dy: dv * reach * height, slope: dv / dy });
+    }
+  }
+  return segments;
+}
+
 function run(equation: ParsedEquation, inputs: Inputs): Simulation {
+  if (equation.equation_type === "ODE_2ND") return runMotion(equation, inputs);
   const { values, y0, dt, tMax } = inputs;
   const f = compileExpression(
     equation.rhs_expression,

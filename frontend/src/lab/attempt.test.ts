@@ -71,3 +71,34 @@ it("compara uma equação reescrita com a do modelo", () => {
   expect(judge(ode("r * P - P^2 / K")).status).toBe("wrong");
   expect(judge({ ...ode("y"), dependent_var: "y" }).status).toBe("unsupported");
 });
+
+describe("segunda ordem", () => {
+  const spring: ParsedEquation = {
+    ...ode("-4 * x"), equation_type: "ODE_2ND", dependent_var: "x",
+  };
+  const about = (rhs: string, change = {}) =>
+    judge({ ...solution(rhs), dependent_var: "x" }, spring, { values: {}, y0: 1, v0: 0, ...change });
+
+  it("confere a equação e as duas condições iniciais", () => {
+    expect(about("cos(2 * t)").status).toBe("correct");
+    expect(about("cos(2 * t) + sin(2 * t)")).toMatchObject({
+      status: "partial", title: "Satisfaz a equação, mas com outra velocidade inicial",
+    });
+    expect(about("cos(2 * t) + v0 / 2 * sin(2 * t)", { v0: 3 }).status).toBe("correct");
+    expect(about("3 * cos(2 * t)").title).toContain("começa no lugar errado");
+    expect(about("cos(t)").detail).toContain("a segunda derivada da sua curva");
+  });
+
+  it("reconhece a solução geral com duas constantes", () => {
+    const general = about("A * cos(2 * t) + B * sin(2 * t)");
+    expect(general.title).toBe("Solução geral correta");
+    expect(general.detail).toContain("A, B usando x(0) = 1 e x'(0) = 0");
+  });
+
+  it("compara equações reescritas, mas não de ordens diferentes", () => {
+    const same = { ...spring, rhs_expression: "-(4 * x)" };
+    expect(judge(same, spring).status).toBe("correct");
+    expect(judge({ ...spring, rhs_expression: "-4 * x - x_dot" }, spring).status).toBe("wrong");
+    expect(judge({ ...ode("x"), dependent_var: "x" }, spring).status).toBe("unsupported");
+  });
+});

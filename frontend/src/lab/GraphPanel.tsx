@@ -23,7 +23,7 @@ function viewMessage(lab: Laboratory): string | null {
   if (!result.ok) return result.error;
   if (snapshot.view === "evolution") return null;
   if (result.data.kind === "explicit") return "Esta vista só se aplica a equações diferenciais.";
-  if (snapshot.view === "phase" && !result.data.phase) {
+  if (result.data.kind === "ode" && snapshot.view === "phase" && !result.data.phase) {
     return `A linha de fase exige uma EDO autônoma, e esta depende de ${equation.independent_var}.`;
   }
   return null;
@@ -44,11 +44,18 @@ export function GraphPanel({ lab, attempt = null }: Props) {
   );
   const y = equation?.dependent_var ?? "P";
   const t = equation?.independent_var ?? "t";
+  const isMotion = equation?.equation_type === "ODE_2ND";
   const views: { id: View; label: string }[] = [
     { id: "evolution", label: `Evolução ${y}(${t})` },
-    { id: "phase", label: "Linha de Fase" },
-    { id: "field", label: "Campo de Direções" },
+    ...(isMotion
+      ? [{ id: "phase" as const, label: "Plano de Fase" }]
+      : [
+          { id: "phase" as const, label: "Linha de Fase" },
+          { id: "field" as const, label: "Campo de Direções" },
+        ]),
   ];
+  // Um gráfico salvo de outra equação pode trazer uma vista que aqui não existe.
+  const view = isMotion && snapshot.view === "field" ? "phase" : snapshot.view;
   const message = viewMessage(lab);
   const sim = result?.ok ? result.data : null;
   return (
@@ -57,10 +64,10 @@ export function GraphPanel({ lab, attempt = null }: Props) {
         <Tabs
           label="Vista do gráfico"
           options={views}
-          value={snapshot.view}
-          onChange={(view) => update({ view })}
+          value={view}
+          onChange={(next) => update({ view: next })}
         />
-        {snapshot.view === "evolution" && sim?.kind === "ode" && (
+        {snapshot.view === "evolution" && (sim?.kind === "ode" || sim?.kind === "motion") && (
           <fieldset className="flex flex-wrap gap-x-3 px-2 text-sm">
             <legend className="sr-only">Curvas visíveis</legend>
             {CURVES.map(({ id, label, line }) => {
@@ -101,7 +108,7 @@ export function GraphPanel({ lab, attempt = null }: Props) {
           <Plot
             figure={figure}
             legend={snapshot.view === "field"}
-            label={views.find((view) => view.id === snapshot.view)?.label ?? "Gráfico"}
+            label={views.find(({ id }) => id === view)?.label ?? "Gráfico"}
           />
         )}
       </div>

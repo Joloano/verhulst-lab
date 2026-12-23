@@ -9,7 +9,7 @@ export interface Preset {
   rhs: string;
   /** O que cada letra quer dizer neste modelo. */
   meanings: Record<string, string>;
-  overrides?: Partial<Pick<LabSnapshot, "y0" | "dt" | "tMax" | "values">>;
+  overrides?: Partial<Pick<LabSnapshot, "y0" | "v0" | "dt" | "tMax" | "values">>;
 }
 
 export const PRESETS: readonly Preset[] = [
@@ -109,5 +109,38 @@ export const PRESETS: readonly Preset[] = [
     rhs: "g - k / m * v",
     meanings: { g: "gravidade", k: "resistência do ar", m: "massa" },
     overrides: { values: { g: 9.8, k: 12, m: 80 }, y0: 0, dt: 0.5, tMax: 40 },
+  },
+  {
+    id: "spring",
+    name: "Massa e mola, com atrito",
+    note: "Sem atrito (b = 0), oscila para sempre; a partir de b = 2√(mk), deixa de oscilar.",
+    latex: String.raw`m\frac{d^{2}x}{dt^{2}}+b\frac{dx}{dt}+kx=0`,
+    rhs: "-b*x_dot/m - k*x/m",
+    meanings: { m: "massa", b: "atrito", k: "rigidez da mola" },
+    overrides: { values: { m: 2, b: 2, k: 50 }, y0: 10, dt: 0.02, tMax: 6 },
+  },
+  {
+    id: "forced",
+    name: "Vibração forçada e ressonância",
+    note: "Sem atrito, com w = √(k/m), a oscilação cresce sem limite.",
+    latex: String.raw`m\frac{d^{2}x}{dt^{2}}+b\frac{dx}{dt}+kx=F\cos\left(wt\right)`,
+    rhs: "F*cos(t*w)/m - b*x_dot/m - k*x/m",
+    meanings: {
+      m: "massa",
+      b: "atrito",
+      k: "rigidez",
+      F: "intensidade da força",
+      w: "frequência da força",
+    },
+    overrides: { values: { m: 1, b: 0, k: 4, F: 1, w: 2 }, y0: 0, dt: 0.02, tMax: 30 },
+  },
+  {
+    id: "pendulum",
+    name: "Pêndulo",
+    note: "u é o ângulo, em radianos. Só em ângulos pequenos o período não depende da amplitude.",
+    latex: String.raw`\frac{d^{2}u}{dt^{2}}=-\frac{g}{L}\sin u`,
+    rhs: "-g / L * sin(u)",
+    meanings: { g: "gravidade", L: "comprimento" },
+    overrides: { values: { g: 9.8, L: 1 }, y0: 0.2, dt: 0.01, tMax: 10 },
   },
 ];
