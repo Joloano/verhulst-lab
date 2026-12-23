@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Domínios aceitos no cabeçalho Host.
     allowed_hosts: list[str] = ["*"]
 
+    # postgres compartilha as contagens entre processos; memory vale só para um.
+    rate_limit_backend: Literal["memory", "postgres"] = "memory"
+
     max_upload_mb: int = 15
     storage_backend: Literal["local", "s3"] = "local"
     storage_dir: Path = Path("storage")

@@ -104,6 +104,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | A API não inicia em produção com configuração insegura | Evita publicar com segredos padrão |
 | 2026-12-23 | Busca da conta e envio do link de recuperação acontecem depois da resposta | Nem o texto nem o tempo revelam se a conta existe |
 | 2026-12-23 | Conta sem e-mail é recuperada por um link gerado com `python -m app.recovery_link`, no servidor | Sem e-mail não há como confirmar a identidade pela internet |
+| 2026-12-23 | Limites de tentativas no PostgreSQL (`RATE_LIMIT_BACKEND=postgres`), sem Redis | O banco já existe, e o volume é baixo |
+| 2026-12-23 | Sem banco, o limite volta a ser contado na memória de cada processo | Recusar tudo derrubaria o sistema; liberar tudo abriria a porta a ataques |
 | 2026-12-23 | Modelos do `local_onnx` baixados ao montar a imagem, com SHA-256 conferido | O contêiner é somente leitura, e o pacote baixa sem conferir |
 | 2026-12-23 | Durante o arraste, o gráfico é uma prévia em canvas (`lab/preview.ts`); o Plotly redesenha ao parar | O `Plotly.react` leva de 50 a 100 ms por quadro com a CPU pela metade; a prévia fica em 16,7 ms |
 | 2026-12-23 | Python mantido em 3.12; TypeScript 7.1 e Node.js 26 adotados | O `rapid-latex-ocr` exige `numpy<2`, sem pacote para o Python 3.13 |

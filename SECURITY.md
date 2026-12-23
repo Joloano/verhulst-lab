@@ -25,7 +25,7 @@ Informe o que é possível fazer, os passos para reproduzir e a versão testada.
 
 ## Limites conhecidos
 
-- Os limites de tentativas ficam na memória de cada processo. Com várias réplicas, aplique-os também no proxy.
+- Em produção, os limites de tentativas ficam no PostgreSQL. Se ele não responder, cada processo passa a contar sozinho.
 - O e-mail da conta não é confirmado no cadastro. Quem errar o próprio endereço pode entregar a recuperação a outra pessoa.
 - O SIAPE e a matrícula são conferidos só no formato.
 - As aulas são formativas: a correção acontece no navegador, e um aluno pode ver as respostas no código. Não as use como avaliação.

@@ -95,7 +95,7 @@ async def save_graph(
         parsed = await asyncio.to_thread(parse_equation, confirmed_latex)
     except MathParseError as error:
         raise Invalid(str(error)) from error
-    request.app.state.upload_limiter.check(str(user.id))
+    await request.app.state.upload_limiter.check(str(user.id))
     image = await validate_upload(snapshot, settings.max_upload_mb)
     if image.mime_type != "image/png":
         raise Invalid("A miniatura do gráfico deve ser PNG.")

@@ -13,7 +13,7 @@ from app.api import auth, classrooms, content, graphs, lessons, math, ocr, stude
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.hardening import BodyLimit, SecurityHeaders, handle_validation_error
-from app.core.rate_limit import RateLimiter
+from app.core.rate_limit import MemoryRateLimiter, PostgresRateLimiter, RateLimiter
 from app.services.email import build_email_sender
 from app.services.ocr import build_ocr_provider
 from app.services.storage import build_storage
@@ -27,10 +27,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
 
+    # Conexões próprias: esperar pelas do pool principal, já com uma em uso, poderia travar a API.
+    limiter_engine = create_async_engine(
+        settings.database_url,
+        pool_size=3,
+        max_overflow=2,
+        pool_timeout=2,
+        connect_args={"timeout": 2, "command_timeout": 2},
+    )
+
+    def limiter(name: str, limit: int, window_seconds: float) -> RateLimiter:
+        if settings.rate_limit_backend == "postgres":
+            return PostgresRateLimiter(limiter_engine, name, limit, window_seconds)
+        return MemoryRateLimiter(limit, window_seconds)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         yield
         await engine.dispose()
+        await limiter_engine.dispose()
 
     production = settings.env == "prod"
     app = FastAPI(
@@ -42,21 +57,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.limiter_engine = limiter_engine
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.storage = build_storage(settings)
     app.state.ocr = build_ocr_provider(settings)
     app.state.email = build_email_sender(settings)
-    app.state.ocr_limiter = RateLimiter(limit=20, window_seconds=60)
-    app.state.login_limiter = RateLimiter(limit=10, window_seconds=60)
+    app.state.ocr_limiter = limiter("ocr", 20, 60)
+    app.state.login_limiter = limiter("login", 10, 60)
     # Uma escola inteira pode sair pelo mesmo IP: os limites por IP são folgados.
-    app.state.login_ip_limiter = RateLimiter(limit=120, window_seconds=60)
-    app.state.login_account_limiter = RateLimiter(limit=30, window_seconds=900)
-    app.state.reset_ip_limiter = RateLimiter(limit=60, window_seconds=3600)
-    app.state.reset_account_limiter = RateLimiter(limit=5, window_seconds=3600)
-    app.state.register_limiter = RateLimiter(limit=100, window_seconds=3600)
-    app.state.math_limiter = RateLimiter(limit=240, window_seconds=60)
-    app.state.upload_limiter = RateLimiter(limit=40, window_seconds=600)
-    app.state.join_limiter = RateLimiter(limit=10, window_seconds=60)
+    app.state.login_ip_limiter = limiter("login_ip", 120, 60)
+    app.state.login_account_limiter = limiter("login_account", 30, 900)
+    app.state.reset_ip_limiter = limiter("reset_ip", 60, 3600)
+    app.state.reset_account_limiter = limiter("reset_account", 5, 3600)
+    app.state.register_limiter = limiter("register", 100, 3600)
+    app.state.math_limiter = limiter("math", 240, 60)
+    app.state.upload_limiter = limiter("upload", 40, 600)
+    app.state.join_limiter = limiter("join", 10, 60)
 
     app.add_middleware(
         CORSMiddleware,

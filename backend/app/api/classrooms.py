@@ -25,7 +25,7 @@ async def create(payload: ClassroomIn, user: Professor, db: Db) -> ClassroomOut:
 @router.post("/join")
 async def join(request: Request, payload: JoinIn, user: CurrentUser, db: Db) -> ClassroomOut:
     # O código é curto: o limite impede descobri-lo por tentativa e erro.
-    request.app.state.join_limiter.check(str(user.id))
+    await request.app.state.join_limiter.check(str(user.id))
     query = select(Classroom).where(Classroom.invite_code == payload.invite_code)
     classroom = await db.scalar(query)
     if classroom is None:
