@@ -2,7 +2,16 @@
 import { type ParsedEquation, rateName } from "../api/math";
 import { compileExpression, ExpressionError } from "../engine/evaluator";
 import { sampleFunction, type Trajectory } from "../engine/integrators";
-import { sameRate, satisfiesEquation, satisfiesSecondOrder } from "../engine/verify";
+import {
+  compare,
+  initialRate,
+  type Model,
+  observe,
+  roundingOf,
+  type Sample,
+  sameRate,
+  sampleRate,
+} from "../engine/verify";
 import { formatNumber } from "../format";
 import type { FieldBounds } from "../engine/directionField";
 import type { LabSnapshot } from "./snapshot";
@@ -20,8 +29,15 @@ export type AttemptInputs = Pick<LabSnapshot, "values" | "y0" | "tMax"> & { v0?:
 /** Valores de teste para constantes livres, como o A de uma solução geral. */
 const TRIALS = [0.7, 1.9, 3.3];
 const CURVE_POINTS = 400;
-/** Aceita o arredondamento de quem calcula a constante à mão. */
-const START_TOLERANCE = 1e-3;
+/** Diferença relativa que nem se comenta. */
+const EXACT = 1e-3;
+/** Até aqui, a diferença se explica por constantes arredondadas à mão. */
+const ROUNDED = 1e-2;
+
+const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumSignificantDigits: 2 });
+
+const largest = (values: readonly number[]) =>
+  values.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
 
 const unsupported = (detail: string): Verdict => ({
   status: "unsupported",
@@ -42,16 +58,22 @@ function check(
   bounds: FieldBounds,
 ): Verdict {
   const { dependent_var: y, independent_var: t } = equation;
-  const f = compileExpression(equation.rhs_expression, t, y, rateName(equation)).bind(values);
-  const isMotion = equation.equation_type === "ODE_2ND";
-  const satisfies = isMotion ? satisfiesSecondOrder : satisfiesEquation;
   if (written.dependent_var !== y) {
     return unsupported(`A equação é sobre ${y}, e aqui você escreveu ${written.dependent_var}.`);
   }
+  const rate = rateName(equation);
+  const f = compileExpression(equation.rhs_expression, t, y, rate).bind(values);
+  const isMotion = equation.equation_type === "ODE_2ND";
+  const model: Model = {
+    expression: equation.rhs_expression, independent: t, dependent: y, rate, values,
+  };
+  /** 0 se `agrees` já aceita a equação; senão, o arredondamento que explica a diferença. */
+  const distance = (samples: readonly Sample[], agrees: (g: typeof f) => boolean) =>
+    agrees(f) ? 0 : roundingOf(model, samples, ROUNDED, agrees);
   // Nomes que valem o valor inicial.
   const known: Record<string, number> = { ...values, [`${y}0`]: y0, [`${y}_0`]: y0 };
   if (isMotion) Object.assign(known, { v_0: v0, v0 });
-  const expression = compileExpression(written.rhs_expression, t, y, rateName(equation));
+  const expression = compileExpression(written.rhs_expression, t, y, rate);
   const free = expression.parameters.filter((name) => !Object.hasOwn(known, name));
 
   if (written.equation_type !== "EXPLICIT_FN") {
@@ -61,10 +83,12 @@ function check(
     if (free.length > 0) {
       return unsupported(`${free.join(", ")} não aparece na equação do modelo.`);
     }
-    return sameRate(f, expression.bind(known), bounds)
+    const samples = sampleRate(expression.bind(known), bounds);
+    const change = distance(samples, (g) => sameRate(samples, g));
+    return change !== null
       ? {
           status: "correct",
-          title: "Equivale à equação do modelo",
+          title: `Equivale à equação do modelo${change > 0 ? ", a menos de arredondamento" : ""}`,
           detail: `Agora falta a solução, escrita como ${y}(${t}) = … em outro passo.`,
           curve: null,
         }
@@ -76,18 +100,20 @@ function check(
         };
   }
 
+  const order = isMotion ? 2 : 1;
   const conditions = `${y}(0) = ${formatNumber(y0)}${isMotion ? ` e ${y}'(0) = ${formatNumber(v0)}` : ""}`;
   if (free.length > 0) {
     const names = free.join(", ");
-    const general = TRIALS.every((trial) => {
+    const changes = TRIALS.map((trial) => {
       const constants = Object.fromEntries(free.map((name, i) => [name, trial + i / 10]));
       const solution = expression.bind({ ...known, ...constants });
-      return satisfies((time) => solution(time, 0), f, tMax).ok;
+      const seen = observe((time) => solution(time, 0), tMax, order);
+      return distance(seen.samples, (g) => compare(seen, g).ok);
     });
-    return general
+    return changes.every((change) => change !== null)
       ? {
           status: "partial",
-          title: "Solução geral correta",
+          title: `Solução geral correta${largest(changes) > 0 ? ", a menos de arredondamento" : ""}`,
           detail: `Falta encontrar ${names} usando ${conditions}.`,
           curve: null,
         }
@@ -102,30 +128,17 @@ function check(
   const bound = expression.bind(known);
   const solution = (time: number) => bound(time, 0);
   const curve = sampleFunction(solution, { dt: tMax / CURVE_POINTS, tMax });
+  const seen = observe(solution, tMax, order);
+  const change = distance(seen.samples, (g) => compare(seen, g).ok);
   const start = solution(0);
-  const starts = Math.abs(start - y0) <= START_TOLERANCE * Math.max(1, Math.abs(y0));
-  const launch = (solution(1e-5) - start) / 1e-5;
-  const launches =
-    !isMotion || Math.abs(launch - v0) <= 2e-3 * Math.max(1, Math.abs(v0), Math.abs(launch));
-  const { ok, mismatch, undefinedAt } = satisfies(solution, f, tMax);
+  // Partindo do zero, a escala é a da própria curva.
+  const startGap = Math.abs(start - y0) / (Math.abs(y0) || largest(curve.y) || 1);
+  const launch = initialRate(solution, tMax);
+  const fastest = Math.max(Math.abs(v0), largest(seen.samples.map(({ v }) => v))) || 1;
+  const launchGap = isMotion ? Math.abs(launch - v0) / fastest : 0;
+  const starts = startGap <= ROUNDED;
   const initial = `${y}(0) = ${formatNumber(y0)}`;
-  if (ok && starts && !launches) {
-    return {
-      status: "partial",
-      title: "Satisfaz a equação, mas com outra velocidade inicial",
-      detail: `Sua curva parte com ${y}'(0) = ${formatNumber(launch)}, e deveria partir com ${formatNumber(v0)}.`,
-      curve,
-    };
-  }
-  if (ok && starts) {
-    return {
-      status: "correct",
-      title: "Solução correta",
-      detail: `Satisfaz a equação e ${isMotion ? "as condições iniciais" : "a condição inicial"} ${conditions}, para os valores atuais.`,
-      curve,
-    };
-  }
-  if (ok) {
+  if (change !== null && !starts) {
     return {
       status: "partial",
       title: "Satisfaz a equação, mas começa no lugar errado",
@@ -133,7 +146,32 @@ function check(
       curve,
     };
   }
+  if (change !== null && !(launchGap <= ROUNDED)) {
+    return {
+      status: "partial",
+      title: "Satisfaz a equação, mas com outra velocidade inicial",
+      detail: `Sua curva parte com ${y}'(0) = ${formatNumber(launch)}, e deveria partir com ${formatNumber(v0)}.`,
+      curve,
+    };
+  }
+  if (change !== null) {
+    const met = `Satisfaz a equação e ${isMotion ? "as condições iniciais" : "a condição inicial"} ${conditions}`;
+    return change === 0 && Math.max(startGap, launchGap) <= EXACT
+      ? {
+          status: "correct",
+          title: "Solução correta",
+          detail: `${met}, para os valores atuais.`,
+          curve,
+        }
+      : {
+          status: "correct",
+          title: "Confere, a menos de arredondamento",
+          detail: `${met}, com diferença de até ${percent.format(Math.max(change, startGap, launchGap))} nas constantes.`,
+          curve,
+        };
+  }
   const begins = starts ? ` O começo está certo: ${initial}.` : "";
+  const { mismatch } = compare(seen, f);
   if (mismatch) {
     const { t: time, slope, expected } = mismatch;
     return {
@@ -151,7 +189,7 @@ function check(
   return {
     status: "wrong",
     title: "A função não existe em todo o intervalo",
-    detail: `Ela deixa de ter valor perto de ${t} = ${formatNumber(undefinedAt ?? 0)}.`,
+    detail: `Ela deixa de ter valor perto de ${t} = ${formatNumber(seen.undefinedAt ?? 0)}.`,
     curve,
   };
 }
