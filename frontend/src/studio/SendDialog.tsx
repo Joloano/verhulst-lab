@@ -1,8 +1,14 @@
 import type { FormEvent } from "react";
 
-import { createSubmission, type Submission, type SubmissionKind } from "../api/classrooms";
+import {
+  createSubmission,
+  type RoundRef,
+  type Submission,
+  type SubmissionKind,
+} from "../api/classrooms";
 import { type Report, reportFilename } from "../export/report";
 import { type LabSnapshot, paramsOf } from "../lab/snapshot";
+import { PublishFields } from "../rounds/PublishFields";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field, FormError, inputClass } from "../ui/form";
@@ -23,6 +29,7 @@ export async function renderReport(report: Report, format: "pdf" | "png"): Promi
 interface Props {
   classroomId: string;
   exerciseId: string | null;
+  round: RoundRef | null;
   report: Report;
   snapshot: LabSnapshot;
   onClose: () => void;
@@ -30,7 +37,7 @@ interface Props {
 }
 
 export function SendDialog(props: Props) {
-  const { classroomId, exerciseId, report, snapshot, onClose, onSent } = props;
+  const { classroomId, exerciseId, round, report, snapshot, onClose, onSent } = props;
   const { pending, error, run } = useAction();
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -38,11 +45,12 @@ export function SendDialog(props: Props) {
     const form = new FormData(event.currentTarget);
     const kind = String(form.get("kind")) as SubmissionKind;
     const title = String(form.get("title") ?? "").trim();
+    const theory = String(form.get("theory") ?? "").trim();
     void run(async () => {
       let file: File | null = null;
       if (kind !== "INTERACTIVE") {
         const format = kind === "PDF" ? "pdf" : "png";
-        const blob = await renderReport({ ...report, title }, format);
+        const blob = await renderReport({ ...report, title, theory }, format);
         file = new File([blob], reportFilename(title, format), { type: blob.type });
       }
       onSent(
@@ -52,6 +60,7 @@ export function SendDialog(props: Props) {
           exercise_id: exerciseId,
           visibility: form.has("private") ? "PRIVATE" : "CLASS_FEED",
           steps_md: report.steps,
+          theory_md: theory,
           equation_latex: snapshot.latex,
           params_json: JSON.stringify(paramsOf(snapshot)),
           file,
@@ -89,10 +98,7 @@ export function SendDialog(props: Props) {
             </label>
           ))}
         </fieldset>
-        <label className="flex items-center gap-2 text-sm">
-          <input name="private" type="checkbox" className="accent-accent" />
-          Visível só para mim e para o professor
-        </label>
+        <PublishFields round={round} />
         <FormError message={error} />
         <Button type="submit" variant="primary" disabled={pending}>
           {pending ? "Publicando…" : "Publicar"}

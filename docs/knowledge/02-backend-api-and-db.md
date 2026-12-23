@@ -12,8 +12,9 @@
 - `users (id UUID PK, name, registration VARCHAR(20) UNIQUE NULL, email UNIQUE NULL, password_hash, role ENUM('PROFESSOR','STUDENT'), created_by_id FK->users NULL, must_change_password, token_version, deleted_at NULL, created_at)`. `registration` é o SIAPE (7 dígitos) do professor ou a matrícula do aluno.
 - `classrooms (id UUID PK, title, description, invite_code VARCHAR(12) UNIQUE, professor_id FK->users, created_at)`
 - `classroom_members (classroom_id FK, user_id FK, joined_at, PK(classroom_id, user_id))`
-- `exercises (id UUID PK, classroom_id FK, author_id FK, title, statement_md, canonical_latex, default_params JSONB, created_at)`
-- `submissions (id UUID PK, exercise_id FK NULLABLE, classroom_id FK, author_id FK, kind ENUM('INTERACTIVE','PDF','IMAGE'), title, steps_md, equation_latex, params_json JSONB, visibility ENUM('CLASS_FEED','PRIVATE'), created_at)`
+- `rounds (id UUID PK, classroom_id FK, title, focus, deadline, meeting_at NULL, meeting_place, created_at)`
+- `exercises (id UUID PK, classroom_id FK, author_id FK, round_id FK NULL, title, statement_md, canonical_latex, default_params JSONB, created_at)`
+- `submissions (id UUID PK, exercise_id FK NULLABLE, classroom_id FK, author_id FK, kind ENUM('INTERACTIVE','PDF','IMAGE'), title, steps_md, theory_md, equation_latex, params_json JSONB, visibility ENUM('CLASS_FEED','PRIVATE'), created_at)`
 - `attachments (id UUID PK, owner_type ENUM('EXERCISE','SUBMISSION'), owner_id UUID, classroom_id FK, original_filename, storage_key, mime_type, size_bytes, page_count INT NULL, created_at)`
 - `saved_graphs (id UUID PK, classroom_id FK, author_id FK, exercise_id FK NULLABLE, source_attachment_id FK NULLABLE, source_page_number INT NULL, crop_rect JSONB NULL, raw_ocr_latex TEXT NULL, confirmed_latex TEXT NOT NULL, equation_type ENUM('ODE_1ST','EXPLICIT_FN'), rhs_expression TEXT NOT NULL, params_json JSONB NOT NULL, view_config_json JSONB NOT NULL, snapshot_storage_key TEXT NOT NULL, title VARCHAR(160), created_at)`
 - `refresh_sessions (id UUID PK, user_id FK, token_hash UNIQUE, previous_hash, rotated_at, expires_at)`
@@ -29,6 +30,7 @@ Constraint crítica em `saved_graphs`: quando `source_attachment_id IS NOT NULL`
 Auth & Turmas:
 - `POST /auth/register`, `POST /auth/login` (`login` = SIAPE, matrícula ou e-mail), `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/signup`
 - Recuperação: `GET /auth/password-reset` (se está ativa), `POST /auth/password-reset` (sempre 202), `POST /auth/password-reset/confirm`
+- Rodadas: `GET`/`POST /classrooms/{id}/rounds`, `PUT`/`DELETE /rounds/{id}`. Enquanto o prazo não termina, envios, anexos, comentários e gráficos dos problemas só aparecem ao autor e ao professor (`services/access.py`)
 - Dúvidas: `GET /classrooms/{id}/conversations` (todas para o professor, só a própria para o aluno), `GET`/`POST .../{student_id}`, `POST .../{student_id}/read`
 - Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release`, `GET .../overview`, `PUT .../{aula}/{etapa}`, `PUT .../{aula}/{etapa}/feedback/{aluno}`
 - Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)

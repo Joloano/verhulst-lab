@@ -9,6 +9,7 @@ import io
 import math
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -25,6 +26,7 @@ from app.db.models import (
     Exercise,
     OwnerType,
     Role,
+    Round,
     Submission,
     SubmissionKind,
     User,
@@ -182,9 +184,30 @@ async def seed(db: AsyncSession, storage: StorageService) -> str | None:
 
     db.add_all(lesson_responses(classroom, *students))
 
+    now = datetime.now(UTC)
+    finished = Round(
+        id=uuid4(),
+        classroom_id=classroom.id,
+        title="Rodada 1",
+        focus="Equações separáveis",
+        deadline=now - timedelta(days=1),
+    )
+    current = Round(
+        id=uuid4(),
+        classroom_id=classroom.id,
+        title="Rodada 2",
+        focus="Equilíbrio, estabilidade e bifurcação",
+        deadline=now + timedelta(days=6),
+        meeting_at=now + timedelta(days=3),
+        meeting_place="Sala de estudos",
+    )
+    for item in (finished, current):
+        db.add(item)
+        await db.flush()
+    rounds = [finished.id, current.id, None]
     exercises = [
-        Exercise(id=uuid4(), classroom_id=classroom.id, author=professor, **data)
-        for data in EXERCISES
+        Exercise(id=uuid4(), classroom_id=classroom.id, author=professor, round_id=place, **data)
+        for data, place in zip(EXERCISES, rounds, strict=True)
     ]
     for exercise in exercises:
         db.add(exercise)
@@ -196,6 +219,8 @@ async def seed(db: AsyncSession, storage: StorageService) -> str | None:
             author=students[0],
             kind=SubmissionKind.INTERACTIVE,
             title="Peixes em um lago: minha solução",
+            created_at=now - timedelta(days=2),
+            theory_md="Equação separável e frações parciais.",
             steps_md="O crescimento é máximo em $P=K/2$, quando $t=\\frac{\\ln 9}{r}$.",
             equation_latex=LOGISTIC,
             params_json=EXERCISES[0]["default_params"],

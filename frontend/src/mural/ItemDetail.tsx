@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleHelp, Crop, FileText, FlaskConical, Pencil, Upload } from "lucide-react";
+import { ArrowLeft, CircleHelp, Lock, Presentation as Play, Crop, FileText, FlaskConical, Pencil, Upload } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { Attachment, FeedItem } from "../api/classrooms";
@@ -34,11 +34,12 @@ interface Props {
   onUpload: () => void;
   onAsk: () => void;
   onOpenInStudio: () => void;
+  onPresent: () => void;
   onOpenAttachment: (attachment: Attachment) => void;
 }
 
 export function ItemDetail(props: Props) {
-  const { item, canEdit, onBack, onEdit, onUpload, onAsk, onOpenInStudio, onOpenAttachment } = props;
+  const { item, canEdit, onBack, onEdit, onUpload, onAsk, onOpenInStudio, onPresent, onOpenAttachment } = props;
   const isExercise = item.type === "EXERCISE";
   const body = isExercise ? item.statement_md : item.steps_md;
   const latex = isExercise ? item.canonical_latex : item.equation_latex;
@@ -48,6 +49,14 @@ export function ItemDetail(props: Props) {
       <Button key="studio" variant="primary" onClick={onOpenInStudio}>
         <FlaskConical size={16} aria-hidden="true" />
         {isExercise ? "Resolver no Estúdio" : "Abrir no Estúdio"}
+      </Button>,
+    );
+  }
+  if (!isExercise && (latex || body)) {
+    actions.push(
+      <Button key="present" onClick={onPresent}>
+        <Play size={16} aria-hidden="true" />
+        Apresentar
       </Button>,
     );
   }
@@ -96,10 +105,28 @@ export function ItemDetail(props: Props) {
           </time>
           {!isExercise && item.visibility === "PRIVATE" && " (privado)"}
         </p>
+        {isExercise && item.round && (
+          <p className="mt-1 text-sm">
+            {item.round.title}, {item.round.is_open ? "aberta até" : "encerrada em"}{" "}
+            {formatDate(item.round.deadline)}
+          </p>
+        )}
+        {!isExercise && item.sealed_until && (
+          <p className="mt-1 flex items-center gap-1.5 text-sm">
+            <Lock size={14} aria-hidden="true" className="text-accent" />
+            Em sigilo: os colegas veem a partir de {formatDate(item.sealed_until)}
+          </p>
+        )}
         {actions.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{actions}</div>}
       </header>
       <div className="px-4 py-3">
         {latex && <MathView latex={latex} display />}
+        {!isExercise && item.theory_md && (
+          <div className="my-3 border-l-4 border-accent bg-surface-muted px-3 py-1">
+            <h3 className="pt-1 text-sm font-medium">Teoria utilizada</h3>
+            <Markdown source={item.theory_md} />
+          </div>
+        )}
         {body && <Markdown source={body} />}
         {item.attachments.length > 0 && (
           <ul aria-label="Anexos" className="mt-2 border-t border-border">

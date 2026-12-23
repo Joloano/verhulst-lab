@@ -77,7 +77,7 @@ test("professor entra, cria a turma e publica um exercício com PDF", async () =
 
   await professor.getByRole("tab", { name: "Mural" }).click();
   await professor.getByRole("button", { name: "Novo exercício" }).click();
-  await dialog.getByLabel("Título").fill("Lista 1");
+  await dialog.getByRole("textbox", { name: "Título" }).fill("Lista 1");
   // O professor escreve em um editor visual, sem código.
   const statement = dialog.getByRole("textbox", { name: "Enunciado" });
   await statement.click();
@@ -392,6 +392,69 @@ test("aluno tira uma dúvida em particular, e o professor responde", async () =>
   await expect(log).toContainText("lida");
 });
 
+test("na rodada, as soluções ficam em sigilo até o prazo e depois são apresentadas", async ({
+  browser,
+}) => {
+  await professor.getByRole("tab", { name: "Rodadas" }).click();
+  await professor.getByRole("button", { name: "Nova rodada" }).click();
+  const dialog = professor.getByRole("dialog");
+  await dialog.getByLabel("Teoria em foco").fill("Equações separáveis");
+  await dialog.getByLabel("Local ou link do encontro (opcional)").fill("Sala 1218");
+  await expectAccessible(professor);
+  await dialog.getByRole("button", { name: "Criar rodada" }).click();
+  await professor.getByRole("button", { name: "Adicionar problema" }).click();
+  await dialog.getByRole("textbox", { name: "Título" }).fill("Datar um fóssil");
+  await dialog.getByRole("textbox", { name: "Enunciado" }).click();
+  await professor.keyboard.type("Quando o animal morreu?");
+  await dialog.getByRole("button", { name: "Publicar exercício" }).click();
+  await expect(professor.getByText("Ainda sem entrega: Ana")).toBeVisible();
+  await expectAccessible(professor);
+
+  await student.getByRole("tab", { name: "Rodadas" }).click();
+  await expect(student.getByText(/Soluções em sigilo até/)).toBeVisible();
+  await student.getByRole("button", { name: "Resolver no Estúdio" }).click();
+  await student.getByLabel("Modelo").selectOption({ label: "Logística clássica" });
+  await student.getByRole("button", { name: "Explicar" }).click();
+  await student.getByRole("textbox", { name: "Passo 1, explicação" }).fill("Separei as variáveis.");
+  await student.getByRole("button", { name: "Publicar no mural" }).click();
+  const send = student.getByRole("dialog");
+  await send.getByLabel("Teoria utilizada").fill("Equação separável");
+  await expect(send.getByText(/Os colegas só veem a sua solução depois do prazo/)).toBeVisible();
+  await send.getByRole("button", { name: "Publicar", exact: true }).click();
+  await expect(student.getByText(/Em sigilo: os colegas veem a partir de/)).toBeVisible();
+
+  const context = await browser.newContext();
+  const peer = await context.newPage();
+  await register(peer, "Bruno", "Sou estudante", "20260009");
+  await peer.getByRole("button", { name: "Entrar com código" }).click();
+  await peer.getByLabel(/Código de convite/).fill(inviteCode);
+  await peer.getByRole("button", { name: "Entrar na turma" }).click();
+  await peer.getByRole("tab", { name: "Rodadas" }).click();
+  await expect(peer.getByText("Você ainda não entregou.")).toBeVisible();
+  await expect(peer.getByText("Ana")).toHaveCount(0);
+
+  await professor.reload();
+  await expect(professor.getByText(/^Ana/).first()).toBeVisible();
+  await professor.getByRole("button", { name: "Encerrar agora" }).click();
+  await dialog.getByRole("button", { name: "Encerrar e abrir soluções" }).click();
+  await expect(professor.getByText("Não entregaram: Bruno")).toBeVisible();
+
+  await peer.reload();
+  await peer.getByRole("button", { name: "Apresentar a solução de Ana" }).click();
+  const show = peer.getByRole("dialog");
+  await expect(show.getByRole("heading", { name: "O problema" })).toBeVisible();
+  await peer.keyboard.press("ArrowRight");
+  await expect(show.getByText("Equação separável")).toBeVisible();
+  await peer.keyboard.press("ArrowRight");
+  await expect(show.getByText("Separei as variáveis.")).toBeVisible();
+  await peer.keyboard.press("ArrowRight");
+  await expect(show.locator(".main-svg").first()).toBeVisible();
+  await expectAccessible(peer);
+  await peer.keyboard.press("Escape");
+  await expect(show).toHaveCount(0);
+  await context.close();
+});
+
 test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
   // Nome comprido e a aba Alunos: o caso mais largo.
   await professor.getByRole("button", { name: "Nova turma" }).click();
@@ -399,10 +462,10 @@ test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
   await dialog.getByLabel("Nome da turma").fill("Equações Diferenciais Ordinárias, turma da noite");
   await dialog.getByRole("button", { name: "Criar turma" }).click();
   await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
-  for (const width of [1024, 1455, 1456]) {
+  for (const width of [1024, 1535, 1536]) {
     await professor.setViewportSize({ width, height: 768 });
     expect((await professor.getByRole("banner").boundingBox())?.height).toBeLessThanOrEqual(52);
-    for (const name of ["Aulas", /Gráficos$/, /^Dúvidas/, "Alunos"]) {
+    for (const name of ["Aulas", "Rodadas", /Gráficos$/, /^Dúvidas/, "Alunos"]) {
       await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
     }
     await expect(professor.getByRole("button", { name: "Sair" })).toBeInViewport({ ratio: 1 });

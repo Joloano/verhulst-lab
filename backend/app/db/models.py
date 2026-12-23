@@ -1,5 +1,5 @@
 import enum
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -133,18 +133,42 @@ class ClassroomMember(Base):
     )
 
 
+class Round(Identified, Base):
+    """Problemas com o mesmo prazo. Até lá, ninguém vê a solução dos colegas."""
+
+    __tablename__ = "rounds"
+
+    classroom_id: Mapped[UUID] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(160))
+    # Parte da teoria que os problemas exercitam.
+    focus: Mapped[str] = mapped_column(String(300), default="")
+    deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    meeting_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    meeting_place: Mapped[str] = mapped_column(String(300), default="")
+
+    @property
+    def is_open(self) -> bool:
+        return self.deadline > datetime.now(UTC)
+
+
 class Exercise(Identified, Base):
     __tablename__ = "exercises"
     __table_args__ = (Index("ix_exercises_feed", "classroom_id", "created_at"),)
 
     classroom_id: Mapped[UUID] = mapped_column(ForeignKey("classrooms.id", ondelete="CASCADE"))
     author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    round_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("rounds.id", ondelete="SET NULL"), index=True
+    )
     title: Mapped[str] = mapped_column(String(160))
     statement_md: Mapped[str] = mapped_column(Text, default="")
     canonical_latex: Mapped[str | None] = mapped_column(Text)
     default_params: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+    round: Mapped[Round | None] = relationship(lazy="joined")
 
 
 class Submission(Identified, Base):
@@ -159,6 +183,8 @@ class Submission(Identified, Base):
     kind: Mapped[SubmissionKind] = mapped_column(Enum(SubmissionKind, name="submission_kind"))
     title: Mapped[str] = mapped_column(String(160))
     steps_md: Mapped[str] = mapped_column(Text, default="")
+    # Teoria que o aluno diz ter usado, em destaque na apresentação.
+    theory_md: Mapped[str] = mapped_column(Text, default="", server_default="")
     equation_latex: Mapped[str | None] = mapped_column(Text)
     params_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     visibility: Mapped[Visibility] = mapped_column(
@@ -166,6 +192,16 @@ class Submission(Identified, Base):
     )
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+    exercise: Mapped[Exercise | None] = relationship(lazy="joined")
+
+    @property
+    def round(self) -> Round | None:
+        return self.exercise.round if self.exercise else None
+
+    @property
+    def sealed_until(self) -> datetime | None:
+        """Prazo da rodada, enquanto os colegas ainda não podem ver o envio."""
+        return self.round.deadline if self.round and self.round.is_open else None
 
 
 class Attachment(Identified, Base):

@@ -31,6 +31,7 @@ from app.services.access import (
     check_exercise_in_classroom,
     member_classroom,
     readable_attachment,
+    visible_graphs,
     visible_submissions,
 )
 from app.services.math_parser import MathParseError, parse_equation
@@ -142,7 +143,7 @@ async def _visible_graphs(
         )
     )
     query = select(SavedGraph).where(
-        SavedGraph.classroom_id == classroom.id,
+        visible_graphs(user, classroom),
         SavedGraph.source_attachment_id.is_(None)
         | SavedGraph.source_attachment_id.not_in(hidden_sources),
     )
@@ -174,6 +175,11 @@ async def _readable_graph(
     classroom = await member_classroom(db, user, graph.classroom_id)
     if graph.source_attachment_id is not None:
         await readable_attachment(db, user, graph.source_attachment_id)
+    allowed = select(SavedGraph.id).where(
+        SavedGraph.id == graph_id, visible_graphs(user, classroom)
+    )
+    if await db.scalar(allowed) is None:
+        raise Forbidden("Este gráfico abre para a turma quando o prazo da rodada terminar.")
     return graph, classroom
 
 

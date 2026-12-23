@@ -7,11 +7,12 @@ import { Brand } from "../ui/Brand";
 import { Tabs } from "../ui/Tabs";
 import { InviteCode } from "./InviteCode";
 
-export type Section = "aulas" | "duvidas" | "mural" | "estudio" | "graficos" | "alunos";
+export type Section = "aulas" | "rodadas" | "duvidas" | "mural" | "estudio" | "graficos" | "alunos";
 
-// Entre 1024 e 1456 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
+// Entre 1024 e 1536 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
 const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
   { id: "aulas", label: "Aulas" },
+  { id: "rodadas", label: "Rodadas" },
   { id: "mural", label: "Mural" },
   { id: "estudio", label: "Estúdio" },
   {
@@ -96,9 +97,9 @@ export function TopBar(props: Props) {
             <InviteCode code={classroom.invite_code} />
           </>
         )}
-        <button type="button" onClick={onAddClassroom} className={barButton}>
+        <button type="button" title={addLabel} onClick={onAddClassroom} className={`${barButton} relative`}>
           <Plus size={16} aria-hidden="true" />
-          {addLabel}
+          <span className="lg:max-bar:sr-only">{addLabel}</span>
         </button>
       </div>
       <div className="order-2 min-w-0 lg:order-none">

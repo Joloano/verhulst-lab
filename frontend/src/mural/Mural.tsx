@@ -13,6 +13,7 @@ import {
 } from "../api/classrooms";
 import { DocumentViewer } from "../documents/DocumentViewer";
 import { seedFromGraph, seedFromItem, type StudioSeed } from "../studio/seed";
+import { Presentation } from "../rounds/Presentation";
 import { Button } from "../ui/Button";
 import { FormError } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
@@ -55,6 +56,7 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const [extra, setExtra] = useState<{ base: FeedPage; pages: FeedPage[] } | null>(null);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [presenting, setPresenting] = useState<string | null>(null);
   const more = useAction();
   const { data, error, loading, reload } = useResource(`${classroom.id}:${filter}`, () =>
     fetchFeed(classroom.id, filter),
@@ -168,6 +170,7 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
             canEdit={isOwner}
             onBack={() => setSelectedId(null)}
             onOpenInStudio={() => onOpenInStudio(seedFromItem(selected))}
+            onPresent={() => setPresenting(selected.id)}
             onOpenAttachment={setAttachment}
             onAsk={() => onAsk(selected.title)}
             onEdit={() =>
@@ -188,6 +191,18 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
           exerciseId={selected.type === "EXERCISE" ? selected.id : selected.exercise_id}
           onOpenInStudio={(graph) => onOpenInStudio(seedFromGraph(graph))}
           onClose={() => setAttachment(null)}
+        />
+      )}
+      {presenting && (
+        <Presentation
+          submissionId={presenting}
+          exercise={items.find(
+            (item): item is Exercise =>
+              item.type === "EXERCISE" &&
+              selected?.type === "SUBMISSION" &&
+              item.id === selected.exercise_id,
+          )}
+          onClose={() => setPresenting(null)}
         />
       )}
       {dialog?.type === "exercise" && (

@@ -35,6 +35,7 @@ from app.db.models import (
 )
 from app.services.access import (
     check_exercise_in_classroom,
+    check_round_in_classroom,
     member_classroom,
     owned_classroom,
     readable_attachment,
@@ -42,6 +43,7 @@ from app.services.access import (
     readable_submission,
 )
 from app.services.attachments import attachments_by_owner, commit_with_file
+from app.services.feed import comment_counts
 from app.services.math_parser import MathParseError, parse_equation
 from app.services.uploads import validate_upload
 
@@ -68,10 +70,12 @@ async def create_exercise(
     title: Annotated[Title, Form()],
     statement_md: Annotated[LongText, Form()] = "",
     canonical_latex: Annotated[OptionalLatex, Form()] = None,
+    round_id: Annotated[OptionalId, Form()] = None,
     default_params: Annotated[str, Form()] = "{}",
     file: Annotated[UploadFile | None, File()] = None,
 ) -> ExerciseOut:
     await owned_classroom(db, user, classroom_id)
+    await check_round_in_classroom(db, round_id, classroom_id)
     params = json_object(default_params)
     await check_latex(canonical_latex)
     if file:
@@ -81,6 +85,7 @@ async def create_exercise(
         id=uuid4(),
         classroom_id=classroom_id,
         author=user,
+        round_id=round_id,
         title=title,
         statement_md=statement_md,
         canonical_latex=canonical_latex,
@@ -95,7 +100,7 @@ async def create_exercise(
         owner_id=exercise.id,
         classroom_id=classroom_id,
     )
-    await db.refresh(exercise, ["created_at"])
+    await db.refresh(exercise, ["created_at", "round"])
     return exercise_out(exercise, attachments)
 
 
@@ -114,11 +119,13 @@ async def update_exercise(
     await owned_classroom(db, user, exercise.classroom_id)
     changes = payload.model_dump(exclude_unset=True)
     await check_latex(changes.get("canonical_latex"))
+    await check_round_in_classroom(db, changes.get("round_id"), exercise.classroom_id)
     for field, value in changes.items():
-        # Só a equação pode ser removida; nos demais campos, null significa "não mudar".
-        if value is not None or field == "canonical_latex":
+        # Só a equação e a rodada podem ser removidas; nos demais, null significa "não mudar".
+        if value is not None or field in ("canonical_latex", "round_id"):
             setattr(exercise, field, value)
     await db.commit()
+    await db.refresh(exercise, ["round"])
     attachments = await attachments_by_owner(db, [exercise.id])
     return exercise_out(exercise, attachments.get(exercise.id, []))
 
@@ -135,6 +142,7 @@ async def create_submission(
     title: Annotated[Title, Form()],
     exercise_id: Annotated[OptionalId, Form()] = None,
     steps_md: Annotated[LongText, Form()] = "",
+    theory_md: Annotated[LongText, Form()] = "",
     equation_latex: Annotated[OptionalLatex, Form()] = None,
     params_json: Annotated[str, Form()] = "{}",
     visibility: Annotated[Visibility, Form()] = Visibility.CLASS_FEED,
@@ -164,6 +172,7 @@ async def create_submission(
         kind=kind,
         title=title,
         steps_md=steps_md,
+        theory_md=theory_md,
         equation_latex=equation_latex,
         params_json=params,
         visibility=visibility,
@@ -177,8 +186,18 @@ async def create_submission(
         owner_id=submission.id,
         classroom_id=classroom_id,
     )
-    await db.refresh(submission, ["created_at"])
+    await db.refresh(submission, ["created_at", "exercise"])
     return submission_out(submission, attachments)
+
+
+@router.get("/submissions/{submission_id}")
+async def get_submission(submission_id: UUID, user: CurrentUser, db: Db) -> SubmissionOut:
+    submission = await readable_submission(db, user, submission_id)
+    attachments = await attachments_by_owner(db, [submission.id])
+    counts = await comment_counts(db, [submission.id])
+    return submission_out(
+        submission, attachments.get(submission.id, []), counts.get(submission.id, 0)
+    )
 
 
 @router.get("/submissions/{submission_id}/comments")

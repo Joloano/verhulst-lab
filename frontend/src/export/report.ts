@@ -7,6 +7,8 @@ export interface Report {
   title: string;
   statement: string;
   steps: string;
+  /** Teoria utilizada, informada ao publicar. */
+  theory?: string;
   latex: string;
   parameters: DiagnosticRow[];
   diagnostics: DiagnosticRow[];

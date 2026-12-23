@@ -3,7 +3,7 @@
 
 @theme {
   /* Largura em que a barra superior comporta os textos completos. */
-  --breakpoint-bar: 91rem;
+  --breakpoint-bar: 96rem;
 }
 
 @theme inline {
@@ -140,6 +140,11 @@
   .prose-notes ol {
     list-style: decimal;
     padding-left: 1.5rem;
+  }
+
+  /* Lida do fundo da sala. */
+  .presentation :is(.prose-notes, [role="img"]) {
+    font-size: 1.375rem;
   }
 
   .prose-notes svg {
