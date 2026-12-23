@@ -16,7 +16,8 @@ vi.hoisted(() => {
   vi.stubGlobal("location", { href: "http://localhost/" });
   vi.stubGlobal("fetch", async (url: string) => {
     const { readFile } = await import("node:fs/promises");
-    return new Response(await readFile(`.${new URL(url).pathname}`));
+    const { pathname } = new URL(url);
+    return new Response(await readFile(pathname.startsWith("/@fs/") ? pathname.slice(4) : `.${pathname}`));
   });
 });
 beforeAll(loadFonts);
@@ -40,7 +41,8 @@ async function textOf(document: ReactElement) {
       right = Math.max(right, Number(item.transform[4]) + item.width);
     }
   }
-  return { text: compact(words.join("")), right, source: buffer.toString("latin1") };
+  const raw = words.join(" ");
+  return { raw, text: compact(raw), right, source: buffer.toString("latin1") };
 }
 
 const PIXEL =
@@ -106,7 +108,22 @@ describe("o texto sai no PDF como foi escrito", () => {
     }
   });
 
-  it("não hifeniza pelas regras do inglês nem deixa um endereço longo sair da página", async () => {
+  it("um nome com acentos fica todo na mesma fonte", async () => {
+    const name = "Nguyễn Dvořák Šolín";
+    const named = { ...report, title: name, statement: `${name} **${name}** *${name}*`, steps: "" };
+    const { source } = await textOf(<ReportDocument report={named} chart={PIXEL} />);
+    expect(source).toContain("+Arimo-Bold");
+    expect(source).not.toContain("+DejaVu");
+  });
+
+  it("não hifeniza pelas regras do inglês, nem um trecho de código", async () => {
+    // Cabem duas por linha, e sobra espaço para um pedaço da terceira.
+    const code = `\`${"inconstitucionalissimamente_ ".repeat(9).trim()}\``;
+    const { raw } = await textOf(<ReportDocument report={{ ...report, steps: code }} chart={PIXEL} />);
+    expect(raw).not.toContain("-");
+  });
+
+  it("não deixa um endereço ou uma palavra longa sair da página", async () => {
     const url = `https://www.exemplo.edu.br/${"equacoes-diferenciais/".repeat(8)}`;
     const long: Report = {
       ...report,

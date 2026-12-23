@@ -5,34 +5,36 @@
  * A Arimo tem o desenho e as larguras da Helvetica e da Arial. O que falta nela, como ∇ e ∈, vem da
  * DejaVu Sans. O gerador escolhe a fonte letra por letra, na ordem da lista.
  */
+import greekItalic from "@fontsource/arimo/files/arimo-greek-400-italic.woff?url";
+import greek from "@fontsource/arimo/files/arimo-greek-400-normal.woff?url";
+import greekBold from "@fontsource/arimo/files/arimo-greek-700-normal.woff?url";
+import latinItalic from "@fontsource/arimo/files/arimo-latin-400-italic.woff?url";
+import latin from "@fontsource/arimo/files/arimo-latin-400-normal.woff?url";
+import latinBold from "@fontsource/arimo/files/arimo-latin-700-normal.woff?url";
+import latinExtItalic from "@fontsource/arimo/files/arimo-latin-ext-400-italic.woff?url";
+import latinExt from "@fontsource/arimo/files/arimo-latin-ext-400-normal.woff?url";
+import latinExtBold from "@fontsource/arimo/files/arimo-latin-ext-700-normal.woff?url";
+import vietnameseItalic from "@fontsource/arimo/files/arimo-vietnamese-400-italic.woff?url";
+import vietnamese from "@fontsource/arimo/files/arimo-vietnamese-400-normal.woff?url";
+import vietnameseBold from "@fontsource/arimo/files/arimo-vietnamese-700-normal.woff?url";
+import dejavu from "@fontsource/dejavu-sans/files/dejavu-sans-latin-400-normal.woff?url";
 import { Font } from "@react-pdf/renderer";
 
-const files = import.meta.glob<string>(
-  [
-    "/node_modules/@fontsource/arimo/files/arimo-{latin,latin-ext,greek,vietnamese}-{400-normal,700-normal,400-italic}.woff",
-    "/node_modules/@fontsource/dejavu-sans/files/dejavu-sans-latin-400-normal.woff",
-  ],
-  { query: "?url", import: "default", eager: true },
-);
-
-const registered = new Set<string>();
-function family(name: string): string {
-  if (registered.has(name)) return name;
-  const url = Object.entries(files).find(([path]) => path.endsWith(`/${name}.woff`))?.[1];
-  if (!url) throw new Error(`Fonte ausente: ${name}`);
-  Font.register({ family: name, src: new URL(url, location.href).href });
-  registered.add(name);
-  return name;
+function register(family: string, url: string): string {
+  Font.register({ family, src: new URL(url, location.href).href });
+  return family;
 }
 
-const stack = (style: "400-normal" | "700-normal" | "400-italic"): string[] => [
-  ...["latin", "latin-ext", "greek", "vietnamese"].map((script) => family(`arimo-${script}-${style}`)),
-  family("dejavu-sans-latin-400-normal"),
+const SYMBOLS = register("DejaVu Sans", dejavu);
+/** A Arimo vem em um arquivo por alfabeto. */
+const arimo = (style: string, files: string[]): string[] => [
+  ...files.map((url, i) => register(`Arimo ${style} ${i}`, url)),
+  SYMBOLS,
 ];
 
-export const SANS = stack("400-normal");
-export const BOLD = stack("700-normal");
-export const ITALIC = stack("400-italic");
+export const SANS = arimo("normal", [latin, latinExt, greek, vietnamese]);
+export const BOLD = arimo("negrito", [latinBold, latinExtBold, greekBold, vietnameseBold]);
+export const ITALIC = arimo("itálico", [latinItalic, latinExtItalic, greekItalic, vietnameseItalic]);
 export const MONO = ["Courier", ...SANS];
 
 // Sem isto, o gerador hifeniza pelas regras do inglês.
