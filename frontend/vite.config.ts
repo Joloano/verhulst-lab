@@ -14,6 +14,19 @@ export default defineConfig({
     strictPort: true,
     proxy: { "/api": process.env["API_URL"] ?? "http://localhost:8000" },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Separados: exibir fórmulas usa só o MathJax; o MathLive entra ao digitar.
+          groups: [
+            { name: "mathlive", test: /node_modules[\\/]mathlive/ },
+            { name: "mathjax", test: /node_modules[\\/]mathjax-full/ },
+          ],
+        },
+      },
+    },
+  },
   // A prévia usa as mesmas proteções da produção; assim os testes E2E rodam sob a CSP real.
   preview: { headers: securityHeaders },
   test: {

@@ -1,4 +1,4 @@
-import type * as PlotlyModule from "plotly.js-dist-min";
+import type * as PlotlyModule from "plotly.js-basic-dist-min";
 import { useEffect, useRef, useState } from "react";
 
 import type { Figure } from "./figure";
@@ -8,7 +8,7 @@ type Plotly = typeof PlotlyModule;
 let loading: Promise<Plotly> | null = null;
 /** O Plotly tem alguns megabytes; só é baixado quando há um gráfico. */
 export function loadPlotly(): Promise<Plotly> {
-  loading ??= import("plotly.js-dist-min").then(
+  loading ??= import("plotly.js-basic-dist-min").then(
     (module) => (module as { default?: unknown }).default as Plotly | undefined ?? module,
   );
   return loading;

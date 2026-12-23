@@ -6,7 +6,7 @@ import type { Exercise, Submission } from "./api/classrooms";
 import { session } from "./api/session";
 import { App } from "./App";
 
-vi.mock("plotly.js-dist-min", () => ({
+vi.mock("plotly.js-basic-dist-min", () => ({
   default: { react: vi.fn(), purge: vi.fn(), toImage: vi.fn(), relayout: vi.fn() },
 }));
 vi.mock("./math/MathField", () => ({
