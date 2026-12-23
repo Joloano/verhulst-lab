@@ -1,0 +1,77 @@
+import { type FormEvent, useState } from "react";
+
+import { createExercise, type Exercise, updateExercise } from "../api/classrooms";
+import { MathField } from "../math/MathField";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { Field, FormError, inputClass } from "../ui/form";
+import { useAction } from "../ui/hooks";
+import { ACCEPTED_FILES } from "./format";
+
+interface Props {
+  classroomId: string;
+  exercise?: Exercise | undefined;
+  onClose: () => void;
+  onSaved: (exercise: Exercise) => void;
+}
+
+export function ExerciseDialog({ classroomId, exercise, onClose, onSaved }: Props) {
+  const [latex, setLatex] = useState(exercise?.canonical_latex ?? "");
+  const { pending, error, run } = useAction();
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const file = form.get("file");
+    const draft = {
+      title: String(form.get("title") ?? ""),
+      statement_md: String(form.get("statement") ?? ""),
+      canonical_latex: latex,
+      file: file instanceof File && file.size > 0 ? file : null,
+    };
+    void run(async () => {
+      onSaved(
+        exercise
+          ? await updateExercise(exercise.id, draft)
+          : await createExercise(classroomId, draft),
+      );
+    });
+  }
+
+  return (
+    <Dialog title={exercise ? "Editar exercício" : "Novo exercício"} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Título">
+          <input
+            name="title"
+            required
+            maxLength={160}
+            defaultValue={exercise?.title}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="Enunciado" hint="Markdown, com fórmulas entre $ e $.">
+          <textarea
+            name="statement"
+            rows={6}
+            defaultValue={exercise?.statement_md}
+            className={inputClass}
+          />
+        </Field>
+        <div className="text-sm">
+          <span className="mb-1 block font-medium">Equação inicial (opcional)</span>
+          <MathField label="Equação inicial" value={latex} onChange={setLatex} />
+        </div>
+        {!exercise && (
+          <Field label="Anexo (opcional)" hint="PDF, PNG, JPEG ou WebP, até 15 MB.">
+            <input name="file" type="file" accept={ACCEPTED_FILES} className="text-sm" />
+          </Field>
+        )}
+        <FormError message={error} />
+        <Button type="submit" variant="primary" disabled={pending}>
+          {pending ? "Salvando…" : exercise ? "Salvar alterações" : "Publicar exercício"}
+        </Button>
+      </form>
+    </Dialog>
+  );
+}
