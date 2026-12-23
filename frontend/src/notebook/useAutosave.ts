@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { beforeSignOut } from "../api/account";
 import { ApiError, errorMessage } from "../api/client";
 import { fetchNotebook, type Notebook, saveNotebook } from "../api/notebooks";
 import { readDraft, useSavedDraft } from "../studio/draft";
@@ -184,6 +185,9 @@ export function useAutosave(userId: string, initial: Notebook) {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [pending]);
+
+  // Sem a sessão, a última frase ficaria só neste navegador, que pode ser o do laboratório.
+  useEffect(() => beforeSignOut(flush), [flush]);
 
   // Sair da tela antes do tempo não pode perder a última frase.
   useEffect(

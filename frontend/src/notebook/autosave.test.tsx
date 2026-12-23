@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { signOut } from "../api/account";
 import type { User } from "../api/classrooms";
 import type { Notebook } from "../api/notebooks";
 import { ToastRegion } from "../ui/toast";
@@ -64,7 +65,7 @@ beforeEach(() => {
         init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
       });
     }
-    if (init.method === "DELETE") return new Response(null, { status: 204 });
+    if (init.method === "DELETE" || path === "/auth/logout") return new Response(null, { status: 204 });
     if (init.method === "POST") {
       const sent = JSON.parse(String(init.body)) as { title: string; classroom_id: string | null };
       if (sent.classroom_id && !classrooms.includes(sent.classroom_id)) {
@@ -224,6 +225,28 @@ describe("com a rede ruim", () => {
     expect(screen.getByRole("dialog", { name: "O texto ainda não foi salvo" })).toBeInTheDocument();
     await click("Sair mesmo assim");
     expect(onBack).toHaveBeenCalledOnce();
+  });
+});
+
+describe("ao sair da conta", () => {
+  it("salva a última frase antes de a sessão terminar", async () => {
+    open();
+    type("Última frase.");
+    void signOut();
+    await wait(0);
+    expect(introduction()).toBe("Última frase.");
+    expect(requests).toEqual(["PUT /notebooks/n", "POST /auth/logout"]);
+  });
+
+  it("não prende a pessoa a uma rede parada", async () => {
+    open();
+    network = "parada";
+    type("Última frase.");
+    const left = vi.fn();
+    void signOut().then(left);
+    await wait(10_000);
+    expect(left).toHaveBeenCalledOnce();
+    expect(copies()).toHaveLength(1);
   });
 });
 
