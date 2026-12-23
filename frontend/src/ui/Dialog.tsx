@@ -1,0 +1,41 @@
+import { X } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
+
+interface Props {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+/** Diálogo modal nativo: prende o foco e fecha com Esc. Monte-o só enquanto aberto. */
+export function Dialog({ title, onClose, children }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      className="m-auto w-full max-w-lg border border-border bg-surface text-text backdrop:bg-text/30"
+    >
+      <div className="flex h-12 items-center justify-between border-b border-border px-4">
+        <h2 id={titleId} className="text-sm font-semibold">
+          {title}
+        </h2>
+        <button type="button" aria-label="Fechar" onClick={onClose} className="p-1 text-muted">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="p-4">{children}</div>
+    </dialog>
+  );
+}
