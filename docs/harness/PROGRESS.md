@@ -110,4 +110,4 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 - `gemini` contra a API real: os testes usam respostas HTTP simuladas.
 - `local_onnx` com o modelo real: só foi testado o aviso de dependência ausente.
 - Envio por SMTP a um provedor real: testado só com servidor simulado.
-- MinIO/R2 reais: o `S3Storage` foi testado com `moto`.
+- Cloudflare R2: o `S3Storage` foi validado com MinIO real, mas o R2 exige uma conta.
