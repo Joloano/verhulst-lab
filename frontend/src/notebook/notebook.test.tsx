@@ -76,7 +76,7 @@ beforeEach(() => {
 });
 
 it("salva sozinho, partindo sempre da última versão gravada", async () => {
-  render(<NotebookEditor user={user} initial={notebook} onBack={vi.fn()} />);
+  render(<NotebookEditor user={user} initial={notebook} onBack={vi.fn()} onOpen={vi.fn()} />);
   const field = screen.getByRole("textbox", { name: "Introdução" });
   await userEvent.type(field, " Mais.");
   expect(screen.getByText("Salvando…")).toBeInTheDocument();
@@ -90,7 +90,7 @@ it("salva sozinho, partindo sempre da última versão gravada", async () => {
 
 it("grava o que falta ao sair da tela", async () => {
   const view = render(
-    <NotebookEditor user={user} initial={notebook} onBack={vi.fn()} />,
+    <NotebookEditor user={user} initial={notebook} onBack={vi.fn()} onOpen={vi.fn()} />,
   );
   await userEvent.type(screen.getByRole("textbox", { name: "Introdução" }), "!");
   view.unmount();

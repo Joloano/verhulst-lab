@@ -16,7 +16,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 9 | Segurança, implantação e publicação | DONE |
 | 10 | Pendências registradas como issues (11 a 20) | IN_PROGRESS |
 | 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | DONE |
-| 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | IN_PROGRESS |
+| 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | DONE |
 
 ## Critérios de aceite
 
@@ -136,6 +136,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | A equação de um problema pronto fica só com o professor, por regra do servidor; a escrita por ele em um exercício próprio vai para a turma, salvo se desmarcar | No problema pronto, chegar à equação é a tarefa; no próprio, o professor a escreve para ser resolvida |
 | 2026-12-23 | Com a equação oculta, a solução exata e o diagnóstico esperam a solução do aluno conferir, ou o prazo | Equilíbrios, inflexão e período são perguntas dos enunciados. É um cuidado didático, não uma barreira: o Estúdio livre mostra tudo |
 | 2026-12-23 | O caderno pertence ao autor, e não à turma; as figuras têm a própria referência ao arquivo | O trabalho escrito dura mais que a turma, e a exportação não pode depender de um gráfico que alguém excluiu |
+| 2026-12-23 | O caderno guarda no navegador, por aba, o que não chegou ao servidor, e nunca grava por cima de uma versão mais nova | Rede instável e duas abas abertas são uso comum, e o texto precisa sobreviver às duas |
 
 ## Ainda não verificado
 

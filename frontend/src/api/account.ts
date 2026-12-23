@@ -27,9 +27,24 @@ export const requestPasswordReset = (login: string) =>
 export const confirmPasswordReset = (token: string, new_password: string) =>
   sendJson<void>("/auth/password-reset/confirm", { token, new_password });
 
+/** Quem clica em Sair não pode ficar preso a uma rede parada. */
+const SIGN_OUT_WAIT_MS = 5_000;
+const unfinished = new Set<() => Promise<unknown>>();
+
+/** Registra uma gravação que precisa terminar antes da sessão. Devolve a função que a retira. */
+export function beforeSignOut(task: () => Promise<unknown>): () => void {
+  unfinished.add(task);
+  return () => void unfinished.delete(task);
+}
+
 /** Encerra a sessão no servidor; sem rede, ao menos esquece o acesso neste navegador. */
 export async function signOut(): Promise<void> {
-  await request<void>("/auth/logout", { method: "POST" }).catch(() => undefined);
+  await Promise.race([
+    Promise.allSettled([...unfinished].map((task) => task())),
+    new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS)),
+  ]);
+  const signal = AbortSignal.timeout(SIGN_OUT_WAIT_MS);
+  await request<void>("/auth/logout", { method: "POST", signal }).catch(() => undefined);
   session.set(null);
 }
 

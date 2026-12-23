@@ -93,7 +93,7 @@ async def update(
 ) -> NotebookOut:
     notebook = await own_notebook(db, user, notebook_id)
     if notebook.updated_at != payload.base:
-        raise Conflict("Este caderno foi alterado em outra aba. Recarregue a página.")
+        raise Conflict("Este caderno foi alterado em outra aba ou aparelho.")
     content = payload.content
     dropped = await choose_images(db, notebook, [figure.graph_id for figure in content.figures])
     # Um gráfico excluído não impede de salvar o texto: a figura dele sai.
