@@ -1,5 +1,7 @@
 import math
+import re
 import time
+from pathlib import Path
 
 import pytest
 import sympy as sp
@@ -148,6 +150,48 @@ def test_applied_problems_have_exact_solutions(
         slope = (at(t + 1e-4) - at(t - 1e-4)) / 2e-4
         rate = _evaluate(parsed.rhs_expression, **{"t": t, dependent: at(t)}, **values)
         assert slope == pytest.approx(rate, rel=1e-5)
+
+
+@pytest.mark.parametrize(
+    ("latex", "variables", "expected"),
+    [
+        (r"x'' = -4x", ("x", "t"), "-4 * x"),
+        (r"\ddot{x} = -4x - 0,5\dot{x}", ("x", "t"), "-4 * x - 0.5 * x_dot"),
+        (r"\frac{d^2x}{dt^2} = -\frac{g}{L}\sin x", ("x", "t"), "-g / L * sin(x)"),
+        (r"\frac{d^{2} y}{d x^{2}} + y = 0", ("y", "x"), "-y"),
+        (
+            r"m\frac{d^2x}{dt^2}+b\frac{dx}{dt}+kx=F\cos\left(wt\right)",
+            ("x", "t"),
+            "F*cos(t*w)/m - b*x_dot/m - k*x/m",
+        ),
+        (r"mx^{\prime\prime}(t) = -kx(t) - bx^{\prime}(t)", ("x", "t"), "-b*x_dot/m - k*x/m"),
+    ],
+)
+def test_second_order_is_isolated(latex: str, variables: tuple[str, str], expected: str) -> None:
+    parsed = parse_equation(latex)
+    assert parsed.equation_type == "ODE_2ND"
+    assert (parsed.dependent_var, parsed.independent_var) == variables
+    assert parsed.rhs_expression == expected
+    names = {p.name for p in parsed.detected_parameters}
+    assert not names & {"x", "y", "t", "x_dot", "x_dot2"}
+
+
+@pytest.mark.parametrize(
+    "latex",
+    [r"(x'')^2 = x", r"x'' + y'' = 0", r"0 = x'' - x'' + x", "x''", "\ue002 = x"],
+)
+def test_second_order_that_cannot_be_isolated(latex: str) -> None:
+    with pytest.raises(MathParseError):
+        parse_equation(latex)
+
+
+def test_studio_models_match_what_the_parser_returns() -> None:
+    """O Estúdio reconhece um modelo pela expressão devolvida aqui, para explicar cada letra."""
+    source = (Path(__file__).parents[2] / "frontend/src/lab/presets.ts").read_text("utf-8")
+    models = re.findall(r'latex: String\.raw`(.+?)`,\s+rhs: "(.+?)"', source)
+    assert len(models) >= 14
+    for latex, rhs in models:
+        assert parse_equation(latex).rhs_expression == rhs
 
 
 MALICIOUS = [

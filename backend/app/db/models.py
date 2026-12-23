@@ -43,6 +43,7 @@ class OwnerType(enum.StrEnum):
 
 class EquationKind(enum.StrEnum):
     ODE_1ST = "ODE_1ST"
+    ODE_2ND = "ODE_2ND"
     EXPLICIT_FN = "EXPLICIT_FN"
 
 
