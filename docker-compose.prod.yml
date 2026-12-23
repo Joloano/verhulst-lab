@@ -1,0 +1,76 @@
+# Produção: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+name: verhulst-prod
+
+x-api: &api
+  build:
+    context: .
+    dockerfile: deploy/backend.Dockerfile
+  image: verhulst-lab-api
+  environment:
+    ENV: prod
+    DATABASE_URL: postgresql+asyncpg://verhulst:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@db/verhulst
+    JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET}
+    PROFESSOR_SIGNUP_CODE: ${PROFESSOR_SIGNUP_CODE:?defina PROFESSOR_SIGNUP_CODE}
+    ALLOWED_HOSTS: ${ALLOWED_HOSTS:?defina ALLOWED_HOSTS}
+    CORS_ORIGINS: "[]"
+    STORAGE_DIR: /srv/storage
+    OCR_PROVIDER: ${OCR_PROVIDER:-local_onnx}
+    GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: verhulst
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      POSTGRES_DB: verhulst
+    volumes: ["db_data:/var/lib/postgresql/data"]
+    # Sem `ports`: o banco só é alcançado pela API.
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U verhulst"]
+      interval: 5s
+      retries: 12
+
+  migrate:
+    <<: *api
+    command: ["alembic", "upgrade", "head"]
+    networks: [internal]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes: ["storage:/srv/storage"]
+    # `outbound` permite chamar o OCR externo, se configurado.
+    networks: [internal, outbound]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/frontend.Dockerfile
+    image: verhulst-lab-web
+    restart: unless-stopped
+    # Só na própria máquina: publique por um proxy com HTTPS.
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    networks: [internal, outbound]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      api: { condition: service_healthy }
+
+networks:
+  internal: { internal: true }
+  outbound:
+
+volumes:
+  db_data:
+  storage:
