@@ -35,6 +35,7 @@ def serve(server_url: str) -> None:
     # Fica em um lugar conhecido, para os testes abrirem os links recebidos.
     outbox = Path(tempfile.gettempdir()) / "verhulst-e2e-emails"
     shutil.rmtree(outbox, ignore_errors=True)
+    outbox.mkdir()
     with tempfile.TemporaryDirectory(prefix="verhulst-e2e-") as storage:
         # Definidas antes de importar a aplicação, que lê as configurações uma única vez.
         os.environ |= {
