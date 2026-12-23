@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import (
     AfterValidator,
+    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -189,7 +190,23 @@ class ClassroomOut(Out):
     professor: AuthorOut
 
 
+class RoundIn(BaseModel):
+    title: Title
+    focus: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+    deadline: AwareDatetime
+    meeting_at: AwareDatetime | None = None
+    meeting_place: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+
+
+class RoundRef(Out):
+    id: UUID
+    title: str
+    deadline: datetime
+    is_open: bool
+
+
 class ExercisePatch(BaseModel):
+    round_id: UUID | None = None
     title: Title | None = None
     statement_md: LongText | None = None
     canonical_latex: OptionalLatex = None
@@ -213,6 +230,7 @@ class ExerciseOut(BaseModel):
     statement_md: str
     canonical_latex: str | None
     default_params: dict[str, Any]
+    round: RoundRef | None
     attachments: list[AttachmentOut]
     created_at: datetime
 
@@ -226,9 +244,12 @@ class SubmissionOut(BaseModel):
     kind: SubmissionKind
     title: str
     steps_md: str
+    theory_md: str
     equation_latex: str | None
     params_json: dict[str, Any]
     visibility: Visibility
+    # Enquanto preenchido, só o autor e o professor veem o envio.
+    sealed_until: datetime | None
     attachments: list[AttachmentOut]
     comment_count: int
     created_at: datetime
@@ -237,6 +258,30 @@ class SubmissionOut(BaseModel):
 class FeedOut(BaseModel):
     items: list[Annotated[ExerciseOut | SubmissionOut, Field(discriminator="type")]]
     next_cursor: str | None
+
+
+class DeliveryOut(BaseModel):
+    submission_id: UUID
+    exercise_id: UUID
+    author: AuthorOut
+    title: str
+    kind: SubmissionKind
+    created_at: datetime
+    late: bool
+
+
+class RoundOut(RoundRef):
+    focus: str
+    meeting_at: datetime | None
+    meeting_place: str
+    exercises: list[ExerciseOut]
+    deliveries: list[DeliveryOut]
+
+
+class RoundsOut(BaseModel):
+    rounds: list[RoundOut]
+    # Só para o professor, que precisa saber quem ainda não entregou.
+    students: list[AuthorOut]
 
 
 class CommentIn(BaseModel):
@@ -308,6 +353,7 @@ def exercise_out(exercise: Exercise, attachments: list[Attachment]) -> ExerciseO
         statement_md=exercise.statement_md,
         canonical_latex=exercise.canonical_latex,
         default_params=exercise.default_params,
+        round=RoundRef.model_validate(exercise.round) if exercise.round else None,
         attachments=[AttachmentOut.model_validate(a) for a in attachments],
         created_at=exercise.created_at,
     )
@@ -324,9 +370,11 @@ def submission_out(
         kind=submission.kind,
         title=submission.title,
         steps_md=submission.steps_md,
+        theory_md=submission.theory_md,
         equation_latex=submission.equation_latex,
         params_json=submission.params_json,
         visibility=submission.visibility,
+        sealed_until=submission.sealed_until,
         attachments=[AttachmentOut.model_validate(a) for a in attachments],
         comment_count=comment_count,
         created_at=submission.created_at,

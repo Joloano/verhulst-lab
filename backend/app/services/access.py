@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, or_
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Forbidden, NotFound
@@ -12,6 +12,8 @@ from app.db.models import (
     ClassroomMember,
     Exercise,
     OwnerType,
+    Round,
+    SavedGraph,
     Submission,
     User,
     Visibility,
@@ -66,13 +68,48 @@ async def check_exercise_in_classroom(
         raise NotFound("Exercício não encontrado nesta turma.")
 
 
+async def check_round_in_classroom(
+    db: AsyncSession, round_id: UUID | None, classroom_id: UUID
+) -> None:
+    if round_id is None:
+        return
+    found = await db.get(Round, round_id)
+    if found is None or found.classroom_id != classroom_id:
+        raise NotFound("Rodada não encontrada nesta turma.")
+
+
+def sealed_exercises() -> Select[UUID]:
+    """Exercícios de rodadas abertas, cujas soluções ainda são sigilosas entre os alunos."""
+    return (
+        select(Exercise.id)
+        .join(Round, Round.id == Exercise.round_id)
+        .where(Round.deadline > func.now())
+    )
+
+
 def visible_submissions(user: User, classroom: Classroom) -> ColumnElement[bool]:
-    """Filtro SQL: envios privados só aparecem para o autor e o professor da turma."""
+    """Filtro SQL: envios privados ou de rodada aberta só aparecem ao autor e ao professor."""
     in_classroom = Submission.classroom_id == classroom.id
     if classroom.professor_id == user.id:
         return in_classroom
+    released = or_(
+        Submission.exercise_id.is_(None), Submission.exercise_id.not_in(sealed_exercises())
+    )
     return in_classroom & or_(
-        Submission.visibility == Visibility.CLASS_FEED, Submission.author_id == user.id
+        (Submission.visibility == Visibility.CLASS_FEED) & released,
+        Submission.author_id == user.id,
+    )
+
+
+def visible_graphs(user: User, classroom: Classroom) -> ColumnElement[bool]:
+    """Gráficos de colegas em uma rodada aberta entregariam parte da solução."""
+    in_classroom = SavedGraph.classroom_id == classroom.id
+    if classroom.professor_id == user.id:
+        return in_classroom
+    return in_classroom & or_(
+        SavedGraph.exercise_id.is_(None),
+        SavedGraph.exercise_id.not_in(sealed_exercises()),
+        SavedGraph.author_id.in_([user.id, classroom.professor_id]),
     )
 
 
@@ -81,12 +118,11 @@ async def readable_submission(db: AsyncSession, user: User, submission_id: UUID)
     if submission is None:
         raise NotFound("Envio não encontrado.")
     classroom = await member_classroom(db, user, submission.classroom_id)
-    if (
-        submission.visibility == Visibility.PRIVATE
-        and submission.author_id != user.id
-        and classroom.professor_id != user.id
-    ):
-        raise Forbidden("Este envio é privado.")
+    if user.id not in (submission.author_id, classroom.professor_id):
+        if submission.visibility == Visibility.PRIVATE:
+            raise Forbidden("Este envio é privado.")
+        if submission.sealed_until is not None:
+            raise Forbidden("Esta solução abre para a turma quando o prazo da rodada terminar.")
     return submission
 
 
