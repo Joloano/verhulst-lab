@@ -17,6 +17,7 @@
 - `attachments (id UUID PK, owner_type ENUM('EXERCISE','SUBMISSION'), owner_id UUID, classroom_id FK, original_filename, storage_key, mime_type, size_bytes, page_count INT NULL, created_at)`
 - `saved_graphs (id UUID PK, classroom_id FK, author_id FK, exercise_id FK NULLABLE, source_attachment_id FK NULLABLE, source_page_number INT NULL, crop_rect JSONB NULL, raw_ocr_latex TEXT NULL, confirmed_latex TEXT NOT NULL, equation_type ENUM('ODE_1ST','EXPLICIT_FN'), rhs_expression TEXT NOT NULL, params_json JSONB NOT NULL, view_config_json JSONB NOT NULL, snapshot_storage_key TEXT NOT NULL, title VARCHAR(160), created_at)`
 - `refresh_sessions (id UUID PK, user_id FK, token_hash UNIQUE, previous_hash, rotated_at, expires_at)`
+- `rate_limits (key PK, hits, expires_at)`: `key` é um hash, porque a chave pode conter IP ou matrícula
 - `password_resets (id UUID PK, user_id FK, token_hash UNIQUE, account_state, expires_at, created_at)`
 - `activity_responses (classroom_id FK, user_id FK, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, lesson, step))`
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`

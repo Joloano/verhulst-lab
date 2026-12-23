@@ -87,7 +87,7 @@ def _client_ip(request: Request) -> str:
 
 async def _check_password(request: Request, user: User, password: str) -> None:
     """Confirma quem está no teclado antes de uma mudança sensível, com limite de tentativas."""
-    request.app.state.login_limiter.check(f"conta:{user.id}")
+    await request.app.state.login_limiter.check(f"conta:{user.id}")
     if not await asyncio.to_thread(verify_password, password, user.password_hash):
         raise Invalid("Senha atual incorreta.")
 
@@ -103,7 +103,7 @@ async def register(
     request: Request, payload: RegisterIn, response: Response, db: Db, settings: AppSettings
 ) -> TokensOut:
     ip = _client_ip(request)
-    request.app.state.register_limiter.check(ip)
+    await request.app.state.register_limiter.check(ip)
     expected = settings.professor_signup_code.get_secret_value()
     if payload.role == Role.PROFESSOR and expected:
         # Comparação em tempo constante, para o código não ser descoberto aos poucos.
@@ -138,9 +138,9 @@ async def login(
     ip = _client_ip(request)
     account = payload.login.strip().lower()
     # Por IP, contra testar muitas contas; por conta, contra um ataque vindo de muitos IPs.
-    request.app.state.login_ip_limiter.check(ip)
-    request.app.state.login_limiter.check(f"{ip}:{account}")
-    request.app.state.login_account_limiter.check(account)
+    await request.app.state.login_ip_limiter.check(ip)
+    await request.app.state.login_limiter.check(f"{ip}:{account}")
+    await request.app.state.login_account_limiter.check(account)
     user = await find_by_login(db, payload.login)
     stored = user.password_hash if user else None
     valid = await asyncio.to_thread(verify_password, payload.password, stored)
@@ -192,8 +192,8 @@ async def request_password_reset(
     if request.app.state.email is None:
         raise ServiceUnavailable("A recuperação por e-mail não está configurada.")
     ip = _client_ip(request)
-    request.app.state.reset_ip_limiter.check(ip)
-    request.app.state.reset_account_limiter.check(f"login:{payload.login.strip().lower()}")
+    await request.app.state.reset_ip_limiter.check(ip)
+    await request.app.state.reset_account_limiter.check(f"login:{payload.login.strip().lower()}")
     tasks.add_task(_send_reset, request.app, payload.login, ip)
 
 
@@ -206,7 +206,7 @@ async def _send_reset(app: FastAPI, login: str, ip: str) -> None:
             return
         try:
             # A mesma conta pode ser pedida por SIAPE, matrícula ou e-mail.
-            app.state.reset_account_limiter.check(f"user:{user.id}")
+            await app.state.reset_account_limiter.check(f"user:{user.id}")
         except TooManyRequests:
             audit("password_reset.limited", ip=ip, user_id=user.id)
             return
@@ -226,7 +226,7 @@ async def _send_reset(app: FastAPI, login: str, ip: str) -> None:
 @router.post("/password-reset/confirm", status_code=204)
 async def confirm_password_reset(request: Request, payload: PasswordResetIn, db: Db) -> None:
     ip = _client_ip(request)
-    request.app.state.login_ip_limiter.check(ip)
+    await request.app.state.login_ip_limiter.check(ip)
     user = await reset_password(db, payload.token, payload.new_password)
     audit("password_reset.done", user_id=user.id, ip=ip)
 

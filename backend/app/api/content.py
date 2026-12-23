@@ -75,7 +75,7 @@ async def create_exercise(
     params = json_object(default_params)
     await check_latex(canonical_latex)
     if file:
-        request.app.state.upload_limiter.check(str(user.id))
+        await request.app.state.upload_limiter.check(str(user.id))
     upload = await validate_upload(file, settings.max_upload_mb) if file else None
     exercise = Exercise(
         id=uuid4(),
@@ -145,7 +145,7 @@ async def create_submission(
     params = json_object(params_json)
     await check_latex(equation_latex)
     if file:
-        request.app.state.upload_limiter.check(str(user.id))
+        await request.app.state.upload_limiter.check(str(user.id))
     upload = await validate_upload(file, settings.max_upload_mb) if file else None
     if kind == SubmissionKind.INTERACTIVE:
         if equation_latex is None:

@@ -81,6 +81,17 @@ class RefreshSession(Identified, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class RateLimit(Base):
+    """Tentativas na janela atual de cada limite."""
+
+    __tablename__ = "rate_limits"
+
+    # Hash do nome do limite com a chave.
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    hits: Mapped[int]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class PasswordReset(Identified, Base):
     """Link de recuperação ainda não usado; some ao trocar a senha."""
 

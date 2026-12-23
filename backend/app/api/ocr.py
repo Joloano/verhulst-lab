@@ -32,7 +32,7 @@ async def read_equation(
     x_mock_latex: Annotated[str | None, Header()] = None,
     x_mock_confidence: Annotated[float, Header(ge=0, le=1)] = 0.99,
 ) -> OCROut:
-    request.app.state.ocr_limiter.check(str(user.id))
+    await request.app.state.ocr_limiter.check(str(user.id))
     file = await validate_upload(image, settings.max_upload_mb)
     if not file.mime_type.startswith("image/"):
         raise Invalid("Envie o recorte como imagem.")
