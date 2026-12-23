@@ -20,6 +20,10 @@ export interface MathFieldProps {
 
 /** Atalhos que trocariam uma conta comum: em `v = gt`, `gt` viraria `>`; `dt` ganharia outro `d`. */
 const UNWANTED = new Set(["gt", "lt", "dx", "dy", "dt"]);
+/** Funções com o nome usado no Brasil. Sem isto, `sen u` seria um produto de letras. */
+const BRAZILIAN = Object.fromEntries(
+  ["sen", "arcsen", "senh", "tgh", "cossec"].map((name) => [name, `\\operatorname{${name}}`]),
+);
 
 const PALETTE = [
   { label: "Fração", face: "a⁄b", latex: String.raw`\frac{#@}{#?}` },
@@ -62,9 +66,8 @@ export default function MathLiveField(props: MathFieldProps) {
     };
     element.addEventListener("keydown", handleKey);
     host.current?.append(element);
-    element.inlineShortcuts = Object.fromEntries(
-      Object.entries(element.inlineShortcuts).filter(([typed]) => !UNWANTED.has(typed)),
-    );
+    const known = Object.entries(element.inlineShortcuts).filter(([typed]) => !UNWANTED.has(typed));
+    element.inlineShortcuts = { ...Object.fromEntries(known), ...BRAZILIAN };
     field.current = element;
     if (focusFirst.current) element.focus();
     return () => {

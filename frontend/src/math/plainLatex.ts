@@ -18,6 +18,9 @@ const COMMANDS: Readonly<Record<string, string>> = {
   lrArr: "\\Leftrightarrow",
   biconditional: "\\leftrightarrow",
   roundimplies: "\\Rightarrow",
+  // Comuns em textos brasileiros; no LaTeX, dependem do pacote de idioma.
+  sen: "\\operatorname{sen}",
+  tg: "\\operatorname{tg}",
 };
 const OWN_COMMAND = new RegExp(`\\\\(${Object.keys(COMMANDS).join("|")})(?![A-Za-z])( *)`, "g");
 const SECOND_PRIME = /\^\s*(?:\{\s*\\doubleprime\s*\}|\\doubleprime(?![A-Za-z]))/g;

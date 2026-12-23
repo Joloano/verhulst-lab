@@ -240,6 +240,7 @@ test("contas digitadas no teclado chegam formatadas à turma", async () => {
     { keys: ["x''=-4x"], latex: "x''=-4x" },
     { keys: ["y=2ee^t"], latex: "y=2e^{t}" },
     { keys: ["v=gt"], latex: "v=gt" },
+    { keys: ["x=2sen 3t+tg t"], latex: String.raw`x=2\operatorname{sen}3t+\operatorname{tg}t` },
   ];
   for (const [i, { keys }] of typed.entries()) {
     await student.getByRole("button", { name: "Digitar conta" }).click();
@@ -250,6 +251,15 @@ test("contas digitadas no teclado chegam formatadas à turma", async () => {
       else await student.keyboard.type(key, { delay: 20 });
     }
   }
+  // A equação do pêndulo, como se escreve em aula: só `g` é parâmetro.
+  const equation = student.locator('math-field[aria-label="Equação"]');
+  await equation.click();
+  await expectTyping(equation);
+  await student.keyboard.press("Control+a");
+  await student.keyboard.type("u''=-gsen u", { delay: 20 });
+  await expect(student.getByRole("slider", { name: "g", exact: true })).toBeVisible();
+  await expect(student.getByRole("slider", { name: "s", exact: true })).toHaveCount(0);
+
   await student.getByRole("button", { name: "Publicar no mural" }).click();
   const dialog = student.getByRole("dialog");
   await dialog.getByLabel("Título").fill("Contas no teclado");

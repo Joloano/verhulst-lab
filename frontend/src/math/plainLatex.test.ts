@@ -20,6 +20,7 @@ describe("comandos próprios do editor de contas", () => {
     [raw`\alpha\differentialD t`, raw`\alpha dt`],
     [raw`x\larr y`, raw`x\leftarrow y`],
     [raw`\operatorname{\mathrm{tg}}\left(t\right)`, raw`\operatorname{tg}\left(t\right)`],
+    [raw`\sen x+\tg^2x`, raw`\operatorname{sen}x+\operatorname{tg}^2x`],
     // LaTeX comum passa intacto.
     [raw`\frac{d^{2}x}{dt^{2}}+\delta x=\exp t`, raw`\frac{d^{2}x}{dt^{2}}+\delta x=\exp t`],
   ])("%s", (own, plain) => {

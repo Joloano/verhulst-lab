@@ -34,10 +34,40 @@ from tests.conftest import Register
         (r"y' = a-(b-y)", "a - (b - y)"),
         (r"y' = \frac{1}{2}|y-1|", "1 / 2 * abs(y - 1)"),
         (r"y' = K_{max} y", "K_max * y"),
+        # Seno e tangente como em sala de aula, com e sem parênteses.
+        (r"u'' = -\frac{g}{L} sen u", "-g / L * sin(u)"),
+        (r"y(t) = tg(t)", "tan(t)"),
+        (r"x(t) = \frac{t}{4} sen(2t)", "t / 4 * sin(2 * t)"),
+        (r"y = A\operatorname{sen}wx + \operatorname{tg}^2x", "A * sin(w * x) + tan(x)^2"),
+        (r"y = \sen x\cdot\mathrm{tg}\left(2x\right)", "sin(x) * tan(2 * x)"),
+        (r"y = \operatorname{\mathrm{sen}}\left(x\right)", "sin(x)"),
     ],
 )
 def test_normalizes_supported_notation(latex: str, expected: str) -> None:
     assert parse_equation(latex).rhs_expression == expected
+
+
+@pytest.mark.parametrize(
+    ("latex", "message"),
+    [
+        ("u'' = -senu", "“senu” parece ter a função sen"),
+        ("y = 2cost", "“cost” parece ter a função cos"),
+        ("y = rlnx", "“rlnx” parece ter a função ln"),
+        ("y = Asen(wx)", "“Asen” parece ter a função sen"),
+        ("y = arcsenx", "Função não permitida: arcsen."),
+        (r"y = \operatorname{senh}(x)", "Função não permitida: senh."),
+        (r"v = \operatorname{tg}", "Falta o argumento da função"),
+        (r"y = \sin + 1", "Falta o argumento da função"),
+    ],
+)
+def test_letters_that_look_like_a_function_are_not_a_product(latex: str, message: str) -> None:
+    with pytest.raises(MathParseError, match=re.escape(message)):
+        parse_equation(latex)
+
+
+@pytest.mark.parametrize("product", ["mgt", "rKt", "abe", "xet", "kmP", "LCt", "text"])
+def test_ordinary_products_are_still_products(product: str) -> None:
+    assert parse_equation(f"y = {product}").rhs_expression == " * ".join(product)
 
 
 def test_detects_variables_type_and_ordered_parameters() -> None:

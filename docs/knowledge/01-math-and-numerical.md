@@ -54,6 +54,8 @@ Pipeline em `backend/app/services/math_parser.py`:
 1. Normalização prévia: mapear `\frac{dP}{dt}`, `P'(t)`, `\dot{P}`, `\frac{dy}{dx}` para formato canônico de derivada; rejeitar macros perigosas ou comandos não matemáticos.
 2. Parsing via `sympy.parsing.latex` (ou fallback regex estruturado -> `parse_expr` com `evaluate=True` e `local_dict` estrito).
 3. Whitelist única permitida: `+ - * / ^`, `sin, cos, tan, exp, ln, log, sqrt, abs, pi, e`. Qualquer outra função/símbolo malicioso retorna HTTP 422 com erro explicativo.
+   - `sen` e `tg` valem o mesmo que `sin` e `tan`; a expressão devolvida usa sempre `sin` e `tan`.
+   - Letras seguidas são um produto, exceto quando contêm o nome de uma função: `senu` retorna 422 com a explicação, em vez de virar s·e·n·u.
 4. Classificação do output JSON:
    - `equation_type`: `"ODE_1ST" | "EXPLICIT_FN"`
    - `dependent_var`: ex. `"P"` ou `"y"`
