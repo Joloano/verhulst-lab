@@ -1,16 +1,15 @@
-import { lazy, useEffect } from "react";
+import { useEffect } from "react";
 
 import type { Classroom, User } from "../api/classrooms";
 import { Button } from "../ui/Button";
 import { useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
+import { lazyPage } from "../ui/parts";
 import type { StudioSeed } from "./seed";
 import { loadWork, localSeed, parseStudioPath, type RemoteSource, type StudioSource } from "./source";
 
-const Studio = lazy(() => import("./Studio").then((m) => ({ default: m.Studio })));
-const FieldStudio = lazy(() =>
-  import("../field/FieldStudio").then((m) => ({ default: m.FieldStudio })),
-);
+const Studio = lazyPage("estudio", async () => (await import("./Studio")).Studio);
+const FieldStudio = lazyPage("campo", async () => (await import("../field/FieldStudio")).FieldStudio);
 
 interface CommonProps {
   user: User;

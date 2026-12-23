@@ -28,6 +28,12 @@ vi.mock("./math/MathField", () => ({
   ),
 }));
 
+vi.mock("./library/Library", () => ({
+  Library: () => {
+    throw new Error("falha proposital");
+  },
+}));
+
 const professor = { id: "p", name: "Helena", role: "PROFESSOR" as const };
 const student = { id: "s", name: "Ana", role: "STUDENT" as const, email: "ana@example.com", registration: "20260001", must_change_password: false, created_by_id: null  };
 const classroom = {
@@ -95,6 +101,18 @@ it("entra com e-mail e senha e mostra o mural da turma", async () => {
   expect(await screen.findByRole("button", { name: /Lista 1/ })).toBeInTheDocument();
   expect(screen.getByText("EDO-7K2M")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Novo exercício" })).not.toBeInTheDocument();
+});
+
+it("a falha de uma aba não derruba a barra nem as outras abas", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  signIn();
+  render(<App />);
+  await userEvent.click(await screen.findByRole("tab", { name: /Gráficos$/ }));
+  expect(await screen.findByText(/Esta parte parou de funcionar/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Recarregar a página" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("tab", { name: "Mural" }));
+  expect(await screen.findByRole("button", { name: /Lista 1/ })).toBeInTheDocument();
+  expect(screen.queryByText(/parou de funcionar/)).not.toBeInTheDocument();
 });
 
 it("renova a sessão expirada e repete a requisição", async () => {
