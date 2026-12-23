@@ -2,6 +2,8 @@ import { MathfieldElement } from "mathlive";
 import "mathlive/fonts.css";
 import { useEffect, useRef } from "react";
 
+import { plainLatex } from "./plainLatex";
+
 MathfieldElement.fontsDirectory = null;
 MathfieldElement.soundsDirectory = null;
 
@@ -15,6 +17,9 @@ export interface MathFieldProps {
   /** Botões para montar frações, raízes e integrais sem conhecer LaTeX. */
   palette?: boolean;
 }
+
+/** Atalhos que trocariam uma conta comum: em `v = gt`, `gt` viraria `>`; `dt` ganharia outro `d`. */
+const UNWANTED = new Set(["gt", "lt", "dx", "dy", "dt"]);
 
 const PALETTE = [
   { label: "Fração", face: "a⁄b", latex: String.raw`\frac{#@}{#?}` },
@@ -43,7 +48,7 @@ export default function MathLiveField(props: MathFieldProps) {
   useEffect(() => {
     const element = new MathfieldElement();
     element.className = "math-field";
-    const handleInput = () => emit.current(element.value);
+    const handleInput = () => emit.current(plainLatex(element.value));
     element.addEventListener("input", handleInput);
     // Diálogos modais ficam na camada superior: fora deles, o teclado virtual não aparece.
     const placeKeyboard = () => {
@@ -57,6 +62,9 @@ export default function MathLiveField(props: MathFieldProps) {
     };
     element.addEventListener("keydown", handleKey);
     host.current?.append(element);
+    element.inlineShortcuts = Object.fromEntries(
+      Object.entries(element.inlineShortcuts).filter(([typed]) => !UNWANTED.has(typed)),
+    );
     field.current = element;
     if (focusFirst.current) element.focus();
     return () => {
@@ -71,7 +79,7 @@ export default function MathLiveField(props: MathFieldProps) {
   useEffect(() => {
     const element = field.current;
     // Só escreve quando a mudança vem de fora, para não mover o cursor de quem digita.
-    if (element && element.value !== value) {
+    if (element && plainLatex(element.value) !== value) {
       element.setValue(value, { silenceNotifications: true });
     }
   }, [value]);
@@ -95,7 +103,7 @@ export default function MathLiveField(props: MathFieldProps) {
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => {
                 field.current?.insert(item.latex, { focus: true, selectionMode: "placeholder" });
-                emit.current(field.current?.value ?? "");
+                emit.current(plainLatex(field.current?.value ?? ""));
               }}
               className="num relative h-8 min-w-9 rounded border border-border bg-surface px-2 text-sm hover:border-accent hover:bg-surface-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             >

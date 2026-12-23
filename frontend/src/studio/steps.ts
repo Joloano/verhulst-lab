@@ -1,3 +1,5 @@
+import { plainLatex } from "../math/plainLatex";
+
 /** Passos da resolução como blocos. São guardados em Markdown, com as contas entre `$$`. */
 export interface Step {
   id: number;
@@ -15,9 +17,12 @@ export function parseSteps(source: string): Step[] {
     .filter((step) => step.value !== "");
 }
 
-/** Lacunas não preenchidas do editor não existem fora dele. */
+/** Conta como ela é guardada: sem comandos do editor nem lacunas não preenchidas. */
 export const cleanLatex = (latex: string) =>
-  latex.replace(/\\placeholder(?:\[[^\]]*\])?\{[^{}]*\}/g, "{}").replaceAll("$", "").trim();
+  plainLatex(latex)
+    .replace(/\\placeholder(?:\[[^\]]*\])?\{[^{}]*\}/g, "{}")
+    .replaceAll("$", "")
+    .trim();
 
 export const serializeSteps = (steps: readonly Step[]): string =>
   steps

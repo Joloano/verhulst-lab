@@ -6,6 +6,8 @@ import { TeX } from "mathjax-full/js/input/tex.js";
 import { mathjax } from "mathjax-full/js/mathjax.js";
 import { SVG } from "mathjax-full/js/output/svg.js";
 
+import { plainLatex } from "./plainLatex";
+
 const adaptor = liteAdaptor();
 RegisterHTMLHandler(adaptor);
 
@@ -26,7 +28,7 @@ export interface MathSvg {
 
 /** `null` quando o MathJax não entende o LaTeX. */
 export function latexToSvg(latex: string, display = true): MathSvg | null {
-  const container = mathDocument.convert(latex, { display }) as LiteElement;
+  const container = mathDocument.convert(plainLatex(latex), { display }) as LiteElement;
   const root = adaptor.firstChild(container) as LiteElement;
   const markup = adaptor.outerHTML(root);
   if (markup.includes("data-mjx-error")) return null;
