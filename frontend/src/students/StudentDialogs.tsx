@@ -177,9 +177,10 @@ export function RemoveStudentDialog({
   return (
     <Dialog title="Remover da turma" onClose={onClose}>
       <p className="mb-4 text-sm">
-        {student.name} perde o acesso à turma. O que já publicou continua no mural.
+        {student.name} perde o acesso à turma. O que já publicou continua no mural, e os cadernos de
+        pesquisa continuam com quem os escreveu.
         {student.managed &&
-          " Se não publicou nada nem está em outra turma, a conta também é excluída, sem volta."}
+          " Se não publicou nada, não tem caderno nem está em outra turma, a conta também é excluída, sem volta."}
       </p>
       <FormError message={error} />
       <div className="mt-4 flex flex-wrap gap-2">

@@ -1,13 +1,14 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Classroom, Submission, User } from "../api/classrooms";
-import type { Notebook } from "../api/notebooks";
+import type { Notebook, NotebookRef } from "../api/notebooks";
 import { markdownToDoc } from "../writing/richMarkdown";
 import { draftFromSubmission } from "./fromSubmission";
 import { markdownToLatex, notebookToLatex } from "./latex";
 import { NotebookEditor } from "./NotebookEditor";
+import { Notebooks } from "./Notebooks";
 import { citation, LIBRARY, sortReferences, uncited } from "./structure";
 
 vi.mock("../writing/RichText", () => ({
@@ -22,10 +23,10 @@ vi.mock("../writing/RichText", () => ({
 vi.mock("plotly.js-basic-dist-min", () => ({ default: {} }));
 
 const user = { id: "s", name: "Ana", role: "STUDENT" } as User;
-const classroom = { id: "c", title: "EDO", professor: { id: "p" } } as Classroom;
 const [allevato = "", boyce = "", , , solin = "", zill = ""] = LIBRARY;
 const notebook: Notebook = {
   id: "n", title: "Datação & decaimento", author: user, shared: false, feedback: "",
+  classroom: { id: "c", title: "EDO I" }, figure_titles: { g: "Meia-vida" },
   updated_at: "2026-12-23T12:00:00Z",
   content: {
     sections: { abstract: "Um resumo.", introduction: "Segundo Zill, $N'=-kN$ vale 100%." },
@@ -75,12 +76,12 @@ beforeEach(() => {
 });
 
 it("salva sozinho, partindo sempre da última versão gravada", async () => {
-  render(<NotebookEditor user={user} classroom={classroom} initial={notebook} onBack={vi.fn()} />);
+  render(<NotebookEditor user={user} initial={notebook} onBack={vi.fn()} />);
   const field = screen.getByRole("textbox", { name: "Introdução" });
   await userEvent.type(field, " Mais.");
   expect(screen.getByText("Salvando…")).toBeInTheDocument();
   await waitFor(() => expect(screen.getByText("Salvo")).toBeInTheDocument(), { timeout: 4000 });
-  await userEvent.click(screen.getByLabelText(/Deixar o professor ler/));
+  await userEvent.click(screen.getByLabelText(/Deixar o professor de EDO I ler/));
   await waitFor(() => expect(saved).toHaveLength(2), { timeout: 4000 });
   expect(saved.map((s) => (s as unknown as { base: string }).base)).toEqual([notebook.updated_at, "v1"]);
   expect(saved[1]?.shared).toBe(true);
@@ -89,9 +90,53 @@ it("salva sozinho, partindo sempre da última versão gravada", async () => {
 
 it("grava o que falta ao sair da tela", async () => {
   const view = render(
-    <NotebookEditor user={user} classroom={classroom} initial={notebook} onBack={vi.fn()} />,
+    <NotebookEditor user={user} initial={notebook} onBack={vi.fn()} />,
   );
   await userEvent.type(screen.getByRole("textbox", { name: "Introdução" }), "!");
   view.unmount();
   await waitFor(() => expect(saved).toHaveLength(1));
 });
+
+describe("lista de cadernos", () => {
+  const ref = (change: Partial<NotebookRef>): NotebookRef => ({ ...notebook, ...change });
+  let created: unknown;
+
+  beforeEach(() => {
+    created = null;
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+      if (init.method === "POST") {
+        created = JSON.parse(String(init.body));
+        return Response.json({ ...notebook, title: "Novo", classroom: null }, { status: 201 });
+      }
+      return Response.json(
+        input.endsWith("/classrooms/c/notebooks")
+          ? [ref({ id: "x", title: "Da Ana", shared: true })]
+          : [ref({ title: "Fóssil", classroom: null }), ref({ id: "m", title: "Lago", shared: true })],
+      );
+    });
+  });
+
+  it("abre e começa cadernos sem estar em nenhuma turma", async () => {
+    render(<Notebooks user={user} classroom={null} />);
+    const mine = screen.getByRole("region", { name: "Seus trabalhos" });
+    expect(await within(mine).findByText(/^Sem turma, alterado em/)).toBeInTheDocument();
+    expect(within(mine).getByText(/^EDO I, .*compartilhado com o professor$/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Compartilhados/ })).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Título do novo trabalho"), "Novo");
+    await userEvent.click(screen.getByRole("button", { name: "Começar um trabalho" }));
+    expect(await screen.findByText(/não está em nenhuma turma: só você o lê/)).toBeInTheDocument();
+    expect(created).toEqual({ title: "Novo", classroom_id: null });
+    expect(screen.queryByLabelText(/Deixar o professor/)).not.toBeInTheDocument();
+  });
+
+  it("separa os trabalhos do professor dos que a turma compartilhou", async () => {
+    const helena = { ...user, id: "p", role: "PROFESSOR" } as User;
+    const classroom = { id: "c", title: "EDO I", professor: helena } as unknown as Classroom;
+    render(<Notebooks user={helena} classroom={classroom} />);
+    const shared = screen.getByRole("region", { name: "Compartilhados com você em EDO I" });
+    expect(await within(shared).findByText(/^De Ana, alterado em/)).toBeInTheDocument();
+    expect(within(shared).queryByText("Lago")).not.toBeInTheDocument();
+  });
+});
+

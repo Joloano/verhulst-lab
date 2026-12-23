@@ -338,11 +338,16 @@ class NotebookContent(BaseModel):
     figures: Annotated[list[NotebookFigure], Field(max_length=20)] = []
 
 
-class NotebookNew(BaseModel):
+class NotebookTitle(BaseModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 
 
-class NotebookIn(NotebookNew):
+class NotebookNew(NotebookTitle):
+    # Turma cujo professor poderá lê-lo, se o autor compartilhar.
+    classroom_id: UUID | None = None
+
+
+class NotebookIn(NotebookTitle):
     content: NotebookContent
     shared: bool
     # Versão que a tela tinha; outra aba pode ter salvado depois.
@@ -353,16 +358,25 @@ class FeedbackIn(BaseModel):
     feedback: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
 
 
+class ClassroomRef(Out):
+    id: UUID
+    title: str
+
+
 class NotebookRef(Out):
     id: UUID
     title: str
     author: AuthorOut
+    # Nulo se a turma foi excluída ou se o caderno nasceu fora de uma.
+    classroom: ClassroomRef | None
     shared: bool
     updated_at: datetime
 
 
 class NotebookOut(NotebookRef):
     content: NotebookContent
+    # Nome de cada gráfico usado como figura, que pode já ter sido excluído.
+    figure_titles: dict[UUID, str]
     feedback: str
 
 

@@ -22,7 +22,8 @@
 - `password_resets (id UUID PK, user_id FK, token_hash UNIQUE, account_state, expires_at, created_at)`
 - `activity_responses (classroom_id FK, user_id FK, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, lesson, step))`
 - `messages (id UUID PK, classroom_id FK, student_id FK, author_id FK, body TEXT, read_at NULL, created_at)`: uma conversa por aluno em cada turma, visível só a ele e ao professor
-- `notebooks (id UUID PK, classroom_id FK, author_id FK, title, content JSONB, shared, feedback, updated_at, created_at)`: particular até o autor compartilhar com o professor
+- `notebooks (id UUID PK, classroom_id FK NULL ON DELETE SET NULL, author_id FK, title, content JSONB, shared, feedback, updated_at, created_at)`: do autor, dentro ou fora da turma; o professor dela só lê se ele compartilhar
+- `notebook_images (notebook_id FK, graph_id, title, storage_key, PK(notebook_id, graph_id))`: gráfico usado como figura. Aponta para o mesmo arquivo do gráfico, que só é apagado quando nem gráfico nem figura o usam (`unused_files`, em `services/notebooks.py`)
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
 
 Constraint crítica em `saved_graphs`: quando `source_attachment_id IS NOT NULL`, validar `crop_rect` contendo `x, y, w, h` floats com `0 <= x <= 1`, `0 <= y <= 1`, `0 < w <= 1`, `0 < h <= 1`.
@@ -32,7 +33,7 @@ Auth & Turmas:
 - `POST /auth/register`, `POST /auth/login` (`login` = SIAPE, matrícula ou e-mail), `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/signup`
 - Recuperação: `GET /auth/password-reset` (se está ativa), `POST /auth/password-reset` (sempre 202), `POST /auth/password-reset/confirm`
 - Rodadas: `GET`/`POST /classrooms/{id}/rounds`, `PUT`/`DELETE /rounds/{id}`. Enquanto o prazo não termina, envios, anexos, comentários e gráficos dos problemas só aparecem ao autor e ao professor (`services/access.py`)
-- Cadernos: `GET`/`POST /classrooms/{id}/notebooks`, `GET`/`PUT`/`DELETE /notebooks/{id}` (o `PUT` leva a versão lida em `base` e devolve 409 se outra aba salvou antes), `PUT /notebooks/{id}/feedback`, `GET /classrooms/{id}/submissions/mine`
+- Cadernos: `GET`/`POST /notebooks` (os da própria pessoa), `GET /classrooms/{id}/notebooks` (os compartilhados com o professor), `GET`/`PUT`/`DELETE /notebooks/{id}` (o `PUT` leva a versão lida em `base` e devolve 409 se outra aba salvou antes), `GET /notebooks/{id}/figures/{gráfico}`, `PUT /notebooks/{id}/feedback`. Para escrever, `GET /submissions/mine` e `GET /graphs/mine` trazem o que a pessoa fez em qualquer turma
 - Dúvidas: `GET /classrooms/{id}/conversations` (todas para o professor, só a própria para o aluno), `GET`/`POST .../{student_id}`, `POST .../{student_id}/read`
 - Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release`, `GET .../overview`, `PUT .../{aula}/{etapa}`, `PUT .../{aula}/{etapa}/feedback/{aluno}`
 - Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)

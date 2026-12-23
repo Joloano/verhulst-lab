@@ -135,6 +135,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | O endereço da página diz o que está aberto no Estúdio, e o conteúdo é sempre buscado por ele | Recarregar soltava o exercício, e a solução saía sem o sigilo da rodada |
 | 2026-12-23 | A equação de um problema pronto fica só com o professor, por regra do servidor; a escrita por ele em um exercício próprio vai para a turma, salvo se desmarcar | No problema pronto, chegar à equação é a tarefa; no próprio, o professor a escreve para ser resolvida |
 | 2026-12-23 | Com a equação oculta, a solução exata e o diagnóstico esperam a solução do aluno conferir, ou o prazo | Equilíbrios, inflexão e período são perguntas dos enunciados. É um cuidado didático, não uma barreira: o Estúdio livre mostra tudo |
+| 2026-12-23 | O caderno pertence ao autor, e não à turma; as figuras têm a própria referência ao arquivo | O trabalho escrito dura mais que a turma, e a exportação não pode depender de um gráfico que alguém excluiu |
 
 ## Ainda não verificado
 

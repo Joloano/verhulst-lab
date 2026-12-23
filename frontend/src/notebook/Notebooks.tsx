@@ -2,7 +2,14 @@ import { NotebookPen } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import type { Classroom, User } from "../api/classrooms";
-import { createNotebook, fetchNotebook, listNotebooks, type Notebook } from "../api/notebooks";
+import {
+  createNotebook,
+  fetchNotebook,
+  listMyNotebooks,
+  listSharedNotebooks,
+  type Notebook,
+  type NotebookRef,
+} from "../api/notebooks";
 import { formatDate } from "../mural/format";
 import { Button } from "../ui/Button";
 import { FormError, inputClass } from "../ui/form";
@@ -10,19 +17,26 @@ import { useAction, useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { NotebookEditor } from "./NotebookEditor";
 
+interface Props {
+  user: User;
+  /** Turma à vista, ou nenhuma: os cadernos são de quem os escreve. */
+  classroom: Classroom | null;
+}
+
 /** Cadernos de pesquisa: do problema resolvido ao trabalho escrito. */
-export function Notebooks({ user, classroom }: { user: User; classroom: Classroom }) {
-  const { data, error, loading, reload } = useResource(`notebooks:${classroom.id}`, () =>
-    listNotebooks(classroom.id),
+export function Notebooks({ user, classroom }: Props) {
+  const reviewed = classroom?.professor.id === user.id ? classroom : null;
+  const mine = useResource("notebooks:mine", listMyNotebooks);
+  const shared = useResource(reviewed && `notebooks:${reviewed.id}`, () =>
+    listSharedNotebooks(reviewed?.id ?? ""),
   );
   const [open, setOpen] = useState<Notebook | null>(null);
   const action = useAction();
-  const isTeacher = classroom.professor.id === user.id;
 
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const title = String(new FormData(event.currentTarget).get("title") ?? "");
-    void action.run(async () => setOpen(await createNotebook(classroom.id, title)));
+    void action.run(async () => setOpen(await createNotebook(title, classroom?.id ?? null)));
   }
 
   if (open) {
@@ -30,25 +44,44 @@ export function Notebooks({ user, classroom }: { user: User; classroom: Classroo
       <NotebookEditor
         key={open.id}
         user={user}
-        classroom={classroom}
         initial={open}
         onBack={() => {
           setOpen(null);
-          reload();
+          mine.reload();
+          shared.reload();
         }}
       />
     );
   }
-  if (loading) return <Loading label="Carregando cadernos…" />;
-  if (!data) return <LoadError message={error ?? "Falha"} onRetry={reload} />;
+
+  const list = (title: string, empty: string, { data, error, reload }: typeof mine) => (
+    <section aria-label={title} className="border border-border bg-surface">
+      <h3 className="border-b border-border px-3 py-2 text-sm font-medium">{title}</h3>
+      {error && <LoadError message={error} onRetry={reload} />}
+      {!data && !error && <Loading label="Carregando cadernos…" />}
+      {data?.length === 0 && <p className="p-3 text-sm text-muted">{empty}</p>}
+      <ul>
+        {data?.map((item) => (
+          <NotebookRow
+            key={item.id}
+            item={item}
+            isMine={item.author.id === user.id}
+            disabled={action.pending}
+            onOpen={() => void action.run(async () => setOpen(await fetchNotebook(item.id)))}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-3 lg:p-4">
       <header className="border border-border bg-surface p-4 sm:p-5">
         <h2 className="text-xl font-semibold">Caderno de pesquisa</h2>
         <p className="mt-1 text-sm text-muted">
-          {isTeacher
-            ? "Os trabalhos que os acadêmicos compartilharam com você, prontos para uma devolutiva."
-            : "Transforme um problema que você resolveu em um trabalho para apresentar ou publicar. Cada parte tem um roteiro, e tudo é salvo enquanto você escreve."}
+          Transforme um problema que você resolveu em um trabalho para apresentar ou publicar. Cada
+          parte tem um roteiro, e tudo é salvo enquanto você escreve. O caderno é seu: continua com
+          você ao sair da turma.
         </p>
         <form onSubmit={create} className="mt-3 flex flex-wrap gap-2">
           <input
@@ -65,36 +98,37 @@ export function Notebooks({ user, classroom }: { user: User; classroom: Classroo
         </form>
         <FormError message={action.error} />
       </header>
-      {data.length === 0 ? (
-        <p className="border border-border bg-surface p-4 text-sm text-muted">
-          {isTeacher ? "Nenhum trabalho compartilhado ainda." : "Você ainda não começou nenhum."}
-        </p>
-      ) : (
-        <ul className="border border-border bg-surface">
-          {data.map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-wrap items-center gap-3 border-b border-border p-3 text-sm last:border-b-0"
-            >
-              <NotebookPen size={18} aria-hidden="true" className="text-accent" />
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{item.title}</span>
-                <span className="text-xs text-muted">
-                  {item.author.id === user.id ? "Seu" : `De ${item.author.name}`}, alterado em{" "}
-                  {formatDate(item.updated_at)}
-                  {item.author.id === user.id && item.shared && ", compartilhado com o professor"}
-                </span>
-              </span>
-              <Button
-                disabled={action.pending}
-                onClick={() => void action.run(async () => setOpen(await fetchNotebook(item.id)))}
-              >
-                Abrir<span className="sr-only"> {item.title}</span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {reviewed &&
+        list(`Compartilhados com você em ${reviewed.title}`, "Nenhum trabalho ainda.", shared)}
+      {list("Seus trabalhos", "Você ainda não começou nenhum.", mine)}
     </div>
+  );
+}
+
+function NotebookRow(props: {
+  item: NotebookRef;
+  isMine: boolean;
+  disabled: boolean;
+  onOpen: () => void;
+}) {
+  const { item, isMine, disabled, onOpen } = props;
+  const details = isMine
+    ? [
+        item.classroom?.title ?? "Sem turma",
+        `alterado em ${formatDate(item.updated_at)}`,
+        item.classroom && item.shared && "compartilhado com o professor",
+      ]
+    : [`De ${item.author.name}`, `alterado em ${formatDate(item.updated_at)}`];
+  return (
+    <li className="flex flex-wrap items-center gap-3 border-b border-border p-3 text-sm last:border-b-0">
+      <NotebookPen size={18} aria-hidden="true" className="text-accent" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium">{item.title}</span>
+        <span className="text-xs text-muted">{details.filter(Boolean).join(", ")}</span>
+      </span>
+      <Button disabled={disabled} onClick={onOpen}>
+        Abrir<span className="sr-only"> {item.title}</span>
+      </Button>
+    </li>
   );
 }
