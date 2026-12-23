@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+@theme {
+  /* Largura em que a barra superior comporta os textos completos. */
+  --breakpoint-bar: 85rem;
+}
+
 @theme inline {
   --color-board: var(--board);
   --color-chalk: var(--chalk);

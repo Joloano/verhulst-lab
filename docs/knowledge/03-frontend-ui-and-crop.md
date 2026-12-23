@@ -19,7 +19,7 @@ Regras visuais estritas:
 - A Ajuda responde por tarefa ("Resolver e publicar"), não por tela.
 
 ## 2. Estrutura de Navegação e Telas
-- **Barra superior fixa (`48px`):** seletor de turma (com badge copiável do código `EDO-XXXX`), abas enxutas (`Mural`, `Estúdio`, `Biblioteca de Gráficos`) e ação contextual à direita.
+- **Barra superior fixa (`48px`):** seletor de turma (com badge copiável do código `EDO-XXXX`), abas enxutas (`Mural`, `Estúdio`, `Biblioteca de Gráficos`) e ação contextual à direita. Uma linha a partir de 1024 px; abaixo de 1360 px, os rótulos são encurtados.
 - **Mural da turma:** layout mestre-detalhe ou lista cronológica limpa com filtros imediatos (`Todos`, `Exercícios`, `Soluções PDF/Foto`, `Interativas`). Cada anexo PDF/Foto tem ação direta `Abrir & Recortar Equação`.
 - **Estúdio de Resolução Rápida (Split-pane assimétrico 42% / 58%):**
   - Esquerda: enunciado do exercício (colapsável), editor de equação (`MathLive`), passos de resolução em Markdown+LaTeX e controles numéricos (`r`, `K`, `P0`, `dt`, intervalo `t_max`).

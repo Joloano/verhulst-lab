@@ -317,6 +317,24 @@ test("aluno aprende com o erro na aula, e o professor vê o que a turma pensou",
   await expectAccessible(professor);
 });
 
+test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
+  // Nome comprido e a aba Alunos: o caso mais largo.
+  await professor.getByRole("button", { name: "Nova turma" }).click();
+  const dialog = professor.getByRole("dialog");
+  await dialog.getByLabel("Nome da turma").fill("Equações Diferenciais Ordinárias, turma da noite");
+  await dialog.getByRole("button", { name: "Criar turma" }).click();
+  await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
+  for (const width of [1024, 1359, 1360]) {
+    await professor.setViewportSize({ width, height: 768 });
+    expect((await professor.getByRole("banner").boundingBox())?.height).toBeLessThanOrEqual(52);
+    for (const name of ["Aulas", /Gráficos$/, "Alunos"]) {
+      await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
+    }
+    await expect(professor.getByRole("button", { name: "Sair" })).toBeInViewport({ ratio: 1 });
+  }
+  await expectAccessible(professor);
+});
+
 test("os fluxos rodam sob a política de segurança, e a sessão fica fora do JavaScript", async () => {
   expect(violations).toEqual([]);
   const visible = await student.evaluate(() => document.cookie + JSON.stringify(localStorage));
