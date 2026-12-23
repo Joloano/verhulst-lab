@@ -121,6 +121,35 @@ def test_time_varying_rate_solution_satisfies_the_equation(rhs: str) -> None:
         assert slope == pytest.approx(expected, rel=1e-5)
 
 
+@pytest.mark.parametrize(
+    ("equation", "values", "start"),
+    [
+        (r"\frac{dN}{dt}=-kN", {"k": 0.12}, 100),
+        (r"\frac{dN}{dt}=-k(1+\sin(t))N", {"k": 0.12}, 100),
+        (r"\frac{dT}{dt}=-k\left(T-A\right)", {"k": 0.07, "A": 20}, 90),
+        (r"\frac{dQ}{dt}=cv-\frac{v}{V}Q", {"c": 2, "v": 5, "V": 100}, 0),
+        (r"\frac{dv}{dt}=g-\frac{k}{m}v", {"g": 9.8, "k": 12, "m": 80}, 0),
+        (r"\frac{dX}{dt}=k(a-X)(b-X)", {"k": 0.02, "a": 100, "b": 60}, 0),
+    ],
+)
+def test_applied_problems_have_exact_solutions(
+    equation: str, values: dict[str, float], start: float
+) -> None:
+    parsed = parse_equation(equation)
+    solution, dependent = parsed.analytic_closed_form, parsed.dependent_var
+    assert solution is not None
+    known = {**values, f"{dependent}0": start}
+
+    def at(t: float) -> float:
+        return _evaluate(solution, t=t, **known)
+
+    assert at(0) == pytest.approx(start)
+    for t in (0.3, 1.1, 2.4):
+        slope = (at(t + 1e-4) - at(t - 1e-4)) / 2e-4
+        rate = _evaluate(parsed.rhs_expression, **{"t": t, dependent: at(t)}, **values)
+        assert slope == pytest.approx(rate, rel=1e-5)
+
+
 MALICIOUS = [
     "__import__('os').system('ls')",
     "y = __import__('os').system('ls')",

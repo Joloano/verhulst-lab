@@ -121,6 +121,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Dúvidas em conversa particular por aluno e turma, atualizada a cada 8 s | Dúvida exposta à turma inibe quem mais precisa; a consulta periódica dispensa WebSocket |
 | 2026-12-23 | Encerrar a conta apaga as dúvidas do aluno | São particulares, diferente do que ele publica no mural |
 | 2026-12-23 | Soluções de uma rodada aberta são sigilosas entre os alunos, por regra do servidor | O projeto quer que cada acadêmico busque a própria solução |
+| 2026-12-23 | Problemas prontos ficam no frontend, com gabarito conferido por teste contra a solução numérica | Conteúdo versionado e verificável; o gabarito só aparece ao professor, mas está no código aberto |
 
 ## Ainda não verificado
 
