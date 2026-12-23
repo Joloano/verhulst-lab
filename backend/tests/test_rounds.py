@@ -66,6 +66,7 @@ async def test_solutions_stay_sealed_until_the_deadline(classroom: ClassroomFixt
         f"/submissions/{sent['id']}",
         f"/submissions/{sent['id']}/comments",
         f"/attachments/{sent['attachments'][0]['id']}/file",
+        f"/graphs/{graph.json()['id']}",
         f"/graphs/{graph.json()['id']}/snapshot",
     ]
     rounds, feed, graphs = (f"/classrooms/{classroom.id}/{p}" for p in ("rounds", "feed", "graphs"))
@@ -77,14 +78,14 @@ async def test_solutions_stay_sealed_until_the_deadline(classroom: ClassroomFixt
             len((await who.get(graphs)).json()),
         )
 
-    assert [(await bruno.get(path)).status_code for path in secrets] == [403] * 4
+    assert [(await bruno.get(path)).status_code for path in secrets] == [403] * 5
     assert await seen(bruno) == (0, 0, 0)
     for allowed in (ana, helena):
-        assert [(await allowed.get(path)).status_code for path in secrets] == [200] * 4
+        assert [(await allowed.get(path)).status_code for path in secrets] == [200] * 5
         assert await seen(allowed) == (1, 1, 1)
 
     await close(classroom, round_id)
-    assert [(await bruno.get(path)).status_code for path in secrets] == [200] * 4
+    assert [(await bruno.get(path)).status_code for path in secrets] == [200] * 5
     assert await seen(bruno) == (1, 1, 1)
     opened = (await bruno.get(secrets[0])).json()
     assert opened["sealed_until"] is None

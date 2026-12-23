@@ -152,6 +152,7 @@ async def test_saved_crop_is_anchored_and_reopens_for_the_class(
     assert graph["source_page_number"] == 2
     assert graph["params_json"] == {"values": {"r": 0.9}}
     assert graph["rhs_expression"] == "r * P * (1 - P / K)"
+    assert (await classroom.other_student.get(f"/graphs/{graph['id']}")).json() == graph
     snapshot = await classroom.other_student.get(f"/graphs/{graph['id']}/snapshot")
     assert snapshot.content == png()
 
@@ -160,6 +161,7 @@ async def test_saved_crop_is_anchored_and_reopens_for_the_class(
     for path in (
         f"/attachments/{attachment}",
         f"/attachments/{attachment}/graphs",
+        f"/graphs/{graph['id']}",
         f"/graphs/{graph['id']}/snapshot",
     ):
         assert (await classroom.outsider.get(path)).status_code == 403

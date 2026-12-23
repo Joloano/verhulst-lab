@@ -6,7 +6,7 @@ import { fetchSnapshot, listClassroomGraphs, type SavedGraph } from "../api/grap
 import { DocumentViewer } from "../documents/DocumentViewer";
 import { MathView } from "../math/MathView";
 import { formatDate } from "../mural/format";
-import { seedFromGraph, type StudioSeed } from "../studio/seed";
+import type { StudioSource } from "../studio/source";
 import { Button } from "../ui/Button";
 import { FormError } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
@@ -68,11 +68,11 @@ const Filter = ({ label, all, value, options, onChange }: FilterProps) => (
 interface Props {
   user: User;
   classroom: Classroom;
-  onOpenInStudio: (seed: StudioSeed) => void;
+  onOpenInStudio: (source: StudioSource) => void;
 }
 
 export function Library({ user, classroom, onOpenInStudio }: Props) {
-  const openInStudio = (graph: SavedGraph) => onOpenInStudio(seedFromGraph(graph));
+  const openInStudio = ({ id }: SavedGraph) => onOpenInStudio({ kind: "grafico", id });
   const { data, error, loading, reload } = useResource(classroom.id, () =>
     listClassroomGraphs(classroom.id),
   );

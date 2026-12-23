@@ -61,17 +61,12 @@ it("filtra por exercício, autor e origem", async () => {
   expect(screen.getByText("Do Estúdio")).toBeInTheDocument();
 });
 
-it("abre no Estúdio com os parâmetros salvos", async () => {
+it("abre o gráfico salvo no Estúdio", async () => {
   open();
   const row = (await screen.findByText("Do Estúdio")).closest("li") as HTMLElement;
   expect(within(row).queryByRole("button", { name: "Ver no documento" })).toBeNull();
   await userEvent.click(within(row).getByRole("button", { name: "Abrir no Estúdio" }));
-  expect(onOpenInStudio).toHaveBeenCalledWith(
-    expect.objectContaining({
-      exerciseId: "e",
-      snapshot: expect.objectContaining({ values: { r: 0.9 }, y0: 3, view: "phase" }),
-    }),
-  );
+  expect(onOpenInStudio).toHaveBeenCalledWith({ kind: "grafico", id: "g1" });
 });
 
 it("volta ao documento na página e no gráfico do recorte", async () => {

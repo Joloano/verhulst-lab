@@ -13,7 +13,7 @@ Regras visuais estritas:
 ### Usabilidade (Nielsen e Krug)
 - Toda ação concluída gera confirmação (`notify`); erro aparece junto do campo ou botão.
 - Parâmetro de modelo conhecido mostra o significado. Em equação própria, não: `a` pode ser qualquer coisa.
-- O Estúdio guarda rascunho por pessoa, turma e exercício, e permite começar de novo e restaurar valores.
+- O Estúdio guarda rascunho de todo trabalho, por pessoa e turma, e permite começar de novo e restaurar valores.
 - Ações da barra têm texto visível, e cada tipo de publicação tem ícone e rótulo.
 - Em tela larga, o mural abre a publicação mais recente: nenhum painel fica vazio pedindo uma escolha.
 - A Ajuda responde por tarefa ("Resolver e publicar"), não por tela.
@@ -26,6 +26,7 @@ Regras visuais estritas:
 - **Caderno de pesquisa:** uma parte por vez, com roteiro, gravação automática e exportação em PDF e LaTeX (`notebook/`). A lista aponta referências não citadas no texto.
 - **Enunciado do exercício:** editor visual (`writing/VisualEditor.tsx`), sem código à mostra. `$` digitado é sempre cifrão; fórmulas entram por `Inserir conta` ou `Conta à mão`. Formato novo precisa existir em `writing/richMarkdown.ts` e em `export/PdfMarkdown.tsx`.
 - **Contas digitadas:** o MathLive usa comandos só dele, como `\differentialD`. `math/plainLatex.ts` é a única tradução para LaTeX comum: vale para o que sai do campo, para a exibição e para a exportação. Os atalhos de digitação ficam em `MathLiveField.tsx`: `sen` e `tg` viram funções, e os que trocam uma conta por outra, como `gt` por `>`, são desligados.
+- **Endereço do Estúdio:** `#estudio/exercicio/<id>`, `solucao/<id>`, `grafico/<id>`, `calor` ou `corda`; sem nada, estudo livre. `studio/Workbench.tsx` carrega tudo a partir dele, então recarregar a página ou usar o botão de voltar mantém enunciado, rodada e rascunho. Uma solução ou um gráfico ligado a um exercício sempre abre com ele: é o que garante o sigilo ao publicar de novo.
 - **Estúdio de Resolução Rápida (Split-pane assimétrico 42% / 58%):**
   - Esquerda: enunciado do exercício (colapsável), editor de equação (`MathLive`), passos de resolução em blocos (conta digitada, conta à mão ou explicação), cada conta com `Conferir` e controles numéricos (`r`, `K`, `P0`, `dt`, intervalo `t_max`).
   - Segunda ordem: controle da velocidade inicial, `Plano de Fase` no lugar de linha de fase e campo, e classificação do amortecimento. A solução exata existe para coeficientes constantes sem força variável (`engine/secondOrder.ts`).

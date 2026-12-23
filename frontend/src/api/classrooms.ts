@@ -123,6 +123,8 @@ export const createExercise = (classroomId: string, draft: ExerciseDraft) =>
 export const updateExercise = (id: string, { file: _, ...changes }: ExerciseDraft) =>
   sendJson<Exercise>(`/exercises/${id}`, changes, "PATCH");
 
+export const fetchExercise = (id: string) => request<Exercise>(`/exercises/${id}`);
+
 export const fetchAttachment = (id: string) => request<Attachment>(`/attachments/${id}`);
 
 export interface SubmissionDraft {

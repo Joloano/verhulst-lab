@@ -1,5 +1,5 @@
-import { ChartLine, FileDown, ImageDown, PenLine, RotateCcw, Send } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChartLine, FileDown, FilePlus, ImageDown, PenLine, RotateCcw, Send } from "lucide-react";
+import { useState } from "react";
 
 import type { Classroom, Submission, User } from "../api/classrooms";
 import { buildReport, downloadBlob, reportFilename } from "../export/report";
@@ -7,13 +7,13 @@ import { Controls } from "../lab/Controls";
 import { EquationEditor } from "../lab/EquationEditor";
 import { GraphPanel } from "../lab/GraphPanel";
 import { PRESETS } from "../lab/presets";
-import { DEFAULT_SNAPSHOT } from "../lab/snapshot";
+import { DEFAULT_SNAPSHOT, type LabSnapshot, restoreSnapshot } from "../lab/snapshot";
 import { useLaboratory } from "../lab/useLaboratory";
-import { Markdown } from "../math/Markdown";
 import { Button } from "../ui/Button";
 import { HandwritingDialog } from "../writing/HandwritingDialog";
 import { RichText } from "../writing/RichText";
-import { clearDraft, loadDraft, saveDraft } from "./draft";
+import { readDraft, useSavedDraft } from "./draft";
+import { ExerciseStatement, RecoveredNotice } from "./notices";
 import { SaveGraphDialog } from "./SaveGraphDialog";
 import { BLANK_SEED, type StudioSeed } from "./seed";
 import { renderReport, SendDialog } from "./SendDialog";
@@ -35,22 +35,37 @@ interface Props {
   onGraphSaved?: () => void;
   /** Abre o estudo de calor ou de corda. */
   onOpenField?: (model: "heat" | "wave") => void;
+  /** Deixa este trabalho guardado e abre o Estúdio em branco. */
+  onLeave?: () => void;
 }
 
-/** Só há rascunho para trabalho próprio: resolver um exercício ou começar do zero. */
-function draftKey(user: User | undefined, classroom: Classroom | undefined, seed: StudioSeed) {
-  const isOwnWork = seed === BLANK_SEED || seed.statement !== null;
-  if (!user || !classroom || !isOwnWork) return null;
-  return `verhulst.draft.${user.id}.${classroom.id}.${seed.exerciseId ?? "livre"}`;
+interface Work {
+  title: string;
+  /** Vazio quando se resolve um exercício, que tem o próprio enunciado. */
+  statement: string;
+  steps: string;
+  snapshot: LabSnapshot;
 }
 
-export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSaved, onOpenField }: Props) {
-  const key = draftKey(user, classroom, seed);
-  const [draft, setDraft] = useState(() => loadDraft(key));
+function restoreWork(value: unknown): Work | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { title, statement, steps, snapshot } = value as Record<string, unknown>;
+  if (typeof title !== "string" || typeof statement !== "string") return null;
+  if (typeof steps !== "string" || typeof snapshot !== "object" || !snapshot) return null;
+  const latex = "latex" in snapshot && typeof snapshot.latex === "string" ? snapshot.latex : "";
+  return { title, statement, steps, snapshot: restoreSnapshot(latex, snapshot) };
+}
+
+export function Studio(props: Props) {
+  const { user, classroom, seed = BLANK_SEED, onSent, onGraphSaved, onOpenField, onLeave } = props;
+  const { exercise } = seed;
+  const key = user && classroom ? `verhulst.draft.${user.id}.${classroom.id}.${seed.draft}` : null;
+  const [draft, setDraft] = useState(() => readDraft(key, restoreWork));
   const lab = useLaboratory(draft?.snapshot ?? seed.snapshot);
   const [title, setTitle] = useState(draft?.title ?? seed.title);
   const [dialog, setDialog] = useState<"send" | "save" | "write" | null>(null);
-  const [statement, setStatement] = useState(seed.statement ?? draft?.statement ?? "");
+  const [ownStatement, setStatement] = useState(draft?.statement ?? "");
+  const statement = exercise?.statement_md ?? ownStatement;
   /** O editor só é baixado se a pessoa abrir esta parte. */
   const [statementOpened, setStatementOpened] = useState(false);
   const [statementVersion, setStatementVersion] = useState(0);
@@ -62,36 +77,36 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
   const report = buildReport(lab, { title, statement, steps });
   const preset = PRESETS.find((p) => p.latex === lab.snapshot.latex);
 
-  const { snapshot, update } = lab;
-  const untouched = useRef(true);
-  useEffect(() => {
-    // O primeiro efeito é a montagem, não uma edição.
-    if (untouched.current) {
-      untouched.current = false;
-      return;
-    }
-    if (key === null) return;
-    const timer = setTimeout(() => saveDraft(key, { title, statement, steps, snapshot }), 500);
-    return () => clearTimeout(timer);
-    // `snapshot` é recriado a cada render; os campos abaixo são os que a pessoa edita.
-    // eslint-disable-next-line
-  }, [key, title, statement, steps, JSON.stringify(snapshot)]);
+  const { update } = lab;
+  const work: Work = {
+    title,
+    statement: exercise ? "" : ownStatement,
+    steps,
+    snapshot: lab.chosen,
+  };
+  const start: Work = {
+    title: seed.title,
+    statement: "",
+    steps: seed.steps,
+    snapshot: { ...DEFAULT_SNAPSHOT, ...seed.snapshot },
+  };
+  const clearDraft = useSavedDraft(key, work, start);
 
   function discardDraft() {
     attempt.clear();
     setDraft(null);
-    setTitle(seed.title);
-    setStatement(seed.statement ?? "");
+    setTitle(start.title);
+    setStatement(start.statement);
     setStatementVersion((n) => n + 1);
-    setSteps(seed.steps);
-    update({ ...DEFAULT_SNAPSHOT, ...seed.snapshot });
+    setSteps(start.steps);
+    update(start.snapshot);
   }
 
   /** Volta os números ao modelo ou ao exercício, sem tocar na equação nem no texto. */
   function resetParameters() {
     const { values, y0, v0, dt, tMax } = {
       ...DEFAULT_SNAPSHOT,
-      ...(seed.exerciseId || !preset ? seed.snapshot : preset.overrides),
+      ...(exercise || !preset ? seed.snapshot : preset.overrides),
     };
     update({ values, y0, v0, dt, tMax });
   }
@@ -140,6 +155,12 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
         {!report && (
           <span className="text-sm text-muted">Corrija a equação para baixar ou publicar.</span>
         )}
+        {onLeave && (
+          <Button onClick={onLeave} title="Guarda este trabalho e abre o Estúdio em branco">
+            <FilePlus size={16} aria-hidden="true" />
+            Estudo livre
+          </Button>
+        )}
         <Button disabled={!report || exporting !== null} onClick={() => void exportAs("png")}>
           <ImageDown size={16} aria-hidden="true" />
           {exporting === "png" ? "Gerando PNG…" : "Baixar PNG"}
@@ -162,44 +183,33 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
         )}
       </div>
 
-      {draft && (
-        <p
-          role="status"
-          className="flex flex-wrap items-center gap-3 border border-border bg-surface px-3 py-2 text-sm"
-        >
-          Recuperamos o que você estava fazendo.
-          <Button size="sm" onClick={discardDraft}>
-            Começar de novo
-          </Button>
-        </p>
-      )}
+      {draft && <RecoveredNotice onDiscard={discardDraft} />}
 
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)]">
         <section
           aria-label="Resolução"
           className="min-w-0 divide-y divide-border border border-border bg-surface lg:overflow-y-auto"
         >
-          <details
-            className="px-4 py-3"
-            open={seed.statement !== null}
-            onToggle={(event) => event.currentTarget.open && setStatementOpened(true)}
-          >
-            <summary className="cursor-pointer text-sm font-medium">Enunciado</summary>
-            {seed.statement !== null ? (
-              <Markdown source={statement || "*Sem enunciado; veja o anexo no mural.*"} />
-            ) : (
-              statementOpened && (
-              <div className="mt-2">
-                <RichText
-                  key={statementVersion}
-                  label="Enunciado"
-                  initial={statement}
-                  onChange={setStatement}
-                />
-              </div>
-              )
-            )}
-          </details>
+          {exercise ? (
+            <ExerciseStatement exercise={exercise} />
+          ) : (
+            <details
+              className="px-4 py-3"
+              onToggle={(event) => event.currentTarget.open && setStatementOpened(true)}
+            >
+              <summary className="cursor-pointer text-sm font-medium">Enunciado</summary>
+              {statementOpened && (
+                <div className="mt-2">
+                  <RichText
+                    key={statementVersion}
+                    label="Enunciado"
+                    initial={statement}
+                    onChange={setStatement}
+                  />
+                </div>
+              )}
+            </details>
+          )}
 
           <div className="px-4 py-3">
             <div className="mb-2 flex items-center justify-between gap-3">
@@ -288,13 +298,13 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
       {dialog === "send" && classroom && report && (
         <SendDialog
           classroomId={classroom.id}
-          exerciseId={seed.exerciseId}
-          round={seed.round ?? null}
+          exerciseId={exercise?.id ?? null}
+          round={exercise?.round ?? null}
           report={report}
           snapshot={lab.snapshot}
           onClose={() => setDialog(null)}
           onSent={(submission) => {
-            if (key) clearDraft(key);
+            clearDraft();
             setDialog(null);
             onSent?.(submission);
           }}
@@ -303,7 +313,7 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
       {dialog === "save" && classroom && report && (
         <SaveGraphDialog
           classroomId={classroom.id}
-          exerciseId={seed.exerciseId}
+          exerciseId={exercise?.id ?? null}
           report={report}
           snapshot={lab.snapshot}
           onClose={() => setDialog(null)}

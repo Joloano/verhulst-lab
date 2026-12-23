@@ -183,6 +183,12 @@ async def _readable_graph(
     return graph, classroom
 
 
+@router.get("/graphs/{graph_id}")
+async def graph_detail(graph_id: UUID, user: CurrentUser, db: Db) -> GraphOut:
+    graph, _ = await _readable_graph(db, user, graph_id)
+    return GraphOut.model_validate(graph)
+
+
 @router.get("/graphs/{graph_id}/snapshot")
 async def graph_snapshot(graph_id: UUID, user: CurrentUser, db: Db, storage: Storage) -> Response:
     graph, _ = await _readable_graph(db, user, graph_id)

@@ -59,7 +59,7 @@ Motor Matemático & Recorte OCR:
 - `POST /math/parse` — `{ "latex": "..." }` -> retorna AST normalizada, tipo, rhs_expression, forma fechada (se houver) e parâmetros com defaults.
 - `POST /ocr/equation` — `multipart/form-data` com `image` (PNG recortado em alta resolução) + contexto opcional -> chama `EquationOCRProvider` e já encadeia `math_parser`, devolvendo `{ raw_latex, confidence, parsed_math, warnings }`.
 - `POST /classrooms/{id}/graphs` — salva gráfico gerado (do Estúdio ou de um recorte) com snapshot PNG e âncora opcional `(source_attachment_id, source_page_number, crop_rect)`.
-- `GET /classrooms/{id}/graphs`, `DELETE /graphs/{id}`
+- `GET /classrooms/{id}/graphs`, `GET`/`DELETE /graphs/{id}`
 
 ## 4. Estratégia Plugável de OCR (`backend/app/services/ocr/`)
 Interface abstrata:

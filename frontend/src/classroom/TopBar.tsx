@@ -7,7 +7,7 @@ import { Brand } from "../ui/Brand";
 import { Tabs } from "../ui/Tabs";
 import { InviteCode } from "./InviteCode";
 
-export type Section = "aulas" | "rodadas" | "duvidas" | "caderno" | "mural" | "estudio" | "campo" | "graficos" | "alunos";
+export type Section = "aulas" | "rodadas" | "duvidas" | "caderno" | "mural" | "estudio" | "graficos" | "alunos";
 
 // Entre 1024 e 1600 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
 const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
@@ -104,7 +104,7 @@ export function TopBar(props: Props) {
         </button>
       </div>
       <div className="order-2 min-w-0 lg:order-none">
-        <Tabs inverse label="Seções" options={sections} value={section === "campo" ? "estudio" : section} onChange={onSection} />
+        <Tabs inverse label="Seções" options={sections} value={section} onChange={onSection} />
       </div>
       <div className="ml-auto flex h-12 items-center gap-1 lg:order-last">
         <button

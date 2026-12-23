@@ -509,6 +509,16 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expect(student.getByText("Para o professor")).toHaveCount(0);
   await student.getByRole("button", { name: "Explicar" }).click();
   await student.getByRole("textbox", { name: "Passo 1, explicação" }).fill("Separei as variáveis.");
+  // Recarregar, como o celular faz ao descartar a aba, reabre o mesmo problema com o rascunho.
+  await student.reload();
+  await expect(student.getByText(/a sua solução fica em sigilo até/)).toBeVisible();
+  await expect(student.getByText(/carbono-14 de um osso/)).toBeVisible();
+  await expect(student.getByRole("textbox", { name: "Passo 1, explicação" })).toHaveValue(
+    "Separei as variáveis.",
+  );
+  await student.goBack();
+  await expect(student.getByText(/Soluções em sigilo até/)).toBeVisible();
+  await student.goForward();
   await student.getByRole("button", { name: "Publicar no mural" }).click();
   const send = student.getByRole("dialog");
   await send.getByLabel("Teoria utilizada").fill("Equação separável");

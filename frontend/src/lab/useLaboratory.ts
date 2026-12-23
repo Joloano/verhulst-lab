@@ -15,6 +15,8 @@ interface Parsed {
 
 export interface Laboratory {
   snapshot: LabSnapshot;
+  /** O que veio na abertura ou a pessoa escolheu, sem os valores padrão da equação. */
+  chosen: LabSnapshot;
   update: (change: Partial<LabSnapshot>) => void;
   setValue: (name: string, value: number) => void;
   /** Última equação válida; continua visível enquanto a edição atual está incompleta. */
@@ -97,6 +99,7 @@ export function useLaboratory(initial: Partial<LabSnapshot> = {}): Laboratory {
   const status = !latex ? "empty" : error ? "error" : parsedLatex === latex ? "ready" : "loading";
   return {
     snapshot: { ...snapshot, values },
+    chosen: snapshot,
     update,
     setValue,
     equation,

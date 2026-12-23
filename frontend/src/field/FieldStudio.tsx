@@ -1,11 +1,12 @@
 import { Send, Undo2 } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 
 import { type Classroom, createSubmission, type Submission, type User } from "../api/classrooms";
 import { MathField } from "../math/MathField";
-import { Markdown } from "../math/Markdown";
 import { MathView } from "../math/MathView";
 import { PublishFields } from "../rounds/PublishFields";
+import { readDraft, useSavedDraft } from "../studio/draft";
+import { ExerciseStatement, RecoveredNotice } from "../studio/notices";
 import type { StudioSeed } from "../studio/seed";
 import { StepsEditor } from "../studio/StepsEditor";
 import { Button } from "../ui/Button";
@@ -28,15 +29,11 @@ interface Work {
   field: FieldSnapshot;
 }
 
-function loadWork(key: string): Work | null {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<Work> | null;
-    const field = restoreField(saved);
-    if (!field || typeof saved?.title !== "string" || typeof saved.steps !== "string") return null;
-    return { title: saved.title, steps: saved.steps, field };
-  } catch {
-    return null;
-  }
+function restoreWork(value: unknown): Work | null {
+  const saved = value as Partial<Work> | null;
+  const field = restoreField(saved);
+  if (!field || typeof saved?.title !== "string" || typeof saved.steps !== "string") return null;
+  return { title: saved.title, steps: saved.steps, field };
 }
 
 function Slider(props: {
@@ -84,7 +81,8 @@ function Slider(props: {
 
 interface Props {
   user: User;
-  classroom: Classroom;
+  /** Sem turma, dá para estudar, mas não para publicar. */
+  classroom: Classroom | undefined;
   seed: StudioSeed;
   onSent: (submission: Submission) => void;
   /** Volta ao Estúdio de equações ordinárias. */
@@ -93,54 +91,35 @@ interface Props {
 
 /** Estúdio das equações parciais: a solução depende da posição e do tempo. */
 export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
-  // Só o próprio trabalho tem rascunho: abrir a solução de um colega não pode trazê-lo.
-  const isOwnWork = seed.statement !== null || (seed.title === "" && seed.steps === "");
-  const key = isOwnWork
-    ? `verhulst.field.${user.id}.${classroom.id}.${seed.exerciseId ?? "livre"}`
-    : null;
-  const [work, setWork] = useState<Work>(
-    () => {
-      const field = seed.field ?? HEAT;
-      const saved = key ? loadWork(key) : null;
-      // Quem escolheu a corda não quer reencontrar o rascunho da barra.
-      if (saved && (!seed.field || saved.field.model === field.model)) return saved;
-      return { title: seed.title, steps: seed.steps, field };
-    },
-  );
+  const { exercise } = seed;
+  const key = classroom ? `verhulst.field.${user.id}.${classroom.id}.${seed.draft}` : null;
+  const start: Work = { title: seed.title, steps: seed.steps, field: seed.field ?? HEAT };
+  const [draft, setDraft] = useState(() => readDraft(key, restoreWork));
+  const [work, setWork] = useState(draft ?? start);
+  const clearDraft = useSavedDraft(key, work, start);
   const [sending, setSending] = useState(false);
   const { pending, error: failure, run } = useAction();
   const { field } = work;
   const { result, error } = useField(field);
-
-  useEffect(() => {
-    if (key === null) return;
-    const timer = setTimeout(() => {
-      try {
-        localStorage.setItem(key, JSON.stringify(work));
-      } catch {
-        // Sem espaço ou bloqueado: o trabalho segue na tela, só não é recuperável.
-      }
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [key, work]);
 
   const change = (next: Partial<FieldSnapshot>) =>
     setWork((current) => ({ ...current, field: { ...current.field, ...next } }));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!classroom) return;
     const form = new FormData(event.currentTarget);
     void run(async () => {
       const sent = await createSubmission(classroom.id, {
         kind: "INTERACTIVE",
         title: String(form.get("title") ?? "").trim(),
-        exercise_id: seed.exerciseId,
+        exercise_id: exercise?.id ?? null,
         visibility: form.has("private") ? "PRIVATE" : "CLASS_FEED",
         steps_md: work.steps,
         theory_md: String(form.get("theory") ?? "").trim(),
         params_json: JSON.stringify({ field }),
       });
-      if (key) localStorage.removeItem(key);
+      clearDraft();
       onSent(sent);
     });
   }
@@ -160,22 +139,27 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
           <Undo2 size={16} aria-hidden="true" />
           Equações ordinárias
         </Button>
-        <Button variant="primary" disabled={!result} onClick={() => setSending(true)}>
-          <Send size={16} aria-hidden="true" />
-          Publicar no mural
-        </Button>
+        {classroom && (
+          <Button variant="primary" disabled={!result} onClick={() => setSending(true)}>
+            <Send size={16} aria-hidden="true" />
+            Publicar no mural
+          </Button>
+        )}
       </div>
+      {draft && (
+        <RecoveredNotice
+          onDiscard={() => {
+            setDraft(null);
+            setWork(start);
+          }}
+        />
+      )}
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)]">
         <section
           aria-label="Resolução"
           className="min-w-0 divide-y divide-border border border-border bg-surface lg:overflow-y-auto"
         >
-          {seed.statement !== null && (
-            <details className="px-4 py-3" open>
-              <summary className="cursor-pointer text-sm font-medium">Enunciado</summary>
-              <Markdown source={seed.statement} />
-            </details>
-          )}
+          {exercise && <ExerciseStatement exercise={exercise} />}
           <div className="px-4 pb-3">
             <Tabs
               label="Problema"
@@ -347,7 +331,7 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
                 className={inputClass}
               />
             </Field>
-            <PublishFields round={seed.round ?? null} />
+            <PublishFields round={exercise?.round ?? null} />
             <FormError message={failure} />
             <Button type="submit" variant="primary" disabled={pending}>
               {pending ? "Publicando…" : "Publicar"}

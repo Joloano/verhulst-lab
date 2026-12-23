@@ -12,8 +12,8 @@ import {
   type User,
 } from "../api/classrooms";
 import { DocumentViewer } from "../documents/DocumentViewer";
-import { seedFromGraph, seedFromItem, type StudioSeed } from "../studio/seed";
 import { Presentation } from "../rounds/Presentation";
+import type { StudioSource } from "../studio/source";
 import { Button } from "../ui/Button";
 import { FormError } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
@@ -40,7 +40,7 @@ type OpenDialog = { type: "exercise" | "upload"; exercise?: Exercise } | null;
 interface Props {
   user: User;
   classroom: Classroom;
-  onOpenInStudio: (seed: StudioSeed) => void;
+  onOpenInStudio: (source: StudioSource) => void;
   /** Leva ao espaço de dúvidas, já citando o exercício. */
   onAsk: (title: string) => void;
 }
@@ -169,7 +169,12 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
             item={selected}
             canEdit={isOwner}
             onBack={() => setSelectedId(null)}
-            onOpenInStudio={() => onOpenInStudio(seedFromItem(selected))}
+            onOpenInStudio={() =>
+              onOpenInStudio({
+                kind: selected.type === "EXERCISE" ? "exercicio" : "solucao",
+                id: selected.id,
+              })
+            }
             onPresent={() => setPresenting(selected.id)}
             onOpenAttachment={setAttachment}
             onAsk={() => onAsk(selected.title)}
@@ -189,7 +194,7 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
           classroom={classroom}
           attachment={attachment}
           exerciseId={selected.type === "EXERCISE" ? selected.id : selected.exercise_id}
-          onOpenInStudio={(graph) => onOpenInStudio(seedFromGraph(graph))}
+          onOpenInStudio={({ id }) => onOpenInStudio({ kind: "grafico", id })}
           onClose={() => setAttachment(null)}
         />
       )}

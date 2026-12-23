@@ -72,5 +72,6 @@ export const listAttachmentGraphs = (attachmentId: string) =>
   request<SavedGraph[]>(`/attachments/${attachmentId}/graphs`);
 export const listClassroomGraphs = (classroomId: string) =>
   request<SavedGraph[]>(`/classrooms/${classroomId}/graphs`);
+export const fetchGraph = (id: string) => request<SavedGraph>(`/graphs/${id}`);
 export const deleteGraph = (id: string) => request<void>(`/graphs/${id}`, { method: "DELETE" });
 export const fetchSnapshot = (id: string) => requestBlob(`/graphs/${id}/snapshot`);
