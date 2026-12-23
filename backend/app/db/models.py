@@ -267,3 +267,20 @@ class Comment(Identified, Base):
     body: Mapped[str] = mapped_column(Text)
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+
+
+class Message(Identified, Base):
+    """Conversa particular entre um aluno e o professor da turma."""
+
+    __tablename__ = "messages"
+    __table_args__ = (
+        Index("ix_messages_conversation", "classroom_id", "student_id", "created_at"),
+    )
+
+    classroom_id: Mapped[UUID] = mapped_column(ForeignKey("classrooms.id", ondelete="CASCADE"))
+    # De quem é a conversa, seja quem for o autor da mensagem.
+    student_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text)
+    # Quando a outra pessoa abriu a conversa.
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

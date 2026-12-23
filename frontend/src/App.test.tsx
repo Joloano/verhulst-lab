@@ -9,6 +9,15 @@ import { App } from "./App";
 vi.mock("plotly.js-basic-dist-min", () => ({
   default: { react: vi.fn(), purge: vi.fn(), toImage: vi.fn(), relayout: vi.fn() },
 }));
+vi.mock("./writing/RichText", () => ({
+  RichText: (props: { initial: string; label: string; onChange: (v: string) => void }) => (
+    <textarea
+      aria-label={props.label}
+      defaultValue={props.initial}
+      onChange={(event) => props.onChange(event.target.value)}
+    />
+  ),
+}));
 vi.mock("./math/MathField", () => ({
   MathField: (props: { value: string; label: string; onChange: (v: string) => void }) => (
     <input
@@ -39,7 +48,7 @@ const equation = {
 type Handler = (body: FormData | string | null, headers: Headers) => Response;
 // Carregadas sob demanda no app; aqui, antes, para o MathJax não consumir o tempo dos testes.
 beforeAll(async () => {
-  await Promise.all([import("./mural/Mural"), import("./studio/Studio"), import("./learn/Lessons")]);
+  await Promise.all([import("./mural/Mural"), import("./studio/Studio"), import("./learn/Lessons"), import("./doubts/Doubts")]);
 }, 30_000);
 
 let routes: Record<string, Handler>;
@@ -55,6 +64,8 @@ beforeEach(() => {
     "GET /auth/me": () => Response.json(student),
     "GET /auth/signup": () => Response.json({ professor_code_required: true }),
     "GET /classrooms": () => Response.json([classroom]),
+    "GET /classrooms/c/conversations": () =>
+      Response.json([{ student, unread: 2, last_at: "2026-12-23T12:00:00Z", awaiting_reply: false }]),
     "GET /classrooms/c/feed": () => Response.json({ items: [exercise], next_cursor: null }),
     "POST /math/parse": () => Response.json(equation),
   };
@@ -230,4 +241,28 @@ it("volta à página inicial ao clicar na marca, mesmo dentro de uma aula", asyn
   expect(screen.queryByRole("heading", { name: "Do problema à equação logística" })).not.toBeInTheDocument();
   await userEvent.click(home);
   expect(await screen.findByRole("heading", { name: "Do problema à equação logística" })).toBeInTheDocument();
+});
+
+it("leva a dúvida de um exercício ao professor e marca as respostas como lidas", async () => {
+  signIn();
+  const messages = [{ id: "m", author_id: "p", body: "Pode perguntar.", created_at: "2026-12-23T12:00:00Z", read_at: null }];
+  routes["GET /classrooms/c/conversations/s"] = () => Response.json(messages);
+  routes["POST /classrooms/c/conversations/s/read"] = () => new Response(null, { status: 204 });
+  let sent = "";
+  routes["POST /classrooms/c/conversations/s"] = (body) => {
+    sent = (JSON.parse(String(body)) as { body: string }).body;
+    return Response.json({ ...messages[0], id: "n", author_id: "s", body: sent }, { status: 201 });
+  };
+  render(<App />);
+  expect(await screen.findByRole("tab", { name: /^Dúvidas\s*2\s*novas$/ })).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("button", { name: /Lista 1/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Tirar dúvida" }));
+  expect(await screen.findByText("Pode perguntar.")).toBeInTheDocument();
+  await waitFor(() => expect(calls).toContain("POST /classrooms/c/conversations/s/read"));
+  const field = screen.getByLabelText("Mensagem");
+  expect(field).toHaveValue("Sobre o exercício **Lista 1**:");
+  await userEvent.type(field, " como começo?");
+  await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+  await waitFor(() => expect(sent).toBe("Sobre o exercício **Lista 1**: como começo?"));
+  await waitFor(() => expect(screen.getByLabelText("Mensagem")).toHaveValue(""));
 });

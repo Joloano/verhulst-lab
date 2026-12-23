@@ -20,6 +20,7 @@
 - `rate_limits (key PK, hits, expires_at)`: `key` é um hash, porque a chave pode conter IP ou matrícula
 - `password_resets (id UUID PK, user_id FK, token_hash UNIQUE, account_state, expires_at, created_at)`
 - `activity_responses (classroom_id FK, user_id FK, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, lesson, step))`
+- `messages (id UUID PK, classroom_id FK, student_id FK, author_id FK, body TEXT, read_at NULL, created_at)`: uma conversa por aluno em cada turma, visível só a ele e ao professor
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
 
 Constraint crítica em `saved_graphs`: quando `source_attachment_id IS NOT NULL`, validar `crop_rect` contendo `x, y, w, h` floats com `0 <= x <= 1`, `0 <= y <= 1`, `0 < w <= 1`, `0 < h <= 1`.
@@ -28,6 +29,7 @@ Constraint crítica em `saved_graphs`: quando `source_attachment_id IS NOT NULL`
 Auth & Turmas:
 - `POST /auth/register`, `POST /auth/login` (`login` = SIAPE, matrícula ou e-mail), `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/signup`
 - Recuperação: `GET /auth/password-reset` (se está ativa), `POST /auth/password-reset` (sempre 202), `POST /auth/password-reset/confirm`
+- Dúvidas: `GET /classrooms/{id}/conversations` (todas para o professor, só a própria para o aluno), `GET`/`POST .../{student_id}`, `POST .../{student_id}/read`
 - Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release`, `GET .../overview`, `PUT .../{aula}/{etapa}`, `PUT .../{aula}/{etapa}/feedback/{aluno}`
 - Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)
 - Alunos, só para o professor dono: `GET`/`POST /classrooms/{id}/students`, `PATCH`/`DELETE /classrooms/{id}/students/{student_id}`, `POST .../reset-password`

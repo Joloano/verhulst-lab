@@ -243,6 +243,21 @@ class CommentIn(BaseModel):
     body: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
 
+class MessageOut(Out):
+    id: UUID
+    author_id: UUID
+    body: str
+    created_at: datetime
+    read_at: datetime | None
+
+
+class ConversationOut(Out):
+    student: AuthorOut
+    unread: int
+    last_at: datetime | None
+    awaiting_reply: bool
+
+
 class CommentOut(Out):
     id: UUID
     author: AuthorOut

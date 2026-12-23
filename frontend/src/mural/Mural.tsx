@@ -40,6 +40,8 @@ interface Props {
   user: User;
   classroom: Classroom;
   onOpenInStudio: (seed: StudioSeed) => void;
+  /** Leva ao espaço de dúvidas, já citando o exercício. */
+  onAsk: (title: string) => void;
 }
 
 function KindIcon({ item }: { item: FeedItem }) {
@@ -47,7 +49,7 @@ function KindIcon({ item }: { item: FeedItem }) {
   return <Icon size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />;
 }
 
-export function Mural({ user, classroom, onOpenInStudio }: Props) {
+export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
   const [filter, setFilter] = useState<FeedKind>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<OpenDialog>(null);
@@ -167,6 +169,7 @@ export function Mural({ user, classroom, onOpenInStudio }: Props) {
             onBack={() => setSelectedId(null)}
             onOpenInStudio={() => onOpenInStudio(seedFromItem(selected))}
             onOpenAttachment={setAttachment}
+            onAsk={() => onAsk(selected.title)}
             onEdit={() =>
               selected.type === "EXERCISE" && setDialog({ type: "exercise", exercise: selected })
             }
