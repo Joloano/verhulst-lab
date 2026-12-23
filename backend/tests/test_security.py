@@ -66,8 +66,10 @@ async def test_production_cookie_requires_https(database_url: str) -> None:
         assert "strict-transport-security" in created.headers
         assert (await http.get("/openapi.json")).status_code == 404
         assert (await http.get("/docs")).status_code == 404
-        spoofed = await http.get("/health", headers={"Host": "malicioso.example"})
-        assert spoofed.status_code == 400
+        stranger = {"Host": "malicioso.example"}
+        assert (await http.get(f"{AUTH}/signup", headers=stranger)).status_code == 400
+        # A verificação de saúde responde até pelo endereço do contêiner.
+        assert (await http.get("/health", headers=stranger)).status_code == 200
     await app.state.engine.dispose()
 
 

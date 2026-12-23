@@ -6,6 +6,7 @@ import shutil
 import socket
 from collections.abc import AsyncIterator
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 import uvicorn
@@ -45,6 +46,7 @@ async def site(app: FastAPI, tmp_path: Path) -> AsyncIterator[AsyncClient]:
         "listen 8080;": f"listen 127.0.0.1:{port};",
         "http://api:8000": f"http://127.0.0.1:{config.port}",
         "/usr/share/nginx/html": str(tmp_path),
+        "/var/log/nginx/access.log": str(tmp_path / "access.log"),
     }
     text = SITE.read_text("utf-8")
     for original, local in replacements.items():
@@ -105,3 +107,18 @@ async def test_one_address_at_the_limit_does_not_stop_the_others(site: AsyncClie
     codes = [await sign_in(site, "203.0.113.9") for _ in range(11)]
     assert codes == [401] * 10 + [429]
     assert await sign_in(site, "203.0.113.10") == 401
+
+
+async def test_monitors_reach_the_api_and_the_log_omits_searches(
+    site: AsyncClient, tmp_path: Path
+) -> None:
+    # Sem a rota publicada, um monitor receberia a página inicial, com 200, e a API parada.
+    ready = await site.get("/health")
+    assert (ready.status_code, ready.json()) == (200, {"status": "ok"})
+
+    student = f"/api/v1/classrooms/{uuid4()}/students"
+    assert (await site.get(student, params={"search": "Ana Lima"})).status_code == 401
+    log = (tmp_path / "access.log").read_text("utf-8")
+    assert f'"GET {student}" 401' in log
+    assert "Ana" not in log
+    assert "/health" not in log

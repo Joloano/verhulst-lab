@@ -18,6 +18,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | DONE |
 | 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | DONE |
 | 13 | Demais defeitos: issues 45 a 48 e 69 | DONE |
+| 14 | Uso em produção: issues 58 a 60 | IN_PROGRESS |
 
 ## Critérios de aceite
 
@@ -77,7 +78,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 - Problemas prontos na ordem da teoria; Estúdio com segunda ordem; calor em barra e corda vibrante.
 - Caderno de pesquisa com referências, exportável.
 
-### Fases 12 e 13
+### Fases 12 a 14
 - Os critérios de aceite estão nas issues. Cada correção vai em um PR próprio, com teste que falha sem ela.
 
 ## Decisões e Desvios
@@ -143,6 +144,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Se o arquivo de uma aba não chega, a página recarrega sozinha uma vez, e só se o servidor responder | Uma atualização troca os nomes dos arquivos; sem rede, recarregar trocaria o sistema pela tela de erro do navegador |
 | 2026-12-23 | A consulta periódica de uma conversa repete os últimos 5 segundos, e a tela junta pelo id | Uma mensagem pode terminar de ser gravada depois da consulta com um horário anterior a ela, e ficaria perdida |
 | 2026-12-23 | Os PDFs levam as fontes Arimo e DejaVu Sans dentro do arquivo | As fontes padrão do PDF não têm letras gregas nem símbolos. A Arimo tem o desenho e as larguras da Helvetica, usada antes |
+| 2026-12-23 | A API não registra acessos em produção; o nginx registra, sem o texto das buscas | O texto pode ser o nome de um aluno, e os acessos empurrariam a auditoria para fora do limite dos registros |
 
 ## Ainda não verificado
 

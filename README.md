@@ -185,6 +185,33 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod exec api python -
 
 Em desenvolvimento, as mensagens são gravadas em `storage/emails`, sem envio.
 
+### Acompanhar o sistema
+
+O endereço `/health` responde 200 só quando a API e o banco funcionam. Cadastre-o em um monitor externo, como `https://verhulst.escola.br/health`, para receber um aviso se o sistema sair do ar. No servidor, `ps` mostra o mesmo por contêiner:
+
+```powershell
+docker compose -f docker-compose.prod.yml --env-file .env.prod ps
+docker compose -f docker-compose.prod.yml --env-file .env.prod logs --timestamps --since 24h api
+```
+
+Os registros da API têm só os erros e os eventos de segurança, com um identificador no lugar do nome:
+
+| Evento | O que indica |
+| --- | --- |
+| `login.failed` | Senha errada ou conta que não existe. Muitos seguidos do mesmo `ip` podem ser alguém tentando adivinhar. |
+| `session.reuse_detected` | Um token de sessão copiado foi usado. A sessão foi encerrada. |
+| `password_reset.issued_by_admin` | Alguém com acesso ao servidor gerou um link de recuperação. |
+| `password_reset.send_failed` | O e-mail não saiu. Confira os campos `SMTP_*`. |
+| `database.unavailable` | O banco não respondeu. Veja os registros do serviço `db`. |
+
+Para saber de quem é um `user_id`:
+
+```powershell
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec db psql -U verhulst -c "SELECT name, registration FROM users WHERE id = 'COLE-O-ID'"
+```
+
+Os acessos ficam nos registros do serviço `web`, sem o texto das buscas. Cada serviço guarda até 50 MB e descarta o mais antigo; para mudar, ajuste `x-logging` no `docker-compose.prod.yml`.
+
 ## Segurança
 
 - Sessão em cookie HttpOnly, com rotação e encerramento se um token copiado for usado.

@@ -1,4 +1,4 @@
-import logging
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -6,8 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api import (
     auth,
@@ -22,17 +22,19 @@ from app.api import (
     rounds,
     students,
 )
+from app.core.audit import audit, start_logging
 from app.core.config import Settings, get_settings
-from app.core.errors import AppError
-from app.core.hardening import BodyLimit, SecurityHeaders, handle_validation_error
+from app.core.errors import AppError, ServiceUnavailable
+from app.core.hardening import BodyLimit, HostCheck, SecurityHeaders, handle_validation_error
 from app.core.rate_limit import MemoryRateLimiter, PostgresRateLimiter, RateLimiter
 from app.services.email import build_email_sender
 from app.services.ocr import build_ocr_provider
 from app.services.storage import build_storage
 
-# O uvicorn não configura loggers da aplicação; sem isto a auditoria se perderia.
-logging.basicConfig(level=logging.WARNING)
-logging.getLogger("verhulst.audit").setLevel(logging.INFO)
+start_logging()
+
+# Um banco que aceita a conexão e não responde também conta como parado.
+HEALTH_TIMEOUT = 3
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -93,7 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    app.add_middleware(HostCheck, allowed_hosts=settings.allowed_hosts)
     # Folga para os demais campos do formulário, além do arquivo.
     app.add_middleware(BodyLimit, upload_limit=(settings.max_upload_mb + 1) * 1024 * 1024)
     app.add_middleware(SecurityHeaders, hsts=production)
@@ -120,6 +122,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health", tags=["infra"])
     async def health() -> dict[str, str]:
+        """Pronto para atender: a API e o banco respondem. O nginx a publica para monitores."""
+        try:
+            async with asyncio.timeout(HEALTH_TIMEOUT), engine.connect() as connection:
+                await connection.execute(text("SELECT 1"))
+        except Exception as error:
+            audit("database.unavailable", error=type(error).__name__)
+            raise ServiceUnavailable("O banco de dados não respondeu.") from error
         return {"status": "ok"}
 
     return app

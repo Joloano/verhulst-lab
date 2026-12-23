@@ -1,8 +1,10 @@
+import asyncio
 import logging
 import re
 import smtplib
 from collections.abc import Callable
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -12,9 +14,11 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import func, select
 
+from app.core import audit
 from app.core.config import Settings
 from app.db.models import PasswordReset
 from app.main import create_app
+from app.recovery_link import main as recovery_command
 from app.recovery_link import recovery_link
 from app.services.email import FileEmailSender, SmtpEmailSender
 from tests.conftest import ClassroomFixture, Register
@@ -232,6 +236,28 @@ async def test_admin_can_issue_a_link_for_an_account_without_email(
     assert (await confirm(client, link.split("#redefinir=")[1])).status_code == 204
     assert (await sign_in(app, student["registration"], NEW)).status_code == 200
     assert await recovery_link("9999999") is None
+
+
+async def test_a_link_issued_by_the_admin_reaches_the_container_log(
+    app: FastAPI,
+    classroom: ClassroomFixture,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    student = (await add_student(classroom))["student"]
+    log = tmp_path / "saida-do-conteiner"
+    monkeypatch.setattr(audit, "CONTAINER_LOG", log)
+    monkeypatch.setattr(audit.logger, "handlers", [])
+    monkeypatch.setattr(audit.logger, "propagate", True)
+    monkeypatch.setattr("sys.argv", ["recovery_link", student["registration"]])
+    assert await asyncio.to_thread(recovery_command) == 0
+
+    token = capsys.readouterr().out.split("#redefinir=")[1].strip()
+    written = log.read_text("utf-8")
+    assert "password_reset.issued_by_admin" in written
+    assert student["id"] in written
+    assert token not in written
 
 
 @pytest.mark.parametrize(

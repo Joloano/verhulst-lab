@@ -1,6 +1,11 @@
 # Produção: docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 name: verhulst-prod
 
+# Até 50 MB por serviço. Sem limite, os registros encheriam o disco.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+
 x-api: &api
   build:
     context: .
@@ -33,6 +38,7 @@ x-api: &api
     PUBLIC_URL: ${PUBLIC_URL:-}
     OCR_PROVIDER: ${OCR_PROVIDER:-local_onnx}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  logging: *logging
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
 
@@ -45,6 +51,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
       POSTGRES_DB: verhulst
     volumes: ["db_data:/var/lib/postgresql/data"]
+    logging: *logging
     # Sem `ports`: o banco só é alcançado pela API.
     networks: [internal]
     healthcheck:
@@ -76,6 +83,7 @@ services:
       dockerfile: deploy/frontend.Dockerfile
     image: verhulst-lab-web
     restart: unless-stopped
+    logging: *logging
     # Só na própria máquina: publique por um proxy com HTTPS.
     ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
     networks: [internal, outbound]

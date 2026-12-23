@@ -23,6 +23,7 @@ Informe o que é possível fazer, os passos para reproduzir e a versão testada.
 | Localização em fotos | Metadados removidos no envio |
 | Script injetado na página | CSP sem `unsafe-inline` nem `unsafe-eval` para scripts |
 | Sobrecarga | Limites de corpo, de envios e de cálculos |
+| Dados pessoais nos registros | Só identificadores internos e IP, sem nomes, buscas nem tokens; até 50 MB por serviço |
 
 ## Limites conhecidos
 
