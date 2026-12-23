@@ -74,9 +74,11 @@ export function ReportDocument({ report, chart }: { report: Report; chart: strin
             <Image src={chart} style={{ width: "100%" }} />
           </Section>
         </View>
-        <Section title="Diagnóstico numérico">
-          <Rows rows={report.diagnostics} />
-        </Section>
+        {report.diagnostics.length > 0 && (
+          <Section title="Diagnóstico numérico">
+            <Rows rows={report.diagnostics} />
+          </Section>
+        )}
       </Page>
     </Document>
   );

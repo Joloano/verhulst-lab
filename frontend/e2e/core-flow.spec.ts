@@ -76,6 +76,15 @@ async function expectDrawn(canvas: Locator) {
     .toBeGreaterThan(10);
 }
 
+/** Digita em um campo de conta que já tem o foco. Setas saem de frações e expoentes. */
+async function typeMath(page: Page, field: Locator, ...keys: string[]) {
+  await expectTyping(field);
+  for (const key of keys) {
+    if (key.startsWith("Arrow")) await page.keyboard.press(key);
+    else await page.keyboard.type(key, { delay: 20 });
+  }
+}
+
 async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
@@ -257,12 +266,7 @@ test("contas digitadas no teclado chegam formatadas à turma", async () => {
   ];
   for (const [i, { keys }] of typed.entries()) {
     await student.getByRole("button", { name: "Digitar conta" }).click();
-    const field = student.locator(`math-field[aria-label="Passo ${i + 1}, conta"]`);
-    await expectTyping(field);
-    for (const key of keys) {
-      if (key.startsWith("Arrow")) await student.keyboard.press(key);
-      else await student.keyboard.type(key, { delay: 20 });
-    }
+    await typeMath(student, student.locator(`math-field[aria-label="Passo ${i + 1}, conta"]`), ...keys);
   }
   // A equação do pêndulo, como se escreve em aula: só `g` é parâmetro.
   const equation = student.locator('math-field[aria-label="Equação"]');
@@ -509,15 +513,27 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expectAccessible(professor);
   await dialog.getByRole("button", { name: /Usar este problema.*animal/ }).click();
   await expect(dialog.getByRole("textbox", { name: "Enunciado" })).toContainText("carbono-14");
+  await expect(dialog.getByRole("checkbox", { name: /Entregar a equação pronta à turma/ })).not.toBeChecked();
+  await expectAccessible(professor);
   await dialog.getByRole("button", { name: "Publicar exercício" }).click();
   await expect(professor.getByText("Ainda sem entrega: Ana")).toBeVisible();
   await expectAccessible(professor);
 
+  const received = student.waitForResponse(/\/rounds$/);
   await student.getByRole("tab", { name: "Rodadas" }).click();
+  // Nem a equação nem a constante, que o problema pede para encontrar, chegam ao navegador.
+  expect(await (await received).text()).not.toMatch(/kN|0\.12097/);
   await expect(student.getByText(/Soluções em sigilo até/)).toBeVisible();
   await student.getByRole("button", { name: "Resolver no Estúdio" }).click();
+  await expect(student.getByText("Chegar a ela faz parte do problema")).toBeVisible();
+  await expect(student.getByLabel("Modelo")).toHaveCount(0);
+  const equation = student.locator('math-field[aria-label="Equação"]');
+  await equation.click();
+  await typeMath(student, equation, "dN/dt", "ArrowRight", "=-kN");
   await expect(student.getByText("constante de decaimento")).toBeVisible();
-  await expect(student.getByRole("row", { name: /Erro do RK4/ })).toBeVisible();
+  await expect(student.getByText(/aparecem quando a sua solução conferir/)).toBeVisible();
+  await expect(student.getByRole("row", { name: /Erro do RK4/ })).toHaveCount(0);
+  await expectAccessible(student);
   // O gabarito nunca vai junto com o problema.
   await expect(student.getByText("Para o professor")).toHaveCount(0);
   await student.getByRole("button", { name: "Explicar" }).click();
@@ -532,6 +548,12 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await student.goBack();
   await expect(student.getByText(/Soluções em sigilo até/)).toBeVisible();
   await student.goForward();
+  await student.getByRole("button", { name: "Digitar conta" }).click();
+  const solution = student.locator('math-field[aria-label="Passo 2, conta"]');
+  await typeMath(student, solution, "N(t)=N_0", "ArrowRight", "e^-kt");
+  await student.getByRole("button", { name: "Conferir passo 2" }).click();
+  await expect(student.getByText("Solução correta")).toBeVisible();
+  await expect(student.getByRole("row", { name: /Erro do RK4/ })).toBeVisible();
   await student.getByRole("button", { name: "Publicar no mural" }).click();
   const send = student.getByRole("dialog");
   await send.getByLabel("Teoria utilizada").fill("Equação separável");
@@ -590,6 +612,8 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expect(show.getByText("Equação separável")).toBeVisible();
   await peer.keyboard.press("ArrowRight");
   await expect(show.getByText("Separei as variáveis.")).toBeVisible();
+  await peer.keyboard.press("ArrowRight");
+  await expect(show.getByRole("img", { name: "N\\left(t\\right)=N_0e^{-kt}" })).toBeVisible();
   await peer.keyboard.press("ArrowRight");
   await expect(show.locator(".main-svg").first()).toBeVisible();
   await expectAccessible(peer);

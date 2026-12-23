@@ -133,6 +133,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Em IPv6, os limites contam por rede `/64` | É a menor rede entregue a um cliente, que pode trocar de endereço dentro dela |
 | 2026-12-23 | A conferência aceita até 1% de diferença nas constantes, medida pelo erro retroativo (Knowledge 01) | Comparar as curvas confundiria arredondamento com um termo pequeno esquecido |
 | 2026-12-23 | O endereço da página diz o que está aberto no Estúdio, e o conteúdo é sempre buscado por ele | Recarregar soltava o exercício, e a solução saía sem o sigilo da rodada |
+| 2026-12-23 | A equação de um problema pronto fica só com o professor, por regra do servidor; a escrita por ele em um exercício próprio vai para a turma, salvo se desmarcar | No problema pronto, chegar à equação é a tarefa; no próprio, o professor a escreve para ser resolvida |
+| 2026-12-23 | Com a equação oculta, a solução exata e o diagnóstico esperam a solução do aluno conferir, ou o prazo | Equilíbrios, inflexão e período são perguntas dos enunciados. É um cuidado didático, não uma barreira: o Estúdio livre mostra tudo |
 
 ## Ainda não verificado
 

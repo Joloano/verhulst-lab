@@ -43,7 +43,7 @@ O sistema apoia a metodologia de resolução de problemas no estudo de equaçõe
 | 4. Segunda ordem e vibrações | Amortecedor gasto, ressonância, pêndulo |
 | 5. Equações parciais | Calor em uma barra, corda vibrante |
 
-Cada um traz gabarito e leitura indicada, só para o professor. Os valores do gabarito são conferidos por testes.
+Cada um traz gabarito e leitura indicada, só para o professor. A equação também fica só com ele, a menos que escolha entregá-la: chegar a ela faz parte do problema. Os valores do gabarito são conferidos por testes.
 
 ## O que mais dá para fazer
 

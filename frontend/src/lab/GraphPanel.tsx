@@ -17,7 +17,7 @@ const CURVES: readonly { id: Curve; label: string; line: string }[] = [
 function viewMessage(lab: Laboratory): string | null {
   const { equation, result, snapshot, status } = lab;
   if (!equation || !result) {
-    if (status === "empty") return "Digite uma equação ou escolha um modelo para ver o gráfico.";
+    if (status === "empty") return "Escreva uma equação para ver o gráfico.";
     return status === "loading" ? "Lendo equação…" : "Corrija a equação para ver o gráfico.";
   }
   if (!result.ok) return result.error;
@@ -33,9 +33,11 @@ interface Props {
   lab: Laboratory;
   /** Solução escrita pela pessoa, desenhada junto na vista de evolução. */
   attempt?: Trajectory | null;
+  /** Por que a solução exata e o diagnóstico ainda não aparecem. */
+  withheld?: string | null;
 }
 
-export function GraphPanel({ lab, attempt = null }: Props) {
+export function GraphPanel({ lab, attempt = null, withheld = null }: Props) {
   const { equation, result, snapshot, update } = lab;
   const showsAttempt = attempt !== null && snapshot.view === "evolution";
   const figure = useMemo(
@@ -70,7 +72,7 @@ export function GraphPanel({ lab, attempt = null }: Props) {
         {snapshot.view === "evolution" && (sim?.kind === "ode" || sim?.kind === "motion") && (
           <fieldset className="flex flex-wrap gap-x-3 px-2 text-sm">
             <legend className="sr-only">Curvas visíveis</legend>
-            {CURVES.map(({ id, label, line }) => {
+            {CURVES.filter(({ id }) => !withheld || id !== "analytic").map(({ id, label, line }) => {
               const unavailable = id === "analytic" && !sim.analytic;
               return (
                 <label
@@ -112,7 +114,11 @@ export function GraphPanel({ lab, attempt = null }: Props) {
           />
         )}
       </div>
-      {equation && sim && <Diagnostics rows={diagnosticRows(equation, sim)} />}
+      {withheld ? (
+        <p className="border-t border-border px-4 py-2 text-sm text-muted">{withheld}</p>
+      ) : (
+        equation && sim && <Diagnostics rows={diagnosticRows(equation, sim)} />
+      )}
     </div>
   );
 }

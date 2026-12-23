@@ -1,6 +1,9 @@
 import io
+import json
 import re
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -13,7 +16,7 @@ from alembic import command
 from app.core.config import Settings
 from app.db.models import Attachment, Exercise, SavedGraph, Submission, User
 from scripts.seed_demo import DEMO_PASSWORD, build_exercise_sheet, seed
-from tests.conftest import ClassroomFixture, Register, alembic_config
+from tests.conftest import Account, ClassroomFixture, Register, alembic_config
 
 LATEX = r"\frac{dP}{dt}=rP\left(1-\frac{P}{K}\right)"
 PDF = build_exercise_sheet()
@@ -164,6 +167,59 @@ async def test_only_the_owner_manages_exercises(
     cleared = await classroom.professor.patch(url, json={"canonical_latex": None})
     assert cleared.json()["canonical_latex"] is None
     assert (await classroom.outsider.get(url)).status_code == 403
+
+
+async def test_students_only_get_the_model_when_the_professor_shares_it(
+    classroom: ClassroomFixture,
+) -> None:
+    """Sem a equação, os valores do modelo também não saem do servidor."""
+    params = {"values": {"r": 0.7}, "y0": 12, "dt": 0.25, "tMax": 30}
+    data = {"title": "Lago", "canonical_latex": LATEX, "default_params": json.dumps(params)}
+    path = f"/classrooms/{classroom.id}"
+    round_id = (
+        await classroom.professor.post(
+            f"{path}/rounds",
+            json={"title": "R", "deadline": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
+        )
+    ).json()["id"]
+    created = await classroom.professor.post(
+        f"{path}/exercises", data={**data, "round_id": round_id}
+    )
+    url = f"/exercises/{created.json()['id']}"
+
+    async def seen(who: Account) -> list[dict[str, Any]]:
+        feed = (await who.get(f"{path}/feed")).json()["items"]
+        rounds = (await who.get(f"{path}/rounds")).json()["rounds"]
+        return [(await who.get(url)).json(), feed[0], rounds[0]["exercises"][0]]
+
+    for exercise in [created.json(), *await seen(classroom.professor)]:
+        assert exercise["model_hidden"] is True
+        assert (exercise["canonical_latex"], exercise["default_params"]) == (LATEX, params)
+    for exercise in await seen(classroom.student):
+        assert exercise["model_hidden"] is True
+        assert exercise["canonical_latex"] is None
+        assert exercise["default_params"] == {"dt": 0.25, "tMax": 30}
+
+    assert (await classroom.professor.patch(url, json={"shares_model": True})).status_code == 200
+    for exercise in await seen(classroom.student):
+        assert exercise["model_hidden"] is False
+        assert (exercise["canonical_latex"], exercise["default_params"]) == (LATEX, params)
+
+    # Apagar a equação não deixa os valores para trás, e não há o que esconder.
+    await classroom.professor.patch(url, json={"canonical_latex": None})
+    for exercise in await seen(classroom.student):
+        assert exercise["model_hidden"] is False
+        assert exercise["default_params"] == {"dt": 0.25, "tMax": 30}
+
+
+async def test_heat_and_string_studies_reach_the_class(classroom: ClassroomFixture) -> None:
+    study = {"field": {"model": "heat", "length": 40}}
+    created = await classroom.professor.post(
+        f"/classrooms/{classroom.id}/exercises",
+        data={"title": "Barra", "default_params": json.dumps(study)},
+    )
+    exercise = (await classroom.student.get(f"/exercises/{created.json()['id']}")).json()
+    assert (exercise["default_params"], exercise["model_hidden"]) == (study, False)
 
 
 async def test_private_submission_is_hidden_with_its_file_and_comments(

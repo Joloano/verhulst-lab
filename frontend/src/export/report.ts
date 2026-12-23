@@ -19,6 +19,7 @@ export interface Report {
 export function buildReport(
   lab: Laboratory,
   text: Pick<Report, "title" | "statement" | "steps">,
+  { hidesDiagnostics = false } = {},
 ): Report | null {
   const { status, equation, result, figure, snapshot } = lab;
   if (status !== "ready" || !equation || !result?.ok || !figure) return null;
@@ -34,7 +35,7 @@ export function buildReport(
     title: text.title.trim() || "Resolução",
     latex: snapshot.latex,
     parameters: parameters.map(([label, value]) => ({ label, value: formatNumber(value) })),
-    diagnostics: diagnosticRows(equation, result.data),
+    diagnostics: hidesDiagnostics ? [] : diagnosticRows(equation, result.data),
     figure,
   };
 }

@@ -1,7 +1,7 @@
 import { ChartLine, FileDown, FilePlus, ImageDown, PenLine, RotateCcw, Send } from "lucide-react";
 import { useState } from "react";
 
-import type { Classroom, Submission, User } from "../api/classrooms";
+import type { Classroom, Exercise, Submission, User } from "../api/classrooms";
 import { buildReport, downloadBlob, reportFilename } from "../export/report";
 import { Controls } from "../lab/Controls";
 import { EquationEditor } from "../lab/EquationEditor";
@@ -39,12 +39,23 @@ interface Props {
   onLeave?: () => void;
 }
 
+/** Quem procura a equação ainda não recebe pronto o que a solução dela responde. */
+function withheldReason(exercise: Exercise | null): string | null {
+  // Com a equação em mãos, é o professor ou ela foi entregue.
+  if (!exercise?.model_hidden || exercise.canonical_latex !== null) return null;
+  if (exercise.round && !exercise.round.is_open) return null;
+  const reveal = exercise.round ? ", ou quando o prazo terminar" : "";
+  return `A solução exata, os equilíbrios e os erros aparecem quando a sua solução conferir${reveal}.`;
+}
+
 interface Work {
   title: string;
   /** Vazio quando se resolve um exercício, que tem o próprio enunciado. */
   statement: string;
   steps: string;
   snapshot: LabSnapshot;
+  /** A solução escrita já conferiu, então o diagnóstico pode aparecer. */
+  solved: boolean;
 }
 
 function restoreWork(value: unknown): Work | null {
@@ -53,7 +64,8 @@ function restoreWork(value: unknown): Work | null {
   if (typeof title !== "string" || typeof statement !== "string") return null;
   if (typeof steps !== "string" || typeof snapshot !== "object" || !snapshot) return null;
   const latex = "latex" in snapshot && typeof snapshot.latex === "string" ? snapshot.latex : "";
-  return { title, statement, steps, snapshot: restoreSnapshot(latex, snapshot) };
+  const solved = "solved" in value && value.solved === true;
+  return { title, statement, steps, snapshot: restoreSnapshot(latex, snapshot), solved };
 }
 
 export function Studio(props: Props) {
@@ -61,7 +73,11 @@ export function Studio(props: Props) {
   const { exercise } = seed;
   const key = user && classroom ? `verhulst.draft.${user.id}.${classroom.id}.${seed.draft}` : null;
   const [draft, setDraft] = useState(() => readDraft(key, restoreWork));
-  const lab = useLaboratory(draft?.snapshot ?? seed.snapshot);
+  const [solved, setSolved] = useState(draft?.solved ?? false);
+  const withheld = solved ? null : withheldReason(exercise);
+  /** Chegar à equação faz parte do problema, então não se oferecem modelos prontos. */
+  const seeksModel = exercise?.model_hidden === true && exercise.canonical_latex === null;
+  const lab = useLaboratory(draft?.snapshot ?? seed.snapshot, { hidesExact: withheld !== null });
   const [title, setTitle] = useState(draft?.title ?? seed.title);
   const [dialog, setDialog] = useState<"send" | "save" | "write" | null>(null);
   const [ownStatement, setStatement] = useState(draft?.statement ?? "");
@@ -71,10 +87,16 @@ export function Studio(props: Props) {
   const [statementVersion, setStatementVersion] = useState(0);
   const [steps, setSteps] = useState(draft?.steps ?? seed.steps);
   const attempt = useAttempt(lab);
+  // Só uma solução tem curva; uma equação equivalente também confere, mas não basta.
+  if (!solved && attempt.verdict?.status === "correct" && attempt.verdict.curve) setSolved(true);
   const [exporting, setExporting] = useState<Format | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const report = buildReport(lab, { title, statement, steps });
+  const report = buildReport(
+    lab,
+    { title, statement, steps },
+    { hidesDiagnostics: withheld !== null },
+  );
   const preset = PRESETS.find((p) => p.latex === lab.snapshot.latex);
 
   const { update } = lab;
@@ -83,12 +105,14 @@ export function Studio(props: Props) {
     statement: exercise ? "" : ownStatement,
     steps,
     snapshot: lab.chosen,
+    solved,
   };
   const start: Work = {
     title: seed.title,
     statement: "",
     steps: seed.steps,
     snapshot: { ...DEFAULT_SNAPSHOT, ...seed.snapshot },
+    solved: false,
   };
   const clearDraft = useSavedDraft(key, work, start);
 
@@ -99,6 +123,7 @@ export function Studio(props: Props) {
     setStatement(start.statement);
     setStatementVersion((n) => n + 1);
     setSteps(start.steps);
+    setSolved(start.solved);
     update(start.snapshot);
   }
 
@@ -153,7 +178,9 @@ export function Studio(props: Props) {
           </span>
         )}
         {!report && (
-          <span className="text-sm text-muted">Corrija a equação para baixar ou publicar.</span>
+          <span className="text-sm text-muted">
+            {lab.status === "empty" ? "Escreva" : "Corrija"} a equação para baixar ou publicar.
+          </span>
         )}
         {onLeave && (
           <Button onClick={onLeave} title="Guarda este trabalho e abre o Estúdio em branco">
@@ -214,6 +241,9 @@ export function Studio(props: Props) {
           <div className="px-4 py-3">
             <div className="mb-2 flex items-center justify-between gap-3">
               <h2 className="text-sm font-medium">Equação</h2>
+              {seeksModel ? (
+                <span className="text-sm text-muted">Chegar a ela faz parte do problema</span>
+              ) : (
               <select
                 aria-label="Modelo"
                 value={preset?.id ?? ""}
@@ -241,13 +271,14 @@ export function Studio(props: Props) {
                   </optgroup>
                 )}
               </select>
+              )}
             </div>
             <EquationEditor lab={lab} />
             <Button size="sm" className="mb-2" onClick={() => setDialog("write")}>
               <PenLine size={14} aria-hidden="true" />
               Escrever equação à mão
             </Button>
-            {preset && <p className="text-sm text-muted">{preset.note}</p>}
+            {preset && !withheld && <p className="text-sm text-muted">{preset.note}</p>}
           </div>
 
           <div className="px-4 py-3">
@@ -282,7 +313,7 @@ export function Studio(props: Props) {
           aria-label="Laboratório gráfico"
           className="min-w-0 border border-border lg:overflow-y-auto"
         >
-          <GraphPanel lab={lab} attempt={attempt.verdict?.curve ?? null} />
+          <GraphPanel lab={lab} attempt={attempt.verdict?.curve ?? null} withheld={withheld} />
         </section>
       </div>
       {dialog === "write" && (

@@ -20,7 +20,7 @@ export interface Problem {
   /** Teoria que o problema pede. */
   theory: string;
   statement: string;
-  /** Modelo do Estúdio. Não aparece no enunciado: chegar a ele faz parte do problema. */
+  /** Modelo do Estúdio. Chegar a ele faz parte do problema: a turma só o recebe se o professor quiser. */
   presetId?: string;
   /** No lugar do modelo, nos problemas de calor e de corda. */
   field?: FieldSnapshot;

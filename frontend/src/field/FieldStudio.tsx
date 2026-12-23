@@ -80,7 +80,7 @@ function Slider(props: {
           if (Number.isFinite(next) && next > 0) onChange(next);
           else event.target.value = String(value);
         }}
-        className="num h-7 w-full rounded border border-control bg-surface px-2 text-right text-sm"
+        className="num field-exact h-7 w-full rounded border border-control bg-surface px-2 text-right text-sm"
       />
     </div>
   );

@@ -72,6 +72,7 @@ async def create_exercise(
     canonical_latex: Annotated[OptionalLatex, Form()] = None,
     round_id: Annotated[OptionalId, Form()] = None,
     default_params: Annotated[str, Form()] = "{}",
+    shares_model: Annotated[bool, Form()] = False,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> ExerciseOut:
     await owned_classroom(db, user, classroom_id)
@@ -90,6 +91,7 @@ async def create_exercise(
         statement_md=statement_md,
         canonical_latex=canonical_latex,
         default_params=params,
+        shares_model=shares_model,
     )
     db.add(exercise)
     attachments = await commit_with_file(
@@ -101,14 +103,14 @@ async def create_exercise(
         classroom_id=classroom_id,
     )
     await db.refresh(exercise, ["created_at", "round"])
-    return exercise_out(exercise, attachments)
+    return exercise_out(exercise, attachments, user)
 
 
 @router.get("/exercises/{exercise_id}")
 async def get_exercise(exercise_id: UUID, user: CurrentUser, db: Db) -> ExerciseOut:
     exercise = await readable_exercise(db, user, exercise_id)
     attachments = await attachments_by_owner(db, [exercise.id])
-    return exercise_out(exercise, attachments.get(exercise.id, []))
+    return exercise_out(exercise, attachments.get(exercise.id, []), user)
 
 
 @router.patch("/exercises/{exercise_id}")
@@ -127,7 +129,7 @@ async def update_exercise(
     await db.commit()
     await db.refresh(exercise, ["round"])
     attachments = await attachments_by_owner(db, [exercise.id])
-    return exercise_out(exercise, attachments.get(exercise.id, []))
+    return exercise_out(exercise, attachments.get(exercise.id, []), user)
 
 
 @router.post("/classrooms/{classroom_id}/submissions", status_code=201)

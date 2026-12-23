@@ -96,6 +96,15 @@
     outline-color: var(--chalk-yellow);
   }
 
+  /* As setas do navegador esconderiam os últimos algarismos. */
+  .field-exact {
+    appearance: textfield;
+  }
+
+  .field-exact::-webkit-inner-spin-button {
+    appearance: none;
+  }
+
   .math-field {
     display: block;
     width: 100%;

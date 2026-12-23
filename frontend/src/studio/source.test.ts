@@ -8,7 +8,7 @@ import { loadWork, localSeed, parseStudioPath, studioPath, type StudioSource } f
 const author = { id: "a", name: "Ana", role: "STUDENT" as const };
 const exercise: Exercise = {
   type: "EXERCISE", id: "e", classroom_id: "c", author, title: "Fóssil", statement_md: "Quando?",
-  canonical_latex: "N'=-kN", default_params: { values: { k: 0.12 } }, attachments: [],
+  canonical_latex: "N'=-kN", default_params: { values: { k: 0.12 } }, model_hidden: false, attachments: [],
   round: { id: "r", title: "Rodada 1", deadline: "2099-01-01T00:00:00Z", is_open: true },
   created_at: "2026-12-23T12:00:00Z",
 };

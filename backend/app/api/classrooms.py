@@ -71,4 +71,4 @@ async def feed(
 ) -> FeedOut:
     classroom = await member_classroom(db, user, classroom_id)
     page = await load_feed(db, user, classroom, kind=kind, cursor=cursor, limit=limit)
-    return FeedOut(items=[feed_item(e) for e in page.entries], next_cursor=page.next_cursor)
+    return FeedOut(items=[feed_item(e, user) for e in page.entries], next_cursor=page.next_cursor)

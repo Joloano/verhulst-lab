@@ -28,7 +28,11 @@ export interface Laboratory {
   retry: () => void;
 }
 
-export function useLaboratory(initial: Partial<LabSnapshot> = {}): Laboratory {
+export function useLaboratory(
+  initial: Partial<LabSnapshot> = {},
+  /** Tira a solução exata do gráfico, enquanto a pessoa ainda procura a dela. */
+  { hidesExact = false } = {},
+): Laboratory {
   const [snapshot, setSnapshot] = useState<LabSnapshot>({ ...DEFAULT_SNAPSHOT, ...initial });
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [failure, setFailure] = useState<{ latex: string; message: string } | null>(null);
@@ -73,13 +77,11 @@ export function useLaboratory(initial: Partial<LabSnapshot> = {}): Laboratory {
     [equation, values, y0, v0, dt, tMax],
   );
   const parsedLatex = parsed?.latex ?? "";
-  const figure = useMemo(
-    () =>
-      equation && result?.ok
-        ? buildFigure(equation, result.data, { view, curves, latex: parsedLatex })
-        : null,
-    [equation, result, view, curves, parsedLatex],
-  );
+  const figure = useMemo(() => {
+    if (!equation || !result?.ok) return null;
+    const shown = hidesExact ? { ...curves, analytic: false } : curves;
+    return buildFigure(equation, result.data, { view, curves: shown, latex: parsedLatex });
+  }, [equation, result, view, curves, parsedLatex, hidesExact]);
 
   const update = useCallback(
     (change: Partial<LabSnapshot>) => setSnapshot((current) => ({ ...current, ...change })),

@@ -9,6 +9,7 @@ export interface Preset {
   rhs: string;
   /** O que cada letra quer dizer neste modelo. */
   meanings: Record<string, string>;
+  /** Valores de exemplo. Não use os que um problema pronto pede para encontrar. */
   overrides?: Partial<Pick<LabSnapshot, "y0" | "v0" | "dt" | "tMax" | "values">>;
 }
 
@@ -63,7 +64,7 @@ export const PRESETS: readonly Preset[] = [
     latex: String.raw`\frac{dN}{dt}=-kN`,
     rhs: "-k * N",
     meanings: { k: "constante de decaimento" },
-    overrides: { values: { k: 0.121 }, y0: 100, dt: 0.5, tMax: 20 },
+    overrides: { values: { k: 0.2 }, y0: 100, dt: 0.5, tMax: 20 },
   },
   {
     id: "cooling",
@@ -72,7 +73,7 @@ export const PRESETS: readonly Preset[] = [
     latex: String.raw`\frac{dT}{dt}=-k\left(T-A\right)`,
     rhs: "-k * (T - A)",
     meanings: { k: "troca de calor", A: "temperatura ambiente" },
-    overrides: { values: { k: 0.067, A: 20 }, y0: 90, dt: 1, tMax: 60 },
+    overrides: { values: { k: 0.1, A: 20 }, y0: 90, dt: 1, tMax: 60 },
   },
   {
     id: "reaction",

@@ -167,6 +167,8 @@ class Exercise(Identified, Base):
     statement_md: Mapped[str] = mapped_column(Text, default="")
     canonical_latex: Mapped[str | None] = mapped_column(Text)
     default_params: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # Se a turma recebe a equação. Senão, chegar a ela faz parte do problema.
+    shares_model: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
     round: Mapped[Round | None] = relationship(lazy="joined")

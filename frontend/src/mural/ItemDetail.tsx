@@ -125,6 +125,13 @@ export function ItemDetail(props: Props) {
       </header>
       <div className="px-4 py-3">
         {latex && <MathView latex={latex} display />}
+        {isExercise && item.model_hidden && (
+          <p className="text-sm text-muted">
+            {canEdit
+              ? "Só você vê a equação: chegar a ela faz parte do problema."
+              : "Chegar à equação faz parte do problema."}
+          </p>
+        )}
         {!isExercise && item.theory_md && (
           <div className="my-3 border-l-4 border-accent bg-surface-muted px-3 py-1">
             <h3 className="pt-1 text-sm font-medium">Teoria utilizada</h3>

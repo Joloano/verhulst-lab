@@ -51,6 +51,7 @@ EXERCISES: list[dict[str, Any]] = [
             "3. Compare o erro de Euler com $dt=1$ e $dt=0{,}1$."
         ),
         "canonical_latex": LOGISTIC,
+        "shares_model": True,
         "default_params": {"values": {"r": 0.5, "K": 100}, "y0": 10, "dt": 1, "tMax": 20},
     },
     {
@@ -61,6 +62,7 @@ EXERCISES: list[dict[str, Any]] = [
             "2. Mostre que a população colapsa quando $h > rK/4$."
         ),
         "canonical_latex": HARVEST,
+        "shares_model": True,
         "default_params": {"values": {"r": 0.5, "K": 100, "h": 8}, "y0": 40, "tMax": 40},
     },
     {

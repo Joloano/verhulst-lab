@@ -13,7 +13,7 @@
 - `classrooms (id UUID PK, title, description, invite_code VARCHAR(12) UNIQUE, professor_id FK->users, created_at)`
 - `classroom_members (classroom_id FK, user_id FK, joined_at, PK(classroom_id, user_id))`
 - `rounds (id UUID PK, classroom_id FK, title, focus, deadline, meeting_at NULL, meeting_place, created_at)`
-- `exercises (id UUID PK, classroom_id FK, author_id FK, round_id FK NULL, title, statement_md, canonical_latex, default_params JSONB, created_at)`
+- `exercises (id UUID PK, classroom_id FK, author_id FK, round_id FK NULL, title, statement_md, canonical_latex, default_params JSONB, shares_model, created_at)`
 - `submissions (id UUID PK, exercise_id FK NULLABLE, classroom_id FK, author_id FK, kind ENUM('INTERACTIVE','PDF','IMAGE'), title, steps_md, theory_md, equation_latex, params_json JSONB, visibility ENUM('CLASS_FEED','PRIVATE'), created_at)`
 - `attachments (id UUID PK, owner_type ENUM('EXERCISE','SUBMISSION'), owner_id UUID, classroom_id FK, original_filename, storage_key, mime_type, size_bytes, page_count INT NULL, created_at)`
 - `saved_graphs (id UUID PK, classroom_id FK, author_id FK, exercise_id FK NULLABLE, source_attachment_id FK NULLABLE, source_page_number INT NULL, crop_rect JSONB NULL, raw_ocr_latex TEXT NULL, confirmed_latex TEXT NOT NULL, equation_type ENUM('ODE_1ST','EXPLICIT_FN'), rhs_expression TEXT NOT NULL, params_json JSONB NOT NULL, view_config_json JSONB NOT NULL, snapshot_storage_key TEXT NOT NULL, title VARCHAR(160), created_at)`
@@ -49,6 +49,7 @@ Regras das contas:
 
 Exercícios, Mural & Anexos:
 - `POST /classrooms/{id}/exercises` (multipart ou JSON + upload PDF/imagem)
+- Sem `shares_model`, a equação do exercício é só do professor: o aluno recebe `canonical_latex: null`, `model_hidden: true` e, dos parâmetros, apenas a escala do gráfico (`exercise_out`, em `schemas.py`). Os valores também são resposta
 - `GET /classrooms/{id}/feed` (lista unificada paginada de exercícios e soluções compartilhadas no grupo)
 - `POST /classrooms/{id}/submissions` (envio rápido de solução interativa, PDF gerado ou foto do caderno)
 - `POST /submissions/{id}/comments`
