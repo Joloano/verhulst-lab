@@ -132,6 +132,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | O nginx usa só o último endereço de `X-Forwarded-For`, e só se a conexão vier da rede privada | É o que o proxy com HTTPS escreveu; os anteriores vêm de quem acessa |
 | 2026-12-23 | Em IPv6, os limites contam por rede `/64` | É a menor rede entregue a um cliente, que pode trocar de endereço dentro dela |
 | 2026-12-23 | A conferência aceita até 1% de diferença nas constantes, medida pelo erro retroativo (Knowledge 01) | Comparar as curvas confundiria arredondamento com um termo pequeno esquecido |
+| 2026-12-23 | O endereço da página diz o que está aberto no Estúdio, e o conteúdo é sempre buscado por ele | Recarregar soltava o exercício, e a solução saía sem o sigilo da rodada |
 
 ## Ainda não verificado
 

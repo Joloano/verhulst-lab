@@ -68,6 +68,7 @@ beforeEach(() => {
     "GET /classrooms/c/conversations": () =>
       Response.json([{ student, unread: 2, last_at: "2026-12-23T12:00:00Z", awaiting_reply: false }]),
     "GET /classrooms/c/feed": () => Response.json({ items: [exercise], next_cursor: null }),
+    "GET /exercises/e": () => Response.json(exercise),
     "POST /math/parse": () => Response.json(equation),
   };
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
@@ -129,6 +130,7 @@ it("abre o exercício no Estúdio com os parâmetros do professor e publica a so
   await userEvent.click(await screen.findByRole("button", { name: /Lista 1/ }));
   await userEvent.click(screen.getByRole("button", { name: "Resolver no Estúdio" }));
   expect(await screen.findByRole("slider", { name: "r" })).toHaveValue("0.8");
+  expect(window.location.hash).toBe("#estudio/exercicio/e");
   expect(screen.getByRole("slider", { name: "P0" })).toHaveValue("25");
   // dt = -1 é inválido: vale o padrão.
   expect(screen.getByRole("slider", { name: "dt" })).toHaveValue("0.5");
@@ -144,6 +146,79 @@ it("abre o exercício no Estúdio com os parâmetros do professor e publica a so
   expect(form.has("file")).toBe(false);
   await waitFor(() => expect(window.location.hash).toBe("#mural"));
   expect(screen.getByText("Solução publicada no mural.")).toBeInTheDocument();
+});
+
+const sealed: Exercise = {
+  ...exercise,
+  round: { id: "r", title: "Rodada 1", deadline: "2099-01-01T12:00:00Z", is_open: true },
+};
+
+it("ao recarregar, reabre o exercício com a rodada e o rascunho", async () => {
+  signIn();
+  routes["GET /exercises/e"] = () => Response.json(sealed);
+  window.location.hash = "estudio/exercicio/e";
+  const first = render(<App />);
+  expect(await screen.findByText(/Rodada 1: a sua solução fica em sigilo até/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Explicar" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Passo 1, explicação" }), "Separei.");
+  // Logo depois da última tecla, antes do tempo de guardar.
+  window.dispatchEvent(new Event("pagehide"));
+  first.unmount();
+
+  render(<App />);
+  expect(await screen.findByRole("textbox", { name: "Passo 1, explicação" })).toHaveValue("Separei.");
+  expect(screen.getByText("Recuperamos o que você estava fazendo.")).toBeInTheDocument();
+  expect(screen.getByText(/Resolva com/)).toBeInTheDocument();
+  // Só dá para publicar depois que a equação é lida.
+  await screen.findByRole("slider", { name: "r" });
+  await userEvent.click(screen.getByRole("button", { name: "Publicar no mural" }));
+  expect(within(screen.getByRole("dialog")).getByText(/Os colegas só veem a sua solução depois do prazo/)).toBeInTheDocument();
+});
+
+it("os botões de voltar e avançar do navegador alternam entre o mural e o exercício", async () => {
+  signIn();
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: /Lista 1/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Resolver no Estúdio" }));
+  await userEvent.type(await screen.findByLabelText("Título da resolução"), " feita");
+  window.history.back();
+  expect(await screen.findByRole("button", { name: /Lista 1/ })).toBeInTheDocument();
+  window.history.forward();
+  await waitFor(() => expect(window.location.hash).toBe("#estudio/exercicio/e"));
+  expect(screen.getByLabelText("Título da resolução")).toHaveValue("Lista 1 feita");
+
+  // A aba volta ao mesmo trabalho; "Estudo livre" abre outro, sem o exercício.
+  await userEvent.click(screen.getByRole("tab", { name: "Mural" }));
+  await userEvent.click(screen.getByRole("tab", { name: "Estúdio" }));
+  expect(window.location.hash).toBe("#estudio/exercicio/e");
+  await userEvent.click(screen.getByRole("button", { name: "Estudo livre" }));
+  await waitFor(() => expect(screen.getByLabelText("Título da resolução")).toHaveValue(""));
+  expect(window.location.hash).toBe("#estudio");
+  expect(screen.queryByText(/Resolva com/)).not.toBeInTheDocument();
+});
+
+it("o endereço de outra turma leva a ela", async () => {
+  signIn();
+  localStorage.setItem("verhulst.classroom", "d");
+  routes["GET /classrooms"] = () => Response.json([{ ...classroom, id: "d", title: "Cálculo" }, classroom]);
+  for (const path of ["conversations", "lessons"]) {
+    routes[`GET /classrooms/d/${path}`] = () => Response.json([]);
+  }
+  window.location.hash = "estudio/exercicio/e";
+  render(<App />);
+  expect(await screen.findByText(/Resolva com/)).toBeInTheDocument();
+  expect(screen.getByLabelText("Turma")).toHaveDisplayValue("EDO I");
+});
+
+it("explica quando o exercício do endereço não existe mais e oferece saída", async () => {
+  signIn();
+  routes["GET /exercises/e"] = () =>
+    Response.json({ detail: "Exercício não encontrado." }, { status: 404 });
+  window.location.hash = "estudio/exercicio/e";
+  render(<App />);
+  expect(await screen.findByText("Exercício não encontrado.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Abrir o Estúdio em branco" }));
+  expect(await screen.findByLabelText("Título da resolução")).toHaveValue("");
 });
 
 it("mostra publicação de exercício só ao dono e exibe erros do servidor no formulário", async () => {

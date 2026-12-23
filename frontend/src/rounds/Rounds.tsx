@@ -5,7 +5,7 @@ import type { Author, Classroom, Exercise, User } from "../api/classrooms";
 import { type Delivery, deleteRound, listRounds, type Round, updateRound } from "../api/rounds";
 import { ExerciseDialog } from "../mural/ExerciseDialog";
 import { formatDate } from "../mural/format";
-import { seedFromItem, type StudioSeed } from "../studio/seed";
+import type { StudioSource } from "../studio/source";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { FormError } from "../ui/form";
@@ -18,7 +18,7 @@ import { RoundDialog } from "./RoundDialog";
 interface Props {
   user: User;
   classroom: Classroom;
-  onOpenInStudio: (seed: StudioSeed) => void;
+  onOpenInStudio: (source: StudioSource) => void;
 }
 
 type Open =
@@ -218,7 +218,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                   <Button
                     size="sm"
                     variant={isTeacher || !round.is_open ? "secondary" : "primary"}
-                    onClick={() => onOpenInStudio(seedFromItem(exercise))}
+                    onClick={() => onOpenInStudio({ kind: "exercicio", id: exercise.id })}
                   >
                     Resolver no Estúdio
                   </Button>

@@ -13,9 +13,9 @@ import { useResetToken } from "./auth/resetLink";
 import { ClassroomDialog } from "./classroom/ClassroomDialog";
 import { type Section, TopBar } from "./classroom/TopBar";
 import { HelpDialog } from "./help/HelpDialog";
-import { HEAT, WAVE } from "./field/snapshot";
-import { BLANK_SEED, type StudioSeed } from "./studio/seed";
 import { Students } from "./students/Students";
+import { studioPath, type StudioSource } from "./studio/source";
+import { Workbench } from "./studio/Workbench";
 import { Button } from "./ui/Button";
 import { notify, ToastRegion } from "./ui/toast";
 import { usePolling, useResource } from "./ui/hooks";
@@ -24,15 +24,11 @@ import { LoadError, Loading } from "./ui/LoadState";
 const Mural = lazy(() => import("./mural/Mural").then((m) => ({ default: m.Mural })));
 const Lessons = lazy(() => import("./learn/Lessons").then((m) => ({ default: m.Lessons })));
 const Doubts = lazy(() => import("./doubts/Doubts").then((m) => ({ default: m.Doubts })));
-const FieldStudio = lazy(() =>
-  import("./field/FieldStudio").then((m) => ({ default: m.FieldStudio })),
-);
 const Library = lazy(() => import("./library/Library").then((m) => ({ default: m.Library })));
 const Notebooks = lazy(() =>
   import("./notebook/Notebooks").then((m) => ({ default: m.Notebooks })),
 );
 const Rounds = lazy(() => import("./rounds/Rounds").then((m) => ({ default: m.Rounds })));
-const Studio = lazy(() => import("./studio/Studio").then((m) => ({ default: m.Studio })));
 
 const CLASSROOM_KEY = "verhulst.classroom";
 
@@ -40,24 +36,24 @@ function subscribeHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
 }
-const NAMES: readonly string[] = ["rodadas", "mural", "estudio", "campo", "graficos", "duvidas", "caderno", "alunos"] satisfies Section[];
-function readSection(): Section {
-  const name = window.location.hash.slice(1);
-  return NAMES.includes(name) ? (name as Section) : "aulas";
+const NAMES: readonly string[] = ["rodadas", "mural", "estudio", "graficos", "duvidas", "caderno", "alunos"] satisfies Section[];
+const readHash = () => window.location.hash.slice(1);
+/** `#mural` ou, no Estúdio, também o que está aberto: `#estudio/exercicio/<id>`. */
+function parseHash(hash: string): { section: Section; path: string } {
+  const [name = "", ...rest] = hash.split("/");
+  return { section: NAMES.includes(name) ? (name as Section) : "aulas", path: rest.join("/") };
 }
-const goTo = (section: Section) => {
-  window.location.hash = section;
+const goTo = (section: Section, path = "") => {
+  window.location.hash = path ? `${section}/${path}` : section;
 };
 
 function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => void }) {
-  const requested = useSyncExternalStore(subscribeHash, readSection);
+  const { section: requested, path } = parseHash(useSyncExternalStore(subscribeHash, readHash));
   const { data: classrooms, error, loading, reload } = useResource("classrooms", listClassrooms);
   const [activeId, setActiveId] = useState(() => localStorage.getItem(CLASSROOM_KEY));
   const [adding, setAdding] = useState(false);
   const [helping, setHelping] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const [source, setSource] = useState<{ seed: StudioSeed; key: number } | null>(null);
-  const [fieldSource, setFieldSource] = useState<{ seed: StudioSeed; key: number } | null>(null);
   const [homeVersion, setHomeVersion] = useState(0);
   const [feedVersion, setFeedVersion] = useState(0);
   const classroom = classrooms?.find((c) => c.id === activeId) ?? classrooms?.[0] ?? null;
@@ -70,26 +66,26 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
   usePolling(doubts.reload, 30_000);
   const unread = doubts.data?.reduce((total, c) => total + c.unread, 0) ?? 0;
   const [question, setQuestion] = useState<{ text: string; key: number } | null>(null);
-  const [studioOpened, setStudioOpened] = useState(section === "estudio");
-  if (section === "estudio" && !studioOpened) setStudioOpened(true);
+  /** O que está aberto no Estúdio, mesmo com outra seção à vista; `null` se nada. */
+  const [work, setWork] = useState(section === "estudio" ? path : null);
+  if (section === "estudio" && work !== path) setWork(path);
 
-  function selectClassroom(id: string) {
+  function showClassroom(id: string) {
     localStorage.setItem(CLASSROOM_KEY, id);
     setActiveId(id);
-    setSource(null);
     setQuestion(null);
-    setFieldSource(null);
   }
 
-  function openInStudio(seed: StudioSeed) {
-    if (seed.field) {
-      setFieldSource((current) => ({ seed, key: (current?.key ?? 0) + 1 }));
-      goTo("campo");
-      return;
-    }
-    setSource((current) => ({ seed, key: (current?.key ?? 0) + 1 }));
-    goTo("estudio");
+  function selectClassroom(id: string) {
+    showClassroom(id);
+    // O exercício aberto é da outra turma.
+    setWork(null);
+    if (section === "estudio") goTo("estudio");
   }
+
+  const openInStudio = (source: StudioSource) => goTo("estudio", studioPath(source));
+  /** A aba volta ao trabalho em andamento. */
+  const showSection = (next: Section) => goTo(next, next === "estudio" ? (work ?? "") : "");
 
   return (
     <div className="min-h-screen lg:flex lg:h-screen lg:flex-col">
@@ -101,7 +97,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
         unread={unread}
         onSection={(next) => {
           setQuestion(null);
-          goTo(next);
+          showSection(next);
         }}
         onClassroom={selectClassroom}
         onAddClassroom={() => setAdding(true)}
@@ -113,16 +109,19 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
       <main className="relative min-h-0 lg:flex-1 lg:overflow-y-auto">
         <Suspense fallback={<Loading />}>
           {/* Depois de aberto, continua montado para não perder a resolução ao ver o mural. */}
-          {studioOpened && !loading && (
+          {work !== null && classrooms && (
             <div hidden={section !== "estudio"} className="lg:h-full">
-              <Studio
-                key={`${classroom?.id}:${source?.key ?? 0}`}
+              <Workbench
+                key={work}
+                path={work}
                 user={user}
                 classroom={classroom ?? undefined}
-                {...(source ? { seed: source.seed } : {})}
-                onOpenField={(model) =>
-                  openInStudio({ ...BLANK_SEED, field: model === "heat" ? HEAT : WAVE })
-                }
+                onOpen={openInStudio}
+                onClassroom={(id) => {
+                  showClassroom(id);
+                  // Turma em que a pessoa entrou por outra aba.
+                  if (!classrooms.some((c) => c.id === id)) reload();
+                }}
                 onGraphSaved={() => {
                   notify("Gráfico salvo na biblioteca da turma.");
                   goTo("graficos");
@@ -130,16 +129,18 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
                 onSent={() => {
                   setFeedVersion((n) => n + 1);
                   notify("Solução publicada no mural.");
-                  setSource((current) => ({ seed: BLANK_SEED, key: (current?.key ?? 0) + 1 }));
+                  setWork(null);
                   goTo("mural");
                 }}
               />
             </div>
           )}
+          {loading && <Loading label="Carregando turmas…" />}
+          {error && (section !== "estudio" || !classrooms) && (
+            <LoadError message={error} onRetry={reload} />
+          )}
           {section !== "estudio" && (
             <>
-              {loading && <Loading label="Carregando turmas…" />}
-              {error && <LoadError message={error} onRetry={reload} />}
               {classrooms?.length === 0 && (
                 <div className="m-4 max-w-md space-y-3 border border-border bg-surface p-6 text-sm">
                   <h2 className="text-lg font-semibold">Comece por uma turma</h2>
@@ -169,7 +170,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
                   key={`${classroom.id}:${homeVersion}`}
                   user={user}
                   classroom={classroom}
-                  onOpenStudio={() => goTo("estudio")}
+                  onOpenStudio={() => showSection("estudio")}
                 />
               )}
               {classroom && section === "duvidas" && doubts.data && (
@@ -184,21 +185,6 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
               )}
               {classroom && section === "duvidas" && !doubts.data && doubts.error && (
                 <LoadError message={doubts.error} onRetry={doubts.reload} />
-              )}
-              {classroom && section === "campo" && (
-                <FieldStudio
-                  key={`${classroom.id}:${fieldSource?.key ?? 0}`}
-                  user={user}
-                  classroom={classroom}
-                  seed={fieldSource?.seed ?? BLANK_SEED}
-                  onLeave={() => goTo("estudio")}
-                  onSent={() => {
-                    setFieldSource(null);
-                    setFeedVersion((n) => n + 1);
-                    notify("Solução publicada no mural.");
-                    goTo("mural");
-                  }}
-                />
               )}
               {classroom && section === "caderno" && (
                 <Notebooks key={classroom.id} user={user} classroom={classroom} />
