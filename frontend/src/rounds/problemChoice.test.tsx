@@ -15,7 +15,7 @@ const classroom: Classroom = {
 };
 const problem = (id: string, title: string, is_open: boolean): Exercise => ({
   type: "EXERCISE", id, classroom_id: "c", author: professor, title, statement_md: "",
-  canonical_latex: null, default_params: {}, attachments: [], created_at: "2026-12-23T12:00:00Z",
+  canonical_latex: null, default_params: {}, model_hidden: false, attachments: [], created_at: "2026-12-23T12:00:00Z",
   round: { id: `r-${id}`, title: "Rodada", deadline: "2099-01-01T12:00:00Z", is_open },
 });
 const roundOf = (exercise: Exercise) => ({

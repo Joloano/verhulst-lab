@@ -11,7 +11,8 @@ export function MathView({ latex, display = false }: { latex: string; display?: 
     <span
       role="img"
       aria-label={label}
-      className={display ? "block overflow-x-auto py-2" : "inline-block align-middle"}
+      // As letras passam um pouco da caixa calculada: sem o `visible`, a base delas é cortada.
+      className={`[&>svg]:overflow-visible ${display ? "block overflow-x-auto py-2" : "inline-block align-middle"}`}
       // Markup gerado pelo MathJax, que escapa o texto e roda sem extensões de HTML.
       // O rótulo está neste elemento; o SVG interno não deve se anunciar de novo.
       dangerouslySetInnerHTML={{ __html: svg.markup.replace('role="img"', 'aria-hidden="true"') }}

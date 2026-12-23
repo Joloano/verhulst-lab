@@ -50,6 +50,8 @@ export interface Exercise {
   statement_md: string;
   canonical_latex: string | null;
   default_params: Record<string, unknown>;
+  /** A equação é só do professor: quem estuda chega a ela sozinho. */
+  model_hidden: boolean;
   round: RoundRef | null;
   attachments: Attachment[];
   created_at: string;
@@ -112,6 +114,8 @@ export interface ExerciseDraft {
   canonical_latex: string;
   round_id: string | null;
   default_params: Record<string, unknown>;
+  /** Entrega a equação e os valores à turma. */
+  shares_model: boolean;
   file: File | null;
 }
 
@@ -119,6 +123,7 @@ export const createExercise = (classroomId: string, draft: ExerciseDraft) =>
   sendForm<Exercise>(`/classrooms/${classroomId}/exercises`, {
     ...draft,
     default_params: JSON.stringify(draft.default_params),
+    shares_model: String(draft.shares_model),
   });
 export const updateExercise = (id: string, { file: _, ...changes }: ExerciseDraft) =>
   sendJson<Exercise>(`/exercises/${id}`, changes, "PATCH");

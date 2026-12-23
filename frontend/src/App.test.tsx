@@ -37,7 +37,7 @@ const exercise: Exercise = {
   type: "EXERCISE", id: "e", classroom_id: "c", author: professor, title: "Lista 1",
   statement_md: "Resolva com $K=80$.", canonical_latex: "P'=rP", attachments: [],
   default_params: { values: { r: 0.8 }, y0: 25, dt: -1, view: "invalida" },
-  round: null,
+  round: null, model_hidden: false,
   created_at: "2026-12-23T12:00:00Z",
 };
 const equation = {

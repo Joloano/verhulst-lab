@@ -65,7 +65,7 @@ async def index(classroom_id: UUID, user: CurrentUser, db: Db) -> RoundsOut:
                 meeting_at=item.meeting_at,
                 meeting_place=item.meeting_place,
                 exercises=[
-                    exercise_out(e, attachments.get(e.id, []))
+                    exercise_out(e, attachments.get(e.id, []), user)
                     for e in exercises
                     if e.round_id == item.id
                 ],

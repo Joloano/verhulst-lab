@@ -25,6 +25,7 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
   const [latex, setLatex] = useState(exercise?.canonical_latex ?? "");
   const [statement, setStatement] = useState(exercise?.statement_md ?? "");
   const [params, setParams] = useState(exercise?.default_params ?? {});
+  const [shared, setShared] = useState(!exercise?.model_hidden);
   const [chosen, setChosen] = useState<Problem | null>(null);
   const [browsing, setBrowsing] = useState(false);
   const { pending, error, run } = useAction();
@@ -39,6 +40,7 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
       canonical_latex: latex,
       round_id: exercise ? (exercise.round?.id ?? null) : (roundId ?? null),
       default_params: params,
+      shares_model: shared,
       file: file instanceof File && file.size > 0 ? file : null,
     };
     void run(async () => {
@@ -67,6 +69,7 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
             setStatement(problem.statement);
             setLatex(problemLatex(problem));
             setParams(exerciseParams(problem));
+            setShared(false);
             setBrowsing(false);
           }}
         />
@@ -92,14 +95,27 @@ export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSave
             O aluno vê o texto como ele aparece aqui. Clique em uma conta para editá-la.
           </span>
         </div>
-        <div className="text-sm">
-          <span className="mb-1 block font-medium">Equação inicial (opcional)</span>
-          {chosen && !chosen.field && (
-            <span className="mb-1 block text-muted">
-              Apague-a se quiser que o aluno chegue sozinho ao modelo.
-            </span>
+        <div className="space-y-2 text-sm">
+          <span className="block font-medium">Equação do modelo (opcional)</span>
+          <MathField label="Equação do modelo" value={latex} onChange={setLatex} />
+          {latex.trim() && (
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-1 accent-accent"
+                checked={shared}
+                onChange={(event) => setShared(event.target.checked)}
+              />
+              <span>
+                Entregar a equação pronta à turma
+                <span className="block text-muted">
+                  {shared
+                    ? "O aluno abre o Estúdio com ela e os valores já preenchidos."
+                    : "Só você a vê. Chegar a ela e aos valores faz parte do problema."}
+                </span>
+              </span>
+            </label>
           )}
-          <MathField label="Equação inicial" value={latex} onChange={setLatex} />
         </div>
         {!exercise && (
           <Field label="Anexo (opcional)" hint="PDF, PNG, JPEG ou WebP, até 15 MB.">

@@ -26,7 +26,7 @@ const file = (id: string, page_count: number | null) => ({
 });
 const exercise: Exercise = {
   type: "EXERCISE", id: "e", classroom_id: "c", author, title: "Fóssil", statement_md: "Quando ele morreu?",
-  canonical_latex: null, default_params: {}, attachments: [], round: null, created_at: "2026-12-23T12:00:00Z",
+  canonical_latex: null, default_params: {}, attachments: [], round: null, model_hidden: false, created_at: "2026-12-23T12:00:00Z",
 };
 const submission: Submission = {
   type: "SUBMISSION", id: "s", classroom_id: "c", exercise_id: "e", author, kind: "PDF",

@@ -23,6 +23,7 @@ from app.db.models import (
     Role,
     Submission,
     SubmissionKind,
+    User,
     Visibility,
 )
 from app.services.feed import FeedEntry
@@ -211,6 +212,7 @@ class ExercisePatch(BaseModel):
     statement_md: LongText | None = None
     canonical_latex: OptionalLatex = None
     default_params: dict[str, Any] | None = None
+    shares_model: bool | None = None
 
 
 class AttachmentOut(Out):
@@ -230,6 +232,8 @@ class ExerciseOut(BaseModel):
     statement_md: str
     canonical_latex: str | None
     default_params: dict[str, Any]
+    # Há uma equação que só o professor vê. Para o aluno, ela e os valores nem são enviados.
+    model_hidden: bool
     round: RoundRef | None
     attachments: list[AttachmentOut]
     created_at: datetime
@@ -403,15 +407,30 @@ class GraphOut(Out):
     created_at: datetime
 
 
-def exercise_out(exercise: Exercise, attachments: list[Attachment]) -> ExerciseOut:
+# Escala do gráfico e estudos de calor e de corda, que não têm equação a descobrir. O resto dos
+# parâmetros são valores do modelo: sem a equação, entregariam parte da resposta.
+PARAMS_WITHOUT_MODEL = frozenset({"dt", "tMax", "field"})
+
+
+def exercise_out(exercise: Exercise, attachments: list[Attachment], viewer: User) -> ExerciseOut:
+    hidden = exercise.canonical_latex is not None and not exercise.shares_model
+    # Só o professor da turma cria exercícios.
+    sees_model = exercise.author_id == viewer.id or exercise.shares_model
+    latex = exercise.canonical_latex if sees_model else None
+    params = {
+        name: value
+        for name, value in exercise.default_params.items()
+        if latex is not None or name in PARAMS_WITHOUT_MODEL
+    }
     return ExerciseOut(
         id=exercise.id,
         classroom_id=exercise.classroom_id,
         author=AuthorOut.model_validate(exercise.author),
         title=exercise.title,
         statement_md=exercise.statement_md,
-        canonical_latex=exercise.canonical_latex,
-        default_params=exercise.default_params,
+        canonical_latex=latex,
+        default_params=params,
+        model_hidden=hidden,
         round=RoundRef.model_validate(exercise.round) if exercise.round else None,
         attachments=[AttachmentOut.model_validate(a) for a in attachments],
         created_at=exercise.created_at,
@@ -440,7 +459,7 @@ def submission_out(
     )
 
 
-def feed_item(entry: FeedEntry) -> ExerciseOut | SubmissionOut:
+def feed_item(entry: FeedEntry, viewer: User) -> ExerciseOut | SubmissionOut:
     if isinstance(entry.item, Exercise):
-        return exercise_out(entry.item, entry.attachments)
+        return exercise_out(entry.item, entry.attachments, viewer)
     return submission_out(entry.item, entry.attachments, entry.comment_count)

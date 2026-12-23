@@ -2,9 +2,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
-import type { Classroom, User } from "../api/classrooms";
+import type { Classroom, Exercise, User } from "../api/classrooms";
 import type { ParsedEquation } from "../api/math";
 import * as ink from "../writing/ink";
+import { seedFromExercise } from "./seed";
 import { Studio } from "./Studio";
 
 const { react } = vi.hoisted(() => ({ react: vi.fn() }));
@@ -152,6 +153,56 @@ it("confere a solução do aluno, desenha a curva e reavalia ao mover um control
   fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "P(t)=1" } });
   expect(screen.queryByText("Ainda não satisfaz a equação")).not.toBeInTheDocument();
   expect(screen.queryByText("Sua solução")).not.toBeInTheDocument();
+});
+
+const hidden = (change: Partial<Exercise> = {}): Exercise => ({
+  type: "EXERCISE", id: "e", classroom_id: "c", title: "Lago", statement_md: "Escreva um modelo.",
+  author: { id: "p", name: "Helena", role: "PROFESSOR" }, canonical_latex: null, default_params: {},
+  model_hidden: true, round: null, attachments: [], created_at: "2026-12-23T12:00:00Z", ...change,
+});
+const waiting = /A solução exata, os equilíbrios e os erros aparecem quando a sua solução conferir/;
+
+it("não entrega o modelo oculto e só mostra o diagnóstico depois que a solução confere", async () => {
+  fetchMock.mockImplementation(async (_, init) => {
+    const { latex } = JSON.parse(String(init?.body)) as { latex: string };
+    return Response.json(latex.startsWith("P(t)") ? explicit("100 / (1 + 9 * e^(-r * t))") : logistic);
+  });
+  render(<Studio seed={seedFromExercise(hidden())} />);
+  expect(screen.getByText("Chegar a ela faz parte do problema")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Modelo")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Equação")).toHaveValue("");
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByLabelText("Equação"), { target: { value: "P'=rP(1-P/K)" } });
+  await screen.findByRole("slider", { name: "K" });
+  expect(screen.getByText(waiting)).toBeInTheDocument();
+  expect(screen.queryByRole("row", { name: /Equilíbrios/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "Analítica" })).not.toBeInTheDocument();
+  const drawn = () => (react.mock.lastCall?.[1] as { name: string }[]).map(({ name }) => name);
+  await waitFor(() => expect(drawn()).toEqual(["Euler", "RK4"]));
+
+  await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
+  fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "P(t)=..." } });
+  await userEvent.click(screen.getByRole("button", { name: "Conferir passo 1" }));
+  expect(await screen.findByRole("row", { name: /Equilíbrios/ })).toBeInTheDocument();
+  expect(screen.queryByText(waiting)).not.toBeInTheDocument();
+  await waitFor(() => expect(drawn()).toContain("Analítica"));
+
+  // Conferida uma vez, a resposta não some ao explorar outros valores.
+  fireEvent.change(screen.getByRole("slider", { name: "K" }), { target: { value: "200" } });
+  expect(screen.getByRole("row", { name: /Equilíbrios/ })).toBeInTheDocument();
+});
+
+it("mostra tudo quando o prazo termina, e sempre ao professor", async () => {
+  const round = { id: "r", title: "Rodada 1", deadline: "2020-01-01T12:00:00Z", is_open: false };
+  const first = render(<Studio seed={seedFromExercise(hidden({ round }))} />);
+  fireEvent.change(screen.getByLabelText("Equação"), { target: { value: "P'=rP(1-P/K)" } });
+  expect(await screen.findByRole("row", { name: /Equilíbrios/ })).toBeInTheDocument();
+  first.unmount();
+
+  render(<Studio seed={seedFromExercise(hidden({ canonical_latex: "P'=rP(1-P/K)" }))} />);
+  expect(await screen.findByRole("row", { name: /Equilíbrios/ })).toBeInTheDocument();
+  expect(screen.getByLabelText("Modelo")).toBeInTheDocument();
 });
 
 it("explica quando um passo intermediário não pode ser conferido", async () => {

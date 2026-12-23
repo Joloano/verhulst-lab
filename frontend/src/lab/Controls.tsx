@@ -25,7 +25,7 @@ interface SliderProps {
 
 function NumberSlider({ spec, meaning, value, onChange }: SliderProps) {
   // Fixa enquanto a pessoa arrasta: uma faixa que muda sob o dedo é impossível de controlar.
-  const [range] = useState(() => fitRange(spec, value));
+  const [range, setRange] = useState(() => fitRange(spec, value));
   const { name, min, max, step } = range;
   return (
     <div className="grid grid-cols-[7.5rem_1fr_5.5rem] items-center gap-3 py-1">
@@ -53,11 +53,14 @@ function NumberSlider({ spec, meaning, value, onChange }: SliderProps) {
         defaultValue={value}
         onBlur={(event) => {
           const next = event.target.valueAsNumber;
-          if (Number.isFinite(next)) onChange(next);
-          else event.target.value = String(value);
+          if (!Number.isFinite(next)) event.target.value = String(value);
+          else if (next !== value) {
+            onChange(next);
+            setRange(fitRange(spec, next));
+          }
         }}
         onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
-        className="num h-7 w-full rounded border border-control bg-surface px-2 text-right text-sm"
+        className="num field-exact h-7 w-full rounded border border-control bg-surface px-2 text-right text-sm"
       />
     </div>
   );
