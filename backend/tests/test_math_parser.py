@@ -23,6 +23,8 @@ from tests.conftest import Register
         (r"\frac{\mathrm{d}P}{\mathrm{d}t} = 0{,}5P", "0.5 * P"),
         (r"y' = -2y + \sin^2 x", "-2 * y + sin(x)^2"),
         (r"y = e^{-x^{2}}", "e^(-x^2)"),
+        # Saída do leitor local, com chaves em volta das frações.
+        (r"{\frac{d P}{d t}}=r P\left(1-{\frac{P}{K}}\right)", "r * P * (1 - P / K)"),
         (r"y' = a-(b-y)", "a - (b - y)"),
         (r"y' = \frac{1}{2}|y-1|", "1 / 2 * abs(y - 1)"),
         (r"y' = K_{max} y", "K_max * y"),

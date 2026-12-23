@@ -125,8 +125,20 @@ _LHS_ODE = [
 _LHS_EXPLICIT = re.compile(rf"{_VAR}{_ARG}")
 
 
+def _without_outer_braces(text: str) -> str:
+    """Tira chaves que envolvem o texto todo, como em `{\\frac{dP}{dt}}`, comuns na saída do OCR."""
+    while text.startswith("{") and text.endswith("}"):
+        depth = 0
+        for position, char in enumerate(text):
+            depth += (char == "{") - (char == "}")
+            if depth == 0 and position < len(text) - 1:
+                return text
+        text = text[1:-1]
+    return text
+
+
 def _parse_lhs(lhs: str) -> tuple[EquationType, str, str | None]:
-    compact = re.sub(r"\s+", "", lhs)
+    compact = _without_outer_braces(re.sub(r"\s+", "", lhs))
     for pattern, (dep_group, indep_group) in _LHS_ODE:
         if match := pattern.fullmatch(compact):
             return "ODE_1ST", match.group(dep_group), match.group(indep_group)

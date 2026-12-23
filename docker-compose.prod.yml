@@ -5,6 +5,8 @@ x-api: &api
   build:
     context: .
     dockerfile: deploy/backend.Dockerfile
+    args:
+      EXTRAS: ${BACKEND_EXTRAS:-s3}
   image: verhulst-lab-api
   environment:
     ENV: prod
