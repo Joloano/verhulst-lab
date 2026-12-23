@@ -78,10 +78,31 @@ test("professor entra, cria a turma e publica um exercício com PDF", async () =
   await professor.getByRole("tab", { name: "Mural" }).click();
   await professor.getByRole("button", { name: "Novo exercício" }).click();
   await dialog.getByLabel("Título").fill("Lista 1");
-  await dialog.getByLabel("Enunciado").fill("Resolva para $K=100$.");
+  // O professor escreve em um editor visual, sem código.
+  const statement = dialog.getByRole("textbox", { name: "Enunciado" });
+  await statement.click();
+  await professor.keyboard.type("Resolva ");
+  await dialog.getByRole("button", { name: "Negrito" }).click();
+  await professor.keyboard.type("sem calculadora");
+  await dialog.getByRole("button", { name: "Negrito" }).click();
+  await professor.keyboard.type(" para ");
+  await dialog.getByRole("button", { name: "Inserir conta" }).click();
+  const formula = dialog.getByRole("group", { name: "Nova conta" }).locator("math-field");
+  await expect
+    .poll(() => formula.evaluate((element) => element.shadowRoot?.activeElement != null))
+    .toBe(true);
+  await professor.keyboard.type("K=100");
+  await expectAccessible(professor);
+  await dialog.getByRole("button", { name: "Colocar no texto" }).click();
+  await expect(statement.getByRole("img", { name: "K=100" })).toBeVisible();
+  await expect(statement.locator("strong")).toHaveText("sem calculadora");
   await dialog.getByLabel("Anexo (opcional)").setInputFiles(SHEET);
   await dialog.getByRole("button", { name: "Publicar exercício" }).click();
   await expect(professor.getByText("lista-1.pdf")).toBeVisible();
+  // A turma vê o mesmo que ele montou.
+  const published = professor.getByRole("article");
+  await expect(published.locator("strong")).toHaveText("sem calculadora");
+  await expect(published.getByRole("img", { name: "K=100" })).toBeVisible();
   await expectAccessible(professor);
 });
 

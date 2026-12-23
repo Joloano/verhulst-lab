@@ -6,6 +6,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field, FormError, inputClass } from "../ui/form";
 import { useAction } from "../ui/hooks";
+import { RichText } from "../writing/RichText";
 import { ACCEPTED_FILES } from "./format";
 
 interface Props {
@@ -17,6 +18,7 @@ interface Props {
 
 export function ExerciseDialog({ classroomId, exercise, onClose, onSaved }: Props) {
   const [latex, setLatex] = useState(exercise?.canonical_latex ?? "");
+  const [statement, setStatement] = useState(exercise?.statement_md ?? "");
   const { pending, error, run } = useAction();
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -25,7 +27,7 @@ export function ExerciseDialog({ classroomId, exercise, onClose, onSaved }: Prop
     const file = form.get("file");
     const draft = {
       title: String(form.get("title") ?? ""),
-      statement_md: String(form.get("statement") ?? ""),
+      statement_md: statement,
       canonical_latex: latex,
       file: file instanceof File && file.size > 0 ? file : null,
     };
@@ -39,7 +41,7 @@ export function ExerciseDialog({ classroomId, exercise, onClose, onSaved }: Prop
   }
 
   return (
-    <Dialog title={exercise ? "Editar exercício" : "Novo exercício"} onClose={onClose}>
+    <Dialog title={exercise ? "Editar exercício" : "Novo exercício"} size="wide" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <Field label="Título">
           <input
@@ -50,14 +52,17 @@ export function ExerciseDialog({ classroomId, exercise, onClose, onSaved }: Prop
             className={inputClass}
           />
         </Field>
-        <Field label="Enunciado" hint="Markdown, com fórmulas entre $ e $.">
-          <textarea
-            name="statement"
-            rows={6}
-            defaultValue={exercise?.statement_md}
-            className={inputClass}
+        <div className="text-sm">
+          <span className="mb-1 block font-medium">Enunciado</span>
+          <RichText
+            label="Enunciado"
+            initial={exercise?.statement_md ?? ""}
+            onChange={setStatement}
           />
-        </Field>
+          <span className="mt-1 block text-muted">
+            O aluno vê o texto como ele aparece aqui. Clique em uma conta para editá-la.
+          </span>
+        </div>
         <div className="text-sm">
           <span className="mb-1 block font-medium">Equação inicial (opcional)</span>
           <MathField label="Equação inicial" value={latex} onChange={setLatex} />
