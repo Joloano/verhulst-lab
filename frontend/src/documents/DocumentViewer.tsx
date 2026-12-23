@@ -2,7 +2,6 @@ import { ChevronLeft, ChevronRight, Crop as CropIcon, Minus, Plus, X } from "luc
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Attachment, Classroom, User } from "../api/classrooms";
-import { requestBlob } from "../api/client";
 import { type CropRect, listAttachmentGraphs, type SavedGraph } from "../api/graphs";
 import { Button } from "../ui/Button";
 import { FormError } from "../ui/form";
@@ -11,7 +10,7 @@ import { LoadError, Loading } from "../ui/LoadState";
 import { CropOverlay } from "./CropOverlay";
 import { type Crop, CropDrawer, GraphDrawer } from "./EquationDrawer";
 import { PageView } from "./PageView";
-import { type DocumentSource, openDocument } from "./source";
+import { useDocumentSource } from "./useDocumentSource";
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 /** Largura da página com zoom de 100% em telas grandes. */
@@ -37,18 +36,6 @@ const isTyping = (target: EventTarget | null) =>
 
 const iconButton =
   "inline-flex size-9 items-center justify-center rounded hover:bg-surface-muted disabled:text-border pointer-coarse:size-11";
-
-function useDocumentSource(attachment: Attachment) {
-  const [source, setSource] = useState<DocumentSource | null>(null);
-  const { data, error, reload } = useResource(attachment.id, async () =>
-    openDocument(await requestBlob(`/attachments/${attachment.id}/file`), attachment.mime_type),
-  );
-  useEffect(() => {
-    setSource(data);
-    return () => data?.close();
-  }, [data]);
-  return { source, error, reload };
-}
 
 export function DocumentViewer(props: Props) {
   const { user, classroom, attachment, exerciseId, onOpenInStudio, onClose } = props;

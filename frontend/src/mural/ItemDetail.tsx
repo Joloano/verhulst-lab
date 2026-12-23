@@ -56,7 +56,7 @@ export function ItemDetail(props: Props) {
       </Button>,
     );
   }
-  if (!isExercise && (latex || body)) {
+  if (!isExercise && (latex || body || item.attachments.length > 0)) {
     actions.push(
       <Button key="present" onClick={onPresent}>
         <Play size={16} aria-hidden="true" />
