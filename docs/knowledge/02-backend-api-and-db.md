@@ -17,6 +17,7 @@
 - `attachments (id UUID PK, owner_type ENUM('EXERCISE','SUBMISSION'), owner_id UUID, classroom_id FK, original_filename, storage_key, mime_type, size_bytes, page_count INT NULL, created_at)`
 - `saved_graphs (id UUID PK, classroom_id FK, author_id FK, exercise_id FK NULLABLE, source_attachment_id FK NULLABLE, source_page_number INT NULL, crop_rect JSONB NULL, raw_ocr_latex TEXT NULL, confirmed_latex TEXT NOT NULL, equation_type ENUM('ODE_1ST','EXPLICIT_FN'), rhs_expression TEXT NOT NULL, params_json JSONB NOT NULL, view_config_json JSONB NOT NULL, snapshot_storage_key TEXT NOT NULL, title VARCHAR(160), created_at)`
 - `refresh_sessions (id UUID PK, user_id FK, token_hash UNIQUE, previous_hash, rotated_at, expires_at)`
+- `password_resets (id UUID PK, user_id FK, token_hash UNIQUE, account_state, expires_at, created_at)`
 - `activity_responses (classroom_id FK, user_id FK, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, lesson, step))`
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
 
@@ -25,6 +26,7 @@ Constraint crítica em `saved_graphs`: quando `source_attachment_id IS NOT NULL`
 ## 3. Endpoints REST (`/api/v1`)
 Auth & Turmas:
 - `POST /auth/register`, `POST /auth/login` (`login` = SIAPE, matrícula ou e-mail), `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/signup`
+- Recuperação: `GET /auth/password-reset` (se está ativa), `POST /auth/password-reset` (sempre 202), `POST /auth/password-reset/confirm`
 - Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release`, `GET .../overview`, `PUT .../{aula}/{etapa}`, `PUT .../{aula}/{etapa}/feedback/{aluno}`
 - Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)
 - Alunos, só para o professor dono: `GET`/`POST /classrooms/{id}/students`, `PATCH`/`DELETE /classrooms/{id}/students/{student_id}`, `POST .../reset-password`
@@ -35,6 +37,7 @@ Regras das contas:
 - Matrícula já existente devolve 409, sem revelar de quem é. Esse aluno entra pelo código da turma.
 - Senha provisória aparece uma única vez e só permite trocar a senha (`must_change_password`).
 - Trocar ou redefinir a senha aumenta `token_version` e encerra as sessões abertas.
+- O link de recuperação deixa de valer se a senha ou o e-mail mudarem. O token vai no fragmento da URL, e o endereço vem de `PUBLIC_URL`, nunca do cabeçalho `Host`.
 - Remover o aluno só exclui a conta se ela foi criada por aquele professor e está sem uso. Conta encerrada pelo dono é anonimizada, e as publicações permanecem.
 
 Exercícios, Mural & Anexos:

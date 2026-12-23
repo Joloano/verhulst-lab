@@ -5,11 +5,11 @@ import { fetchSignupRules, login, register } from "../api/account";
 import type { Role } from "../api/classrooms";
 import { session } from "../api/session";
 import { Button } from "../ui/Button";
-import { Brand } from "../ui/Brand";
-import { Field, FormError, inputClass } from "../ui/form";
+import { Field, FormError, inputClass, ShowTyped } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
 import { Tabs } from "../ui/Tabs";
-import { LogisticFigure } from "./LogisticFigure";
+import { AuthLayout } from "./AuthLayout";
+import { ForgotPassword } from "./ForgotPassword";
 
 const MODES = [
   { id: "login", label: "Entrar" },
@@ -21,9 +21,10 @@ const ROLES: readonly { id: Role; label: string; hint: string }[] = [
   { id: "PROFESSOR", label: "Sou professor", hint: "Crio turmas e publico exercícios." },
 ];
 
-export function AuthScreen() {
+export function AuthScreen({ notice }: { notice?: string | undefined }) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [role, setRole] = useState<Role>("STUDENT");
+  const [forgot, setForgot] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const { pending, error, run } = useAction();
 
@@ -51,138 +52,136 @@ export function AuthScreen() {
     });
   }
 
+  if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />;
+
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[28rem_1fr]">
-      <main className="bg-surface px-6 py-8 sm:px-10 lg:min-h-screen lg:border-r-[6px] lg:border-wood">
-        <p className="mb-10 text-accent">
-          <Brand size={24} />
+    <AuthLayout
+      title="Equações diferenciais a partir de problemas"
+      lead="Preveja, teste e construa a equação logística com a sua turma."
+    >
+      {notice && (
+        <p role="status" className="mb-4 border-l-4 border-accent bg-surface-muted px-3 py-2 text-sm">
+          {notice}
         </p>
-        <h1 className="text-2xl leading-tight font-semibold text-balance">
-          Equações diferenciais a partir de problemas
-        </h1>
-        <p className="mt-2 mb-6 text-sm text-muted">
-          Preveja, teste e construa a equação logística com a sua turma.
-        </p>
-        <div className="mb-4 border-b border-border">
-          <Tabs label="Acesso" options={MODES} value={mode} onChange={setMode} />
-        </div>
-        <form onSubmit={submit} className="space-y-4">
-          {mode === "register" && (
-            <fieldset className="text-sm">
-              <legend className="mb-1 font-medium">Perfil</legend>
-              {ROLES.map(({ id, label, hint }) => (
-                <label
-                  key={id}
-                  className="-mt-px flex items-baseline gap-2 border border-border px-3 py-2 has-checked:bg-surface-muted"
-                >
-                  <input
-                    type="radio"
-                    name="role"
-                    value={id}
-                    checked={role === id}
-                    onChange={() => setRole(id)}
-                    aria-label={label}
-                    className="accent-accent"
-                  />
-                  <span>
-                    <span className="block font-medium">{label}</span>
-                    <span className="text-muted">{hint}</span>
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          )}
-          {mode === "register" && (
-            <Field label="Nome">
-              <input
-                name="name"
-                required
-                maxLength={120}
-                autoComplete="name"
-                className={inputClass}
-              />
-            </Field>
-          )}
-          {mode === "login" ? (
-            <Field label="SIAPE ou matrícula" hint="Também aceita o e-mail da conta.">
-              <input
-                name="login"
-                required
-                maxLength={254}
-                autoComplete="username"
-                autoCapitalize="none"
-                className={inputClass}
-              />
-            </Field>
-          ) : (
-            <>
-              <Field label={rule.label} hint={rule.hint}>
+      )}
+      <div className="mb-4 border-b border-border">
+        <Tabs label="Acesso" options={MODES} value={mode} onChange={setMode} />
+      </div>
+      <form onSubmit={submit} className="space-y-4">
+        {mode === "register" && (
+          <fieldset className="text-sm">
+            <legend className="mb-1 font-medium">Perfil</legend>
+            {ROLES.map(({ id, label, hint }) => (
+              <label
+                key={id}
+                className="-mt-px flex items-baseline gap-2 border border-border px-3 py-2 has-checked:bg-surface-muted"
+              >
                 <input
-                  key={role}
-                  name="registration"
-                  required
-                  maxLength={20}
-                  inputMode={rule.numeric ? "numeric" : "text"}
-                  autoComplete="username"
-                  className={`${inputClass} num`}
+                  type="radio"
+                  name="role"
+                  value={id}
+                  checked={role === id}
+                  onChange={() => setRole(id)}
+                  aria-label={label}
+                  className="accent-accent"
                 />
-              </Field>
-              <Field label={role === "PROFESSOR" ? "E-mail" : "E-mail (opcional)"}>
-                <input
-                  name="email"
-                  type="email"
-                  required={role === "PROFESSOR"}
-                  autoComplete="email"
-                  className={inputClass}
-                />
-              </Field>
-            </>
-          )}
-          {signup.data?.professor_code_required && (
-            <Field label="Código de professor" hint="A escola entrega este código a quem leciona.">
-              <input
-                name="professor_code"
-                required
-                maxLength={128}
-                autoComplete="off"
-                className={inputClass}
-              />
-            </Field>
-          )}
-          <Field
-            label="Senha"
-            {...(mode === "register" ? { hint: "Pelo menos 8 caracteres." } : {})}
-          >
+                <span>
+                  <span className="block font-medium">{label}</span>
+                  <span className="text-muted">{hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {mode === "register" && (
+          <Field label="Nome">
             <input
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
+              name="name"
               required
-              minLength={mode === "register" ? 8 : 1}
-              maxLength={128}
-              autoComplete={mode === "register" ? "new-password" : "current-password"}
+              maxLength={120}
+              autoComplete="name"
               className={inputClass}
             />
           </Field>
-          <label className="flex items-center gap-2 text-sm">
+        )}
+        {mode === "login" ? (
+          <Field label="SIAPE ou matrícula" hint="Também aceita o e-mail da conta.">
             <input
-              type="checkbox"
-              className="accent-accent"
-              aria-controls="password"
-              checked={showPassword}
-              onChange={(event) => setShowPassword(event.target.checked)}
+              name="login"
+              required
+              maxLength={254}
+              autoComplete="username"
+              autoCapitalize="none"
+              className={inputClass}
             />
-            Mostrar o que digitei
-          </label>
-          <FormError message={error} />
-          <Button type="submit" variant="primary" size="lg" disabled={pending}>
-            {pending ? "Aguarde…" : mode === "login" ? "Entrar" : "Criar conta"}
-          </Button>
-        </form>
-      </main>
-      <aside className="hidden items-center p-12 lg:flex">
-        <LogisticFigure />
-      </aside>
-    </div>
+          </Field>
+        ) : (
+          <>
+            <Field label={rule.label} hint={rule.hint}>
+              <input
+                key={role}
+                name="registration"
+                required
+                maxLength={20}
+                inputMode={rule.numeric ? "numeric" : "text"}
+                autoComplete="username"
+                className={`${inputClass} num`}
+              />
+            </Field>
+            <Field
+              label={role === "PROFESSOR" ? "E-mail" : "E-mail (opcional)"}
+              hint="Para recuperar o acesso, se precisar."
+            >
+              <input
+                name="email"
+                type="email"
+                required={role === "PROFESSOR"}
+                autoComplete="email"
+                className={inputClass}
+              />
+            </Field>
+          </>
+        )}
+        {signup.data?.professor_code_required && (
+          <Field label="Código de professor" hint="A escola entrega este código a quem leciona.">
+            <input
+              name="professor_code"
+              required
+              maxLength={128}
+              autoComplete="off"
+              className={inputClass}
+            />
+          </Field>
+        )}
+        <Field
+          label="Senha"
+          {...(mode === "register" ? { hint: "Pelo menos 8 caracteres." } : {})}
+        >
+          <input
+            name="password"
+            type={showPassword ? "text" : "password"}
+            required
+            minLength={mode === "register" ? 8 : 1}
+            maxLength={128}
+            autoComplete={mode === "register" ? "new-password" : "current-password"}
+            className={inputClass}
+          />
+        </Field>
+        <ShowTyped checked={showPassword} onChange={setShowPassword} />
+        <FormError message={error} />
+        <Button type="submit" variant="primary" size="lg" disabled={pending}>
+          {pending ? "Aguarde…" : mode === "login" ? "Entrar" : "Criar conta"}
+        </Button>
+      </form>
+      {mode === "login" && (
+        <button
+          type="button"
+          onClick={() => setForgot(true)}
+          className="mt-4 text-sm font-medium text-accent underline underline-offset-2 hover:text-accent-hover pointer-coarse:min-h-11"
+        >
+          Esqueci minha senha
+        </button>
+      )}
+    </AuthLayout>
   );
 }

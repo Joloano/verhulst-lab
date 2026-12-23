@@ -21,6 +21,12 @@ export interface Registration extends AccountData {
 
 export const fetchSignupRules = () => request<{ professor_code_required: boolean }>("/auth/signup");
 export const register = (body: Registration) => sendJson<Tokens>("/auth/register", body);
+export const fetchResetRules = () => request<{ available: boolean }>("/auth/password-reset");
+export const requestPasswordReset = (login: string) =>
+  sendJson<null>("/auth/password-reset", { login });
+export const confirmPasswordReset = (token: string, new_password: string) =>
+  sendJson<void>("/auth/password-reset/confirm", { token, new_password });
+
 /** Encerra a sessão no servidor; sem rede, ao menos esquece o acesso neste navegador. */
 export async function signOut(): Promise<void> {
   await request<void>("/auth/logout", { method: "POST" }).catch(() => undefined);

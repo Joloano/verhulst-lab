@@ -52,7 +52,8 @@ def server_url() -> Iterator[str]:
 def database_url(server_url: str) -> Iterator[str]:
     """Banco exclusivo dos testes, criado do zero pelas migrações do Alembic."""
     server = make_url(server_url).set(drivername="postgresql+asyncpg")
-    name = "verhulst_pytest"
+    # Com `pytest -n`, cada processo tem o próprio banco.
+    name = f"verhulst_pytest_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}"
     admin = server.render_as_string(hide_password=False)
     recreate = [f"DROP DATABASE IF EXISTS {name} WITH (FORCE)", f"CREATE DATABASE {name}"]
     asyncio.run(_execute(admin, *recreate))
@@ -66,7 +67,11 @@ def database_url(server_url: str) -> Iterator[str]:
 @pytest.fixture
 def settings(database_url: str, tmp_path: Path) -> Settings:
     return Settings(
-        env="test", database_url=database_url, storage_dir=tmp_path, max_upload_mb=1
+        env="test",
+        database_url=database_url,
+        storage_dir=tmp_path,
+        email_dir=tmp_path / "emails",
+        max_upload_mb=1,
     )
 
 

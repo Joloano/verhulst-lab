@@ -14,6 +14,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.hardening import BodyLimit, SecurityHeaders, handle_validation_error
 from app.core.rate_limit import RateLimiter
+from app.services.email import build_email_sender
 from app.services.ocr import build_ocr_provider
 from app.services.storage import build_storage
 
@@ -44,11 +45,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
     app.state.storage = build_storage(settings)
     app.state.ocr = build_ocr_provider(settings)
+    app.state.email = build_email_sender(settings)
     app.state.ocr_limiter = RateLimiter(limit=20, window_seconds=60)
     app.state.login_limiter = RateLimiter(limit=10, window_seconds=60)
     # Uma escola inteira pode sair pelo mesmo IP: os limites por IP são folgados.
     app.state.login_ip_limiter = RateLimiter(limit=120, window_seconds=60)
     app.state.login_account_limiter = RateLimiter(limit=30, window_seconds=900)
+    app.state.reset_ip_limiter = RateLimiter(limit=60, window_seconds=3600)
+    app.state.reset_account_limiter = RateLimiter(limit=5, window_seconds=3600)
     app.state.register_limiter = RateLimiter(limit=100, window_seconds=3600)
     app.state.math_limiter = RateLimiter(limit=240, window_seconds=60)
     app.state.upload_limiter = RateLimiter(limit=40, window_seconds=600)

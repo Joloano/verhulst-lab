@@ -27,6 +27,7 @@ SAFE: dict[str, Any] = {
     "professor_signup_code": "codigo-da-escola",
     "database_url": "postgresql+asyncpg://app:segredo@db/verhulst",
     "allowed_hosts": ["verhulst.example.com"],
+    "email_backend": "none",
 }
 
 

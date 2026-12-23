@@ -3,7 +3,7 @@ import secrets
 from datetime import timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, FastAPI, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AppSettings, Db, SessionUser, Storage
@@ -12,6 +12,9 @@ from app.api.schemas import (
     LoginIn,
     PasswordIn,
     PasswordProof,
+    PasswordResetIn,
+    PasswordResetOut,
+    PasswordResetRequest,
     RegisterIn,
     SignupOut,
     TokensOut,
@@ -19,7 +22,13 @@ from app.api.schemas import (
 )
 from app.core.audit import audit
 from app.core.config import Settings
-from app.core.errors import Forbidden, Invalid, Unauthorized
+from app.core.errors import (
+    Forbidden,
+    Invalid,
+    ServiceUnavailable,
+    TooManyRequests,
+    Unauthorized,
+)
 from app.core.security import (
     check_new_password,
     create_access_token,
@@ -33,6 +42,7 @@ from app.services.accounts import (
     commit_account,
     find_by_login,
 )
+from app.services.password_reset import SUBJECT, create_reset, reset_message, reset_password
 from app.services.sessions import (
     close_all_sessions,
     close_session,
@@ -164,6 +174,61 @@ async def logout(
         await close_session(db, token)
         await db.commit()
     response.delete_cookie(COOKIE, path=COOKIE_PATH, httponly=True, samesite="strict")
+
+
+@router.get("/password-reset")
+async def password_reset_rules(request: Request) -> PasswordResetOut:
+    return PasswordResetOut(available=request.app.state.email is not None)
+
+
+@router.post("/password-reset", status_code=202)
+async def request_password_reset(
+    request: Request, payload: PasswordResetRequest, tasks: BackgroundTasks
+) -> None:
+    """Responde sempre o mesmo, exista a conta ou não.
+
+    A busca da conta e o envio ficam para depois da resposta: assim nem o tempo revela nada.
+    """
+    if request.app.state.email is None:
+        raise ServiceUnavailable("A recuperação por e-mail não está configurada.")
+    ip = _client_ip(request)
+    request.app.state.reset_ip_limiter.check(ip)
+    request.app.state.reset_account_limiter.check(f"login:{payload.login.strip().lower()}")
+    tasks.add_task(_send_reset, request.app, payload.login, ip)
+
+
+async def _send_reset(app: FastAPI, login: str, ip: str) -> None:
+    settings: Settings = app.state.settings
+    async with app.state.sessions() as db:
+        user = await find_by_login(db, login)
+        if user is None or user.email is None:
+            audit("password_reset.no_recipient", ip=ip, user_id=user.id if user else None)
+            return
+        try:
+            # A mesma conta pode ser pedida por SIAPE, matrícula ou e-mail.
+            app.state.reset_account_limiter.check(f"user:{user.id}")
+        except TooManyRequests:
+            audit("password_reset.limited", ip=ip, user_id=user.id)
+            return
+        minutes = settings.reset_link_minutes
+        token = await create_reset(db, user, timedelta(minutes=minutes))
+    try:
+        await app.state.email.send(
+            user.email, SUBJECT, reset_message(settings.public_url, token, minutes)
+        )
+    except Exception as error:
+        # Só o tipo: a mensagem do servidor de e-mail costuma trazer o endereço.
+        audit("password_reset.send_failed", user_id=user.id, error=type(error).__name__)
+        return
+    audit("password_reset.sent", ip=ip, user_id=user.id)
+
+
+@router.post("/password-reset/confirm", status_code=204)
+async def confirm_password_reset(request: Request, payload: PasswordResetIn, db: Db) -> None:
+    ip = _client_ip(request)
+    request.app.state.login_ip_limiter.check(ip)
+    user = await reset_password(db, payload.token, payload.new_password)
+    audit("password_reset.done", user_id=user.id, ip=ip)
 
 
 @router.get("/me")

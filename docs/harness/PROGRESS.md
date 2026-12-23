@@ -14,6 +14,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 7 | Cadastro com SIAPE e matrícula; gestão de alunos pelo professor | DONE |
 | 8 | Aulas guiadas por resolução de problemas e acompanhamento do professor | DONE |
 | 9 | Segurança, implantação e publicação | DONE |
+| 10 | Pendências registradas como issues (11 a 20) | IN_PROGRESS |
 
 ## Critérios de aceite
 
@@ -65,6 +66,9 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 - Sessão revogável em cookie HttpOnly, código de cadastro, limites, CSP e remoção de metadados, com testes.
 - Imagens de produção verificadas em execução; CI, CodeQL e Dependabot.
 
+### Fase 10
+- Os critérios de aceite estão em cada issue do repositório.
+
 ## Decisões e Desvios
 
 | Data | Decisão | Motivo |
@@ -98,9 +102,12 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Correção das aulas no navegador | São atividades formativas; o servidor registra tentativas, não dá nota |
 | 2026-12-23 | Token de renovação saiu do `localStorage` para cookie HttpOnly com rotação | Um XSS não consegue mais levar a sessão |
 | 2026-12-23 | A API não inicia em produção com configuração insegura | Evita publicar com segredos padrão |
+| 2026-12-23 | Busca da conta e envio do link de recuperação acontecem depois da resposta | Nem o texto nem o tempo revelam se a conta existe |
+| 2026-12-23 | Conta sem e-mail é recuperada por um link gerado com `python -m app.recovery_link`, no servidor | Sem e-mail não há como confirmar a identidade pela internet |
 
 ## Ainda não verificado
 
 - `gemini` contra a API real: os testes usam respostas HTTP simuladas.
 - `local_onnx` com o modelo real: só foi testado o aviso de dependência ausente.
+- Envio por SMTP a um provedor real: testado só com servidor simulado.
 - MinIO/R2 reais: o `S3Storage` foi testado com `moto`.

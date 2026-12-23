@@ -84,6 +84,19 @@ class LoginIn(BaseModel):
     password: CurrentPassword
 
 
+class PasswordResetRequest(BaseModel):
+    login: Annotated[str, StringConstraints(max_length=254)]
+
+
+class PasswordResetIn(BaseModel):
+    token: Annotated[str, StringConstraints(max_length=128)]
+    new_password: NewPassword
+
+
+class PasswordResetOut(BaseModel):
+    available: bool
+
+
 class PasswordProof(BaseModel):
     current_password: CurrentPassword
 

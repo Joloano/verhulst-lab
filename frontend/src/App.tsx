@@ -7,6 +7,8 @@ import { listClassrooms, type User } from "./api/classrooms";
 import { refreshSession } from "./api/client";
 import { session } from "./api/session";
 import { AuthScreen } from "./auth/AuthScreen";
+import { ResetPassword } from "./auth/ResetPassword";
+import { useResetToken } from "./auth/resetLink";
 import { ClassroomDialog } from "./classroom/ClassroomDialog";
 import { type Section, TopBar } from "./classroom/TopBar";
 import { HelpDialog } from "./help/HelpDialog";
@@ -193,6 +195,21 @@ function RestoreSession() {
 
 export function App() {
   const status = useSyncExternalStore(session.subscribe, session.status);
+  const [resetToken, forgetToken] = useResetToken();
+  const [notice, setNotice] = useState<string>();
+  if (resetToken !== null) {
+    return (
+      <ResetPassword
+        key={resetToken}
+        token={resetToken}
+        onCancel={forgetToken}
+        onDone={() => {
+          setNotice("Senha trocada. Entre com a nova.");
+          forgetToken();
+        }}
+      />
+    );
+  }
   if (status === "restoring") return <RestoreSession />;
-  return status === "in" ? <SignedIn /> : <AuthScreen />;
+  return status === "in" ? <SignedIn /> : <AuthScreen notice={notice} />;
 }

@@ -34,6 +34,20 @@ class Settings(BaseSettings):
     s3_access_key: SecretStr | None = None
     s3_secret_key: SecretStr | None = None
 
+    # Endereço público do sistema, usado nos links enviados por e-mail. Nunca vem do cabeçalho
+    # Host, que quem faz o pedido controla.
+    public_url: str = "http://localhost:5173"
+    # file grava as mensagens em disco, para desenvolvimento; none desliga a recuperação de senha.
+    email_backend: Literal["none", "file", "smtp"] = "file"
+    email_dir: Path = Path("storage/emails")
+    email_from: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: SecretStr = SecretStr("")
+    smtp_security: Literal["starttls", "tls", "none"] = "starttls"
+    reset_link_minutes: int = 30
+
     ocr_provider: Literal["mock", "gemini", "local_onnx"] = "mock"
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-flash-latest"
@@ -44,6 +58,20 @@ class Settings(BaseSettings):
             raise ValueError("OCR_PROVIDER=mock não pode ser usado em produção")
         if self.ocr_provider == "gemini" and not self.gemini_api_key:
             raise ValueError("OCR_PROVIDER=gemini exige GEMINI_API_KEY")
+        return self
+
+    @model_validator(mode="after")
+    def _check_email(self) -> Self:
+        if self.email_backend == "smtp" and not (self.smtp_host and self.email_from):
+            raise ValueError("EMAIL_BACKEND=smtp exige SMTP_HOST e EMAIL_FROM")
+        if self.env != "prod" or self.email_backend == "none":
+            return self
+        if self.email_backend == "file":
+            raise ValueError("EMAIL_BACKEND=file não pode ser usado em produção")
+        if self.smtp_security == "none":
+            raise ValueError("Em produção, SMTP_SECURITY precisa ser starttls ou tls")
+        if not self.public_url.startswith("https://"):
+            raise ValueError("Defina PUBLIC_URL com https:// em produção")
         return self
 
     @model_validator(mode="after")
@@ -61,6 +89,10 @@ class Settings(BaseSettings):
         if "*" in self.allowed_hosts:
             raise ValueError("Defina ALLOWED_HOSTS com os domínios do sistema em produção")
         return self
+
+    @property
+    def email_path(self) -> Path:
+        return REPO_ROOT / self.email_dir
 
     @property
     def storage_path(self) -> Path:
