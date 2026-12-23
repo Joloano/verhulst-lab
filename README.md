@@ -4,7 +4,7 @@
 
 **Equações diferenciais a partir de problemas.**
 
-O aluno prevê, testa e constrói a equação logística. O professor vê como a turma está pensando.
+O professor propõe, cada um resolve por conta própria, e a turma apresenta e discute.
 
 [![CI](https://github.com/Joloano/verhulst-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/Joloano/verhulst-lab/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/Joloano/verhulst-lab/actions/workflows/codeql.yml/badge.svg)](https://github.com/Joloano/verhulst-lab/actions/workflows/codeql.yml)
@@ -18,19 +18,38 @@ O aluno prevê, testa e constrói a equação logística. O professor vê como a
 
 ## A ideia
 
-Um lago fechado recebe 10 mil peixes. Quantos haverá em 20 anos?
+Um osso tem 30% do carbono-14 de um animal vivo. Quando ele morreu?
 
-Em vez de começar pela fórmula, o Verhulst Lab começa pela pergunta. O aluno desenha uma previsão, escreve a primeira equação, descobre que ela leva a 220 milhões de peixes e precisa consertá-la. É assim que chega a
+Em vez de começar pela fórmula, o Verhulst Lab começa pela pergunta. O aluno prevê, transforma o problema em equação, resolve e confere se a resposta faz sentido. A teoria aparece quando ele precisa dela.
 
-$$\frac{dP}{dt}=rP\left(1-\frac{P}{K}\right)$$
+O sistema apoia a metodologia de resolução de problemas no estudo de equações diferenciais, do decaimento radioativo à corda de um violão.
 
-e, depois, resolve a equação, testa o modelo com dados reais e o usa para decidir quanto se pode pescar.
+## Uma rodada, do problema ao trabalho escrito
 
-## O que dá para fazer
+1. **Propor.** O professor cria a rodada, com a teoria em foco, o prazo e o encontro para dúvidas, e escolhe problemas prontos ou escreve os seus.
+2. **Resolver em sigilo.** Até o prazo, ninguém vê a solução dos colegas. Quem travar tira a dúvida em particular com o professor.
+3. **Apresentar.** Terminado o prazo, as soluções abrem juntas. Em tela cheia, cada um mostra o problema, a teoria que usou, um passo por vez e o gráfico.
+4. **Escrever.** No caderno de pesquisa, a solução vira um trabalho com roteiro, figuras e referências, exportado em PDF ou LaTeX.
+
+![Rodadas da turma, com prazo, entregas e apresentações](docs/images/rodadas.png)
+
+### Problemas prontos, na ordem da teoria
+
+| Etapa | Problemas |
+| --- | --- |
+| 1. Modelar e separar variáveis | Datar um fóssil, esfriar um café, reação química |
+| 2. Lineares de primeira ordem | Mistura em um tanque, queda com resistência, circuito RL |
+| 3. Equilíbrio e estabilidade | População de um lago, cota de pesca |
+| 4. Segunda ordem e vibrações | Amortecedor gasto, ressonância, pêndulo |
+| 5. Equações parciais | Calor em uma barra, corda vibrante |
+
+Cada um traz gabarito e leitura indicada, só para o professor. Os valores do gabarito são conferidos por testes.
+
+## O que mais dá para fazer
 
 ### Aprender com oito aulas guiadas
 
-Cada erro previsível tem o seu próprio retorno, há dicas graduais, e ninguém fica preso. O que o aluno descobre vai sendo anotado no quadro ao lado.
+Um percurso completo sobre a equação logística, do lago com 10 mil peixes à decisão de quanto pescar. Cada erro previsível tem o seu próprio retorno, há dicas graduais, e ninguém fica preso. O que o aluno descobre vai sendo anotado no quadro ao lado.
 
 ![Etapa de uma aula, com o quadro de anotações ao lado](docs/images/aula.png)
 
@@ -61,11 +80,15 @@ O professor escreve o enunciado em um editor visual, com negrito, listas e fórm
 
 ### Explorar no Estúdio
 
-Solução exata, Euler e RK4 lado a lado, com linha de fase, campo de direções e erro numérico atualizados ao mover os controles. Exporta em PDF e PNG.
+Solução exata, Euler e RK4 lado a lado, com erro numérico, linha de fase e campo de direções atualizados ao mover os controles. Aceita equações de primeira e de segunda ordem, escritas como em aula: `m x'' + b x' + k x = 0`. Exporta em PDF e PNG.
 
 O aluno monta a resolução sem escrever código: digita as contas em um editor visual ou as escreve à mão na tela. A solução final é testada na equação e desenhada junto da curva exata, com a explicação do que não bate.
 
 ![Estúdio com o modelo de capacidade sazonal](docs/images/estudio.png)
+
+Para calor em uma barra e corda vibrante, há uma tela própria, animada, com a série de Fourier e as diferenças finitas lado a lado.
+
+![Temperatura ao longo de uma barra que esfria pelas pontas](docs/images/calor.png)
 
 ### Recortar uma equação de um PDF ou foto
 
