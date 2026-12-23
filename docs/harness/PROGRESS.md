@@ -15,6 +15,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 8 | Aulas guiadas por resolução de problemas e acompanhamento do professor | DONE |
 | 9 | Segurança, implantação e publicação | DONE |
 | 10 | Pendências registradas como issues (11 a 20) | IN_PROGRESS |
+| 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | IN_PROGRESS |
 
 ## Critérios de aceite
 
@@ -69,6 +70,11 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 ### Fase 10
 - Os critérios de aceite estão em cada issue do repositório.
 
+### Fase 11
+- Rodadas com prazo, sigilo e apresentação, como na metodologia de resolução de problemas do projeto.
+- Problemas prontos na ordem da teoria; Estúdio com segunda ordem; calor em barra e corda vibrante.
+- Caderno de pesquisa com referências, exportável.
+
 ## Decisões e Desvios
 
 | Data | Decisão | Motivo |
@@ -114,6 +120,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Enunciado em editor visual (TipTap), guardado em Markdown | O professor vê o que a turma verá; exercícios antigos continuam válidos |
 | 2026-12-23 | Dúvidas em conversa particular por aluno e turma, atualizada a cada 8 s | Dúvida exposta à turma inibe quem mais precisa; a consulta periódica dispensa WebSocket |
 | 2026-12-23 | Encerrar a conta apaga as dúvidas do aluno | São particulares, diferente do que ele publica no mural |
+| 2026-12-23 | Soluções de uma rodada aberta são sigilosas entre os alunos, por regra do servidor | O projeto quer que cada acadêmico busque a própria solução |
 
 ## Ainda não verificado
 

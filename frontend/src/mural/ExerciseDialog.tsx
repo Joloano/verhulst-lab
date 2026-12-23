@@ -12,11 +12,13 @@ import { ACCEPTED_FILES } from "./format";
 interface Props {
   classroomId: string;
   exercise?: Exercise | undefined;
+  /** Rodada em que o exercício novo entra. */
+  roundId?: string;
   onClose: () => void;
   onSaved: (exercise: Exercise) => void;
 }
 
-export function ExerciseDialog({ classroomId, exercise, onClose, onSaved }: Props) {
+export function ExerciseDialog({ classroomId, exercise, roundId, onClose, onSaved }: Props) {
   const [latex, setLatex] = useState(exercise?.canonical_latex ?? "");
   const [statement, setStatement] = useState(exercise?.statement_md ?? "");
   const { pending, error, run } = useAction();
@@ -29,6 +31,8 @@ export function ExerciseDialog({ classroomId, exercise, onClose, onSaved }: Prop
       title: String(form.get("title") ?? ""),
       statement_md: statement,
       canonical_latex: latex,
+      round_id: exercise ? (exercise.round?.id ?? null) : (roundId ?? null),
+      default_params: exercise?.default_params ?? {},
       file: file instanceof File && file.size > 0 ? file : null,
     };
     void run(async () => {

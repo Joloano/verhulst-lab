@@ -267,6 +267,7 @@ export function Studio({ user, classroom, seed = BLANK_SEED, onSent, onGraphSave
         <SendDialog
           classroomId={classroom.id}
           exerciseId={seed.exerciseId}
+          round={seed.round ?? null}
           report={report}
           snapshot={lab.snapshot}
           onClose={() => setDialog(null)}

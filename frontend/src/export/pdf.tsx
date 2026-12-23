@@ -56,6 +56,11 @@ export function ReportDocument({ report, chart }: { report: Report; chart: strin
         <Section title="Equação">
           <PdfMath latex={report.latex} display fontSize={13} />
         </Section>
+        {report.theory?.trim() && (
+          <Section title="Teoria utilizada">
+            <PdfMarkdown source={report.theory} />
+          </Section>
+        )}
         {report.steps.trim() && (
           <Section title="Resolução">
             <PdfMarkdown source={report.steps} />

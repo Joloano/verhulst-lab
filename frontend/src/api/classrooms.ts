@@ -33,6 +33,14 @@ export interface Attachment {
   page_count: number | null;
 }
 
+/** Rodada de um problema: o prazo e o sigilo das soluções. */
+export interface RoundRef {
+  id: string;
+  title: string;
+  deadline: string;
+  is_open: boolean;
+}
+
 export interface Exercise {
   type: "EXERCISE";
   id: string;
@@ -42,6 +50,7 @@ export interface Exercise {
   statement_md: string;
   canonical_latex: string | null;
   default_params: Record<string, unknown>;
+  round: RoundRef | null;
   attachments: Attachment[];
   created_at: string;
 }
@@ -58,9 +67,12 @@ export interface Submission {
   kind: SubmissionKind;
   title: string;
   steps_md: string;
+  theory_md: string;
   equation_latex: string | null;
   params_json: Record<string, unknown>;
   visibility: Visibility;
+  /** Prazo da rodada, enquanto só o autor e o professor veem o envio. */
+  sealed_until: string | null;
   attachments: Attachment[];
   comment_count: number;
   created_at: string;
@@ -98,11 +110,16 @@ export interface ExerciseDraft {
   title: string;
   statement_md: string;
   canonical_latex: string;
+  round_id: string | null;
+  default_params: Record<string, unknown>;
   file: File | null;
 }
 
 export const createExercise = (classroomId: string, draft: ExerciseDraft) =>
-  sendForm<Exercise>(`/classrooms/${classroomId}/exercises`, { ...draft });
+  sendForm<Exercise>(`/classrooms/${classroomId}/exercises`, {
+    ...draft,
+    default_params: JSON.stringify(draft.default_params),
+  });
 export const updateExercise = (id: string, { file: _, ...changes }: ExerciseDraft) =>
   sendJson<Exercise>(`/exercises/${id}`, changes, "PATCH");
 
@@ -114,6 +131,7 @@ export interface SubmissionDraft {
   visibility: Visibility;
   exercise_id?: string | null;
   steps_md?: string;
+  theory_md?: string;
   equation_latex?: string;
   params_json?: string;
   file?: File | null;
@@ -122,6 +140,7 @@ export interface SubmissionDraft {
 export const createSubmission = (classroomId: string, draft: SubmissionDraft) =>
   sendForm<Submission>(`/classrooms/${classroomId}/submissions`, { ...draft });
 
+export const fetchSubmission = (id: string) => request<Submission>(`/submissions/${id}`);
 export const listComments = (submissionId: string) =>
   request<Comment[]>(`/submissions/${submissionId}/comments`);
 export const addComment = (submissionId: string, body: string) =>

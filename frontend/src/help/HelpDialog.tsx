@@ -24,6 +24,18 @@ const ANSWER: Task = {
     "O número na aba Dúvidas mostra as mensagens novas. Quem espera resposta aparece primeiro, e cada conversa é particular.",
 };
 
+const ROUND_STUDENT: Task = {
+  title: "Participar de uma rodada",
+  steps:
+    "Na aba Rodadas, resolva cada problema até o prazo. Os colegas só veem a sua solução depois dele. Aí, clique em Apresentar e avance um passo por vez com as setas do teclado.",
+};
+
+const ROUND_TEACHER: Task = {
+  title: "Conduzir uma rodada",
+  steps:
+    "Na aba Rodadas, crie a rodada com a teoria em foco, o prazo e o encontro, e adicione os problemas. Você acompanha quem já entregou; terminado o prazo, as soluções abrem juntas para apresentação.",
+};
+
 const TEACH: Task = {
   title: "Conduzir as aulas",
   steps:
@@ -71,7 +83,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function HelpDialog({ role, onClose }: { role: Role; onClose: () => void }) {
-  const tasks = role === "PROFESSOR" ? [TEACH, PROFESSOR, WRITE, ANSWER, ...COMMON] : [LEARN, ASK, ...COMMON];
+  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ...COMMON] : [LEARN, ROUND_STUDENT, ASK, ...COMMON];
   return (
     <Dialog title="Como fazer" onClose={onClose}>
       <dl className="space-y-3 text-sm">

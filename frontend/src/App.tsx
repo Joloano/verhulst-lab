@@ -24,6 +24,7 @@ const Mural = lazy(() => import("./mural/Mural").then((m) => ({ default: m.Mural
 const Lessons = lazy(() => import("./learn/Lessons").then((m) => ({ default: m.Lessons })));
 const Doubts = lazy(() => import("./doubts/Doubts").then((m) => ({ default: m.Doubts })));
 const Library = lazy(() => import("./library/Library").then((m) => ({ default: m.Library })));
+const Rounds = lazy(() => import("./rounds/Rounds").then((m) => ({ default: m.Rounds })));
 const Studio = lazy(() => import("./studio/Studio").then((m) => ({ default: m.Studio })));
 
 const CLASSROOM_KEY = "verhulst.classroom";
@@ -32,7 +33,7 @@ function subscribeHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
 }
-const NAMES: readonly string[] = ["mural", "estudio", "graficos", "duvidas", "alunos"] satisfies Section[];
+const NAMES: readonly string[] = ["rodadas", "mural", "estudio", "graficos", "duvidas", "alunos"] satisfies Section[];
 function readSection(): Section {
   const name = window.location.hash.slice(1);
   return NAMES.includes(name) ? (name as Section) : "aulas";
@@ -166,6 +167,14 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
               )}
               {classroom && section === "duvidas" && !doubts.data && doubts.error && (
                 <LoadError message={doubts.error} onRetry={doubts.reload} />
+              )}
+              {classroom && section === "rodadas" && (
+                <Rounds
+                  key={classroom.id}
+                  user={user}
+                  classroom={classroom}
+                  onOpenInStudio={openInStudio}
+                />
               )}
               {classroom && section === "mural" && (
                 <Mural
