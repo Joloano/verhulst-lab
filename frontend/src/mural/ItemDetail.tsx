@@ -1,0 +1,109 @@
+import { ArrowLeft, Crop, FileText, FlaskConical, Pencil, Upload } from "lucide-react";
+import type { ReactNode } from "react";
+
+import type { Attachment, FeedItem } from "../api/classrooms";
+import { Markdown } from "../math/Markdown";
+import { MathView } from "../math/MathView";
+import { Button } from "../ui/Button";
+import { Comments } from "./Comments";
+import { formatDate, formatSize, kindLabel } from "./format";
+
+function AttachmentRow({ attachment, onOpen }: { attachment: Attachment; onOpen: () => void }) {
+  const pages = attachment.page_count;
+  return (
+    <li className="flex flex-wrap items-center gap-3 border-b border-border py-2 text-sm">
+      <FileText size={16} aria-hidden="true" className="text-muted" />
+      <span className="min-w-0 flex-1 truncate">{attachment.original_filename}</span>
+      <span className="num text-xs text-muted">
+        {pages !== null && `${pages} ${pages === 1 ? "página" : "páginas"}, `}
+        {formatSize(attachment.size_bytes)}
+      </span>
+      <Button onClick={onOpen}>
+        <Crop size={16} aria-hidden="true" />
+        Abrir e recortar equação
+      </Button>
+    </li>
+  );
+}
+
+interface Props {
+  item: FeedItem;
+  canEdit: boolean;
+  onBack: () => void;
+  onEdit: () => void;
+  onUpload: () => void;
+  onOpenInStudio: () => void;
+  onOpenAttachment: (attachment: Attachment) => void;
+}
+
+export function ItemDetail(props: Props) {
+  const { item, canEdit, onBack, onEdit, onUpload, onOpenInStudio, onOpenAttachment } = props;
+  const isExercise = item.type === "EXERCISE";
+  const body = isExercise ? item.statement_md : item.steps_md;
+  const latex = isExercise ? item.canonical_latex : item.equation_latex;
+  const actions: ReactNode[] = [];
+  if (isExercise || latex) {
+    actions.push(
+      <Button key="studio" variant="primary" onClick={onOpenInStudio}>
+        <FlaskConical size={16} aria-hidden="true" />
+        {isExercise ? "Resolver no Estúdio" : "Abrir no Estúdio"}
+      </Button>,
+    );
+  }
+  if (isExercise) {
+    actions.push(
+      <Button key="upload" onClick={onUpload}>
+        <Upload size={16} aria-hidden="true" />
+        Enviar foto ou PDF
+      </Button>,
+    );
+    if (canEdit) {
+      actions.push(
+        <Button key="edit" onClick={onEdit}>
+          <Pencil size={16} aria-hidden="true" />
+          Editar
+        </Button>,
+      );
+    }
+  }
+
+  return (
+    <article className="bg-surface">
+      <header className="border-b border-border px-4 py-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-2 inline-flex items-center gap-1 text-sm text-muted lg:hidden"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+          Voltar ao mural
+        </button>
+        <h2 className="text-xl leading-snug font-semibold">{item.title}</h2>
+        <p className="text-sm text-muted">
+          {kindLabel(item)} de {item.author.name},{" "}
+          <time dateTime={item.created_at} className="num text-xs">
+            {formatDate(item.created_at)}
+          </time>
+          {!isExercise && item.visibility === "PRIVATE" && " (privado)"}
+        </p>
+        {actions.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{actions}</div>}
+      </header>
+      <div className="px-4 py-3">
+        {latex && <MathView latex={latex} display />}
+        {body && <Markdown source={body} />}
+        {item.attachments.length > 0 && (
+          <ul aria-label="Anexos" className="mt-2 border-t border-border">
+            {item.attachments.map((attachment) => (
+              <AttachmentRow
+                key={attachment.id}
+                attachment={attachment}
+                onOpen={() => onOpenAttachment(attachment)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+      {!isExercise && <Comments key={item.id} submissionId={item.id} />}
+    </article>
+  );
+}

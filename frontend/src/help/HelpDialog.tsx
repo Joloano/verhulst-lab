@@ -1,0 +1,77 @@
+import type { Role } from "../api/classrooms";
+import { Dialog } from "../ui/Dialog";
+
+interface Task {
+  title: string;
+  steps: string;
+}
+
+const LEARN: Task = {
+  title: "Aprender com as aulas",
+  steps:
+    "Na aba Aulas, responda uma etapa por vez. Errar faz parte: cada resposta traz um retorno, e há dicas. O que você descobre fica anotado no quadro ao lado.",
+};
+
+const TEACH: Task = {
+  title: "Conduzir as aulas",
+  steps:
+    "Prepare a aula, com roteiro e respostas, e abra para a turma. Depois, veja em Como a turma está pensando os erros mais comuns e as previsões, com nomes ocultos para projetar.",
+};
+
+const COMMON: readonly Task[] = [
+  {
+    title: "Transformar uma equação do PDF em gráfico",
+    steps:
+      "No Mural, abra o anexo e clique em Recortar equação. Arraste um retângulo sobre a fórmula, confira a leitura e salve.",
+  },
+  {
+    title: "Resolver e publicar",
+    steps:
+      "No exercício, clique em Resolver no Estúdio. Ajuste os parâmetros, escreva os passos e clique em Publicar no mural.",
+  },
+  {
+    title: "Reaproveitar um gráfico",
+    steps: "Na Biblioteca de Gráficos, filtre por exercício ou autor e clique em Abrir no Estúdio.",
+  },
+];
+
+const PROFESSOR: Task = {
+  title: "Trazer a turma",
+  steps:
+    "Na aba Alunos, cadastre cada um pela matrícula e entregue a senha provisória. Ou envie o código EDO ao lado do nome da turma, para eles entrarem sozinhos.",
+};
+
+const SHORTCUTS = [
+  ["S", "Recortar equação, com um documento aberto"],
+  ["Esc", "Voltar uma etapa: recorte, painel, documento"],
+  ["← →", "Trocar de aba, com o foco nas abas"],
+] as const;
+
+export function HelpDialog({ role, onClose }: { role: Role; onClose: () => void }) {
+  const tasks = role === "PROFESSOR" ? [TEACH, PROFESSOR, ...COMMON] : [LEARN, ...COMMON];
+  return (
+    <Dialog title="Como fazer" onClose={onClose}>
+      <dl className="space-y-3 text-sm">
+        {tasks.map(({ title, steps }) => (
+          <div key={title}>
+            <dt className="font-medium">{title}</dt>
+            <dd className="text-muted">{steps}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3 className="mt-5 border-t border-border pt-3 text-sm font-medium">Atalhos</h3>
+      <table className="mt-1 w-full text-sm">
+        <tbody>
+          {SHORTCUTS.map(([key, action]) => (
+            <tr key={key}>
+              <th scope="row" className="num w-16 py-1 text-left font-medium">
+                {key}
+              </th>
+              <td className="py-1 text-muted">{action}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Dialog>
+  );
+}
