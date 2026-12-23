@@ -1,17 +1,16 @@
 import { ArrowLeft, Send } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { User } from "../api/classrooms";
-import { listMessages, markRead, type Message, sendMessage } from "../api/conversations";
+import { markRead, type Message, sendMessage } from "../api/conversations";
 import { Markdown } from "../math/Markdown";
 import { formatDate } from "../mural/format";
 import { Button } from "../ui/Button";
 import { FormError } from "../ui/form";
-import { useAction, usePolling, useResource } from "../ui/hooks";
+import { useAction } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { RichText } from "../writing/RichText";
-
-const REFRESH_MS = 8_000;
+import { useConversation } from "./useConversation";
 
 interface Props {
   user: User;
@@ -26,7 +25,14 @@ interface Props {
   onBack?: () => void;
 }
 
-function Bubble({ message, own, peer }: { message: Message; own: boolean; peer: string }) {
+interface BubbleProps {
+  message: Message;
+  own: boolean;
+  peer: string;
+}
+
+/** Com `memo`, cada consulta só redesenha as mensagens que mudaram, e não a conversa inteira. */
+const Bubble = memo(function Bubble({ message, own, peer }: BubbleProps) {
   return (
     <li className={`flex ${own ? "justify-end" : "justify-start"}`}>
       <div
@@ -45,44 +51,71 @@ function Bubble({ message, own, peer }: { message: Message; own: boolean; peer: 
       </div>
     </li>
   );
-}
+});
 
 export function ConversationView(props: Props) {
   const { user, classroomId, studentId, peer, opening = "", onChanged, onBack } = props;
-  const { data, error, loading, reload } = useResource(`messages:${classroomId}:${studentId}`, () =>
-    listMessages(classroomId, studentId),
+  const { thread, error, updates, reload, merge, loadEarlier } = useConversation(
+    classroomId,
+    studentId,
   );
   const [body, setBody] = useState(opening);
   /** Troca a cada envio, para o editor recomeçar vazio. */
   const [round, setRound] = useState(0);
   const { pending, error: failure, run } = useAction();
+  const earlier = useAction();
+  const log = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
-  usePolling(reload, REFRESH_MS);
+  /** Primeira mensagem da tela e a posição dela, logo antes de entrarem as anteriores. */
+  const held = useRef<{ element: Element; top: number } | null>(null);
 
-  const count = data?.length ?? 0;
-  const hasNews = data?.some((m) => m.author_id !== user.id && m.read_at === null) ?? false;
+  const messages = thread?.messages ?? [];
+  const firstId = messages[0]?.id;
+  const lastId = messages.at(-1)?.id;
+  const hasEarlier = thread?.hasEarlier ?? false;
+  const hasNews = messages.some((m) => m.author_id !== user.id && m.read_at === null);
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "nearest" });
-  }, [count]);
+  }, [lastId]);
+  useLayoutEffect(() => {
+    if (!held.current || !log.current) return;
+    const { element, top } = held.current;
+    held.current = null;
+    // Quem lia continua no mesmo ponto. No computador rola a lista; no celular, a página.
+    const moved = () => element.getBoundingClientRect().top - top;
+    log.current.scrollTop += moved();
+    if (moved() !== 0) window.scrollBy(0, moved());
+    // O botão que tinha o foco pode ter acabado de sair da tela.
+    if (!hasEarlier) log.current.focus({ preventScroll: true });
+  }, [firstId, hasEarlier]);
   useEffect(() => {
     if (!hasNews) return;
     // Se falhar, a próxima atualização tenta de novo.
     markRead(classroomId, studentId).then(onChanged, () => undefined);
     // eslint-disable-next-line
-  }, [hasNews, count, classroomId, studentId]);
+  }, [hasNews, updates, classroomId, studentId]);
 
   function send() {
     void run(async () => {
-      await sendMessage(classroomId, studentId, body);
+      merge([await sendMessage(classroomId, studentId, body)]);
       setBody("");
       setRound((n) => n + 1);
-      reload();
       onChanged();
     });
   }
 
-  if (loading) return <Loading label="Abrindo a conversa…" />;
-  if (!data) return <LoadError message={error ?? "Falha"} onRetry={reload} />;
+  function holdPosition() {
+    const element = log.current?.querySelector("li");
+    if (element) held.current = { element, top: element.getBoundingClientRect().top };
+  }
+
+  if (!thread) {
+    return error ? (
+      <LoadError message={error} onRetry={reload} />
+    ) : (
+      <Loading label="Abrindo a conversa…" />
+    );
+  }
   return (
     <section
       aria-label={`Conversa com ${peer}`}
@@ -98,12 +131,27 @@ export function ConversationView(props: Props) {
         <h2 className="font-semibold">{peer}</h2>
       </header>
       <div
+        ref={log}
         className="min-h-40 flex-1 px-4 py-3 lg:overflow-y-auto"
         role="log"
+        // Quem usa leitor de tela não quer ouvir 50 mensagens antigas de uma vez.
+        aria-live={earlier.pending ? "off" : "polite"}
         aria-label="Mensagens"
         tabIndex={0}
       >
-        {count === 0 ? (
+        {hasEarlier && (
+          <div className="mb-3 flex flex-col items-center gap-2">
+            <Button
+              size="sm"
+              disabled={earlier.pending}
+              onClick={() => void earlier.run(() => loadEarlier(holdPosition))}
+            >
+              {earlier.pending ? "Carregando…" : "Ver mensagens anteriores"}
+            </Button>
+            <FormError message={earlier.error} />
+          </div>
+        )}
+        {messages.length === 0 ? (
           <p className="text-sm text-muted">
             {user.id === studentId
               ? "Escreva a sua dúvida abaixo. Só você e o professor veem esta conversa."
@@ -111,7 +159,7 @@ export function ConversationView(props: Props) {
           </p>
         ) : (
           <ul className="space-y-3">
-            {data.map((message) => (
+            {messages.map((message) => (
               <Bubble
                 key={message.id}
                 message={message}

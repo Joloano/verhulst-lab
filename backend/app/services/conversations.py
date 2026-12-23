@@ -2,16 +2,20 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, func, literal, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import NotFound
 from app.db.models import Classroom, ClassroomMember, Message, User
 
-HISTORY = 200
+PAGE = 50
+# Uma mensagem pode terminar de ser gravada depois da consulta, com um horário anterior a ela.
+# Repetir os últimos segundos não duplica nada: quem recebe junta pelo id.
+OVERLAP = timedelta(seconds=5)
 
 
 @dataclass
@@ -64,16 +68,51 @@ async def summarize(
     return summaries
 
 
-async def load_messages(
-    db: AsyncSession, classroom_id: UUID, student_id: UUID
-) -> Sequence[Message]:
-    query = (
-        select(Message)
-        .where(Message.classroom_id == classroom_id, Message.student_id == student_id)
-        .order_by(Message.created_at.desc())
-        .limit(HISTORY)
+@dataclass
+class Messages:
+    items: Sequence[Message]
+    has_earlier: bool
+    # Relógio do banco, que também data as mensagens e as leituras.
+    as_of: datetime
+
+
+def _conversation(classroom_id: UUID, student_id: UUID) -> Select[Message]:
+    return select(Message).where(
+        Message.classroom_id == classroom_id, Message.student_id == student_id
     )
-    return list(reversed((await db.scalars(query)).all()))
+
+
+async def load_page(
+    db: AsyncSession, classroom_id: UUID, student_id: UUID, before: UUID | None
+) -> Messages:
+    """As mensagens mais recentes ou, com `before`, as que vieram logo antes daquela."""
+    as_of = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+    query = _conversation(classroom_id, student_id)
+    if before is not None:
+        anchor = await db.scalar(query.where(Message.id == before))
+        if anchor is None:
+            raise NotFound("Mensagem não encontrada.")
+        query = query.where(
+            tuple_(Message.created_at, Message.id)
+            < tuple_(literal(anchor.created_at), literal(anchor.id))
+        )
+    latest = query.order_by(Message.created_at.desc(), Message.id.desc()).limit(PAGE + 1)
+    found = (await db.scalars(latest)).all()
+    return Messages(found[:PAGE][::-1], len(found) > PAGE, as_of)
+
+
+async def load_changes(
+    db: AsyncSession, classroom_id: UUID, student_id: UUID, since: datetime
+) -> Messages:
+    """Só as mensagens escritas ou lidas desde a consulta anterior."""
+    as_of = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+    moment = literal(since) - OVERLAP
+    query = (
+        _conversation(classroom_id, student_id)
+        .where(or_(Message.created_at > moment, Message.read_at > moment))
+        .order_by(Message.created_at, Message.id)
+    )
+    return Messages((await db.scalars(query)).all(), has_earlier=False, as_of=as_of)
 
 
 async def mark_read(db: AsyncSession, reader: User, classroom_id: UUID, student_id: UUID) -> None:

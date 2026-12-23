@@ -1,12 +1,19 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Request
+from pydantic import AwareDatetime
 
 from app.api.deps import CurrentUser, Db
-from app.api.schemas import CommentIn, ConversationOut, MessageOut
+from app.api.schemas import (
+    CommentIn,
+    ConversationOut,
+    MessageChanges,
+    MessageOut,
+    MessagePage,
+)
 from app.db.models import Message
 from app.services.access import conversation_student, member_classroom
-from app.services.conversations import load_messages, mark_read, summarize
+from app.services.conversations import load_changes, load_page, mark_read, summarize
 
 router = APIRouter(prefix="/classrooms/{classroom_id}/conversations", tags=["conversations"])
 
@@ -19,11 +26,24 @@ async def index(classroom_id: UUID, user: CurrentUser, db: Db) -> list[Conversat
 
 @router.get("/{student_id}")
 async def messages(
-    classroom_id: UUID, student_id: UUID, user: CurrentUser, db: Db
-) -> list[MessageOut]:
+    classroom_id: UUID,
+    student_id: UUID,
+    user: CurrentUser,
+    db: Db,
+    before: UUID | None = None,
+) -> MessagePage:
+    """A página mais recente ou, com `before`, a anterior a essa mensagem."""
     await conversation_student(db, user, classroom_id, student_id)
-    found = await load_messages(db, classroom_id, student_id)
-    return [MessageOut.model_validate(message) for message in found]
+    return MessagePage.model_validate(await load_page(db, classroom_id, student_id, before))
+
+
+@router.get("/{student_id}/changes")
+async def changes(
+    classroom_id: UUID, student_id: UUID, since: AwareDatetime, user: CurrentUser, db: Db
+) -> MessageChanges:
+    """O que mudou desde a consulta anterior: mensagens novas e avisos de leitura."""
+    await conversation_student(db, user, classroom_id, student_id)
+    return MessageChanges.model_validate(await load_changes(db, classroom_id, student_id, since))
 
 
 @router.post("/{student_id}", status_code=201)

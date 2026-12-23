@@ -340,7 +340,8 @@ it("volta à página inicial ao clicar na marca, mesmo dentro de uma aula", asyn
 it("leva a dúvida de um exercício ao professor e marca as respostas como lidas", async () => {
   signIn();
   const messages = [{ id: "m", author_id: "p", body: "Pode perguntar.", created_at: "2026-12-23T12:00:00Z", read_at: null }];
-  routes["GET /classrooms/c/conversations/s"] = () => Response.json(messages);
+  routes["GET /classrooms/c/conversations/s"] = () =>
+    Response.json({ items: messages, has_earlier: false, as_of: "2026-12-23T12:00:00Z" });
   routes["POST /classrooms/c/conversations/s/read"] = () => new Response(null, { status: 204 });
   let sent = "";
   routes["POST /classrooms/c/conversations/s"] = (body) => {
