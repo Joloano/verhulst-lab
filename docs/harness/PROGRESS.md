@@ -1,0 +1,106 @@
+# PROGRESS — Verhulst Lab
+
+Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o gate da anterior passa por inteiro.
+
+| Fase | Escopo | Status |
+| --- | --- | --- |
+| 0 | Harness e infraestrutura base | DONE |
+| 1 | Núcleo matemático (parser SymPy + engine TS) | DONE |
+| 2 | Estúdio de resolução e exportação PDF/PNG | DONE |
+| 3 | Autenticação, turmas, exercícios e mural | DONE |
+| 4 | Recortar equação -> gráfico salvável | DONE |
+| 5 | Biblioteca de gráficos e polimento de UX | DONE |
+| 6 | E2E Playwright e documentação operacional | DONE |
+| 7 | Cadastro com SIAPE e matrícula; gestão de alunos pelo professor | DONE |
+| 8 | Aulas guiadas por resolução de problemas e acompanhamento do professor | DONE |
+| 9 | Segurança, implantação e publicação | DONE |
+
+## Critérios de aceite
+
+Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
+
+### Fase 0
+- `AGENTS.md`, `docs/knowledge/*`, `.agent/skills/*`, `PROGRESS.md`, `verify_harness.py`, `docker-compose.yml`, `.env.example`.
+- `backend/`: FastAPI, `/health`, Alembic, pytest. `frontend/`: Vite, React, TS strict, Tailwind, Vitest, tokens CSS.
+
+### Fase 1
+- `math_parser.py` e `POST /api/v1/math/parse`; 422 para entrada inválida ou maliciosa; guarda de complexidade e tempo.
+- Engine: `evaluator.ts`, `integrators.ts`, `phase.ts`, `directionField.ts`.
+- Golden tests: RK4 com erro < 1e-4, erro de Euler maior que o de RK4, inflexão em P = 50 com dP/dt = 12.5, instabilidade de Euler com dt = 4.5, equilíbrios e payloads maliciosos.
+
+### Fase 2
+- Split-pane 42/58; MathLive ligado ao `/math/parse`; presets Clássica, Colheita, Sazonal e Gompertz.
+- Sliders dinâmicos + `P0`, `dt`, `t_max`; três vistas; painel de diagnóstico; exportação PDF e PNG 2x.
+- Testes de componentes em Vitest.
+
+### Fase 3
+- Migrações de todas as tabelas; JWT + RBAC; turmas por `invite_code`; exercícios com anexo; submissões; feed; comentários.
+- Upload: magic bytes (PDF/PNG/JPEG/WebP), limite de 15 MB configurável, nome UUID no storage.
+- `backend/scripts/seed_demo.py`: 1 professor, 2 alunos, 1 turma, 3 exercícios, um deles com PDF gerado.
+- Testes: fluxo completo; aluno não cria exercício; não membro recebe 403.
+
+### Fase 4
+- Providers `gemini`, `local_onnx` e `mock`; `POST /ocr/equation`; criação de gráficos e listagem por anexo.
+- `DocumentViewer`: páginas, zoom, atalho `S`, recorte >= 2x no PDF e resolução original na foto, drawer e pinos clicáveis.
+- Testes de OCR, persistência de `crop_rect`, seletor de recorte e drawer.
+
+### Fase 5
+- Publicar no Mural a partir do Estúdio; biblioteca com filtros por exercício, autor e origem; abrir no Estúdio.
+- Responsividade, estados de erro e vazio, teclado (`Tab`, `Esc`, `S`), auditoria contra o Knowledge 03.
+
+### Fase 6
+- `frontend/e2e/core-flow.spec.ts` com três fluxos: professor publica exercício com PDF; aluno recorta, salva e revê o pino após recarregar; aluno envia solução e professor a vê no mural.
+- `README.md` com Docker Compose, seed, troca de `OCR_PROVIDER` e harness.
+
+### Fase 7
+- Login por SIAPE, matrícula ou e-mail; cadastro com formulário próprio de cada perfil.
+- Professor cria, lista, edita, redefine senha e remove os alunos das próprias turmas.
+- Cada pessoa edita e exclui a própria conta. Testes de tomada de conta e de sessão revogada.
+
+### Fase 8
+- Oito aulas com previsão, retorno por erro, dicas e síntese; matemática conferida por testes.
+- Professor libera aulas, vê erros comuns e previsões e envia devolutivas.
+
+### Fase 9
+- Sessão revogável em cookie HttpOnly, código de cadastro, limites, CSP e remoção de metadados, com testes.
+- Imagens de produção verificadas em execução; CI, CodeQL e Dependabot.
+
+## Decisões e Desvios
+
+| Data | Decisão | Motivo |
+| --- | --- | --- |
+| 2026-12-23 | O gate reprova se `backend/` ou `frontend/` não existir | O script original dava PASS com o projeto vazio |
+| 2026-12-23 | O gate permite `.exec(` como método e ignora arquivos `*.test.*` | `RegExp.exec` é legítimo; os testes precisam conter payloads maliciosos |
+| 2026-12-23 | `mypy` em modo strict via `pyproject.toml` | O Knowledge 02 exige `--strict`, e o comando do gate não o passava |
+| 2026-12-23 | PostgreSQL do Compose exposto na porta 5433 do host | A 5432 já está ocupada na máquina de desenvolvimento |
+| 2026-12-23 | Parser LaTeX próprio (tokenização + AST) em vez de `sympy.parsing.latex`/`parse_expr` | `parse_expr` usa `eval`; a AST própria mantém a whitelist e dispensa dependências extras |
+| 2026-12-23 | `log` é a base 10 e `ln` o logaritmo natural, no backend e no cliente | Convenção usual em materiais brasileiros |
+| 2026-12-23 | Forma fechada também para Gompertz; o valor inicial é o símbolo `<dep>0` (ex.: `P0`) | Permite comparar erros nos dois modelos |
+| 2026-12-23 | Fórmulas do PDF convertidas em vetores a partir do SVG do MathJax | O `@react-pdf/renderer` não renderiza LaTeX |
+| 2026-12-23 | Alerta leve do npm no KaTeX (via `remark-math`) aceito | Só o parser é usado; a renderização afetada não é chamada |
+| 2026-12-23 | Testes usam PostgreSQL 16 embutido (`pgserver`) ou `TEST_DATABASE_URL` | O gate roda sem Docker |
+| 2026-12-23 | Adicionados `POST /auth/refresh`, `POST /classrooms/{id}/invite-code`, `GET/PATCH /exercises/{id}` e `GET /submissions/{id}/comments` | Necessários para renovar sessão, gerenciar convites, editar exercícios e ler comentários |
+| 2026-12-23 | Exercícios e envios usam só `multipart/form-data` | Um único formato cobre os casos com e sem anexo |
+| 2026-12-23 | Envio `PRIVATE` visível só ao autor e ao professor, inclusive anexos, comentários e gráficos ancorados | Pertencer à turma não basta |
+| 2026-12-23 | `crop_rect` também exige `x + w <= 1` e `y + h <= 1` no cliente, na API e no banco | Sem isso, um recorte poderia sair da página |
+| 2026-12-23 | `OCR_PROVIDER=gemini` é o valor canônico (o `AGENTS.md` cita `gemini_vision`) | Segue o Knowledge 02 e o prompt mestre |
+| 2026-12-23 | `mock` avisa na tela que a leitura é simulada e é recusado com `ENV=prod` | Evita um mock escondido em produção |
+| 2026-12-23 | Adicionado o modelo de capacidade sazonal; a taxa sazonal ficou com a descrição corrigida e solução exata | Só a sazonalidade em K produz oscilação em torno de K; o Knowledge 01 foi corrigido |
+| 2026-12-23 | Forma fechada aceita taxa variável r(t) (seno, cosseno, exponencial e potências de t) | A EDO é separável, e o erro numérico passa a ser medido contra a solução exata |
+| 2026-12-23 | A inflexão é marcada como "não atingida" quando a solução não passa por ela | `f'(P) = 0` só é inflexão da trajetória que cruza esse valor |
+| 2026-12-23 | A suíte E2E roda com `verify_harness.py --e2e` | O gate comum não depende de navegador |
+| 2026-12-23 | Identidade visual trocada para quadro de sala de aula, com ação em verde-quadro | Pedido do usuário; o Knowledge 03 foi atualizado |
+| 2026-12-23 | Rascunho do Estúdio salvo no navegador, por pessoa, turma e exercício | Prevenção de erro (Nielsen); some ao publicar |
+| 2026-12-23 | Cor do RK4 mantida em `#0F5C6E`, com saturação abaixo do recomendado para gráficos | Definida na especificação; distingue-se bem de Euler, inclusive para daltônicos, e há legenda |
+| 2026-12-23 | Professor gerencia só os alunos que cadastrou; quem se cadastrou sozinho pode apenas ser removido da turma | Evita que um cadastro falso de professor tome contas de alunos |
+| 2026-12-23 | SIAPE e matrícula são conferidos só no formato | Não há integração com a base da instituição |
+| 2026-12-23 | A tela inicial passou a ser Aulas | O percurso começa pelo problema, não pelo editor de equações |
+| 2026-12-23 | Correção das aulas no navegador | São atividades formativas; o servidor registra tentativas, não dá nota |
+| 2026-12-23 | Token de renovação saiu do `localStorage` para cookie HttpOnly com rotação | Um XSS não consegue mais levar a sessão |
+| 2026-12-23 | A API não inicia em produção com configuração insegura | Evita publicar com segredos padrão |
+
+## Ainda não verificado
+
+- `gemini` contra a API real: os testes usam respostas HTTP simuladas.
+- `local_onnx` com o modelo real: só foi testado o aviso de dependência ausente.
+- MinIO/R2 reais: o `S3Storage` foi testado com `moto`.

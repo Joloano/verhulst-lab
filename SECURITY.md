@@ -1,0 +1,35 @@
+# Segurança
+
+## Relatar uma falha
+
+Use **Security > Report a vulnerability** neste repositório. O relato fica privado. Não abra uma issue pública nem inclua dados reais de alunos.
+
+Informe o que é possível fazer, os passos para reproduzir e a versão testada.
+
+## O que o sistema protege
+
+| Ameaça | Proteção |
+| --- | --- |
+| Roubo de sessão por script | Token de renovação em cookie HttpOnly e SameSite=Strict; token de acesso só na memória, por 15 minutos |
+| Uso de um token copiado | Troca a cada uso; o reuso encerra a sessão e invalida os acessos emitidos |
+| Adivinhação de senha | Argon2, recusa de senhas óbvias e limites por IP, por conta e pela combinação dos dois |
+| Falso professor | `PROFESSOR_SIGNUP_CODE`, obrigatório em produção |
+| Tomada da conta de um aluno | O professor só altera contas que criou; matrícula existente não revela o dono |
+| Acesso a outra turma | Regras centralizadas em `app/services/access.py`, com testes para não membros |
+| Código em fórmulas | Parser próprio com lista de permissões e limites; sem `eval`, `exec` ou `new Function` |
+| Arquivo malicioso | Tipo conferido pelo conteúdo, limite de tamanho e resolução, nome aleatório no disco |
+| Localização em fotos | Metadados removidos no envio |
+| Script injetado na página | CSP sem `unsafe-inline` nem `unsafe-eval` para scripts |
+| Sobrecarga | Limites de corpo, de envios e de cálculos |
+
+## Limites conhecidos
+
+- Os limites de tentativas ficam na memória de cada processo. Com várias réplicas, aplique-os também no proxy.
+- O SIAPE e a matrícula são conferidos só no formato.
+- As aulas são formativas: a correção acontece no navegador, e um aluno pode ver as respostas no código. Não as use como avaliação.
+- PDFs não passam por antivírus. Eles são exibidos por um leitor que não executa scripts.
+- Com `OCR_PROVIDER=gemini`, os recortes são enviados ao Google. Avise a turma.
+
+## Alertas aceitos
+
+- `CVE-2026-137940`, no Pillow: exige um TIFF e operações do `ImageMath`. O sistema não usa esse módulo e só decodifica PNG, JPEG e WebP. Será removido quando houver correção.
