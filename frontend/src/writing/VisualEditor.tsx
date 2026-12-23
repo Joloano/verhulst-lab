@@ -55,6 +55,8 @@ function Tool(props: {
       title={label}
       aria-pressed={pressed}
       disabled={disabled}
+      // O foco fica no texto: quem digita logo depois de clicar não perde letras nem o negrito.
+      onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
       className={toolClass}
     >
