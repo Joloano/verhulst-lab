@@ -156,7 +156,8 @@ async def create_submission(
         await request.app.state.upload_limiter.check(str(user.id))
     upload = await validate_upload(file, settings.max_upload_mb) if file else None
     if kind == SubmissionKind.INTERACTIVE:
-        if equation_latex is None:
+        # Calor e corda não têm equação ordinária: o estudo vai inteiro nos parâmetros.
+        if equation_latex is None and not isinstance(params.get("field"), dict):
             raise Invalid("Uma solução interativa precisa de uma equação.")
         if upload is not None:
             raise Invalid("Uma solução interativa não aceita arquivo.")

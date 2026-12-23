@@ -325,3 +325,15 @@ async def test_seed_is_idempotent_and_usable(app: FastAPI, client: AsyncClient) 
         assert (await db.scalars(select(Attachment))).one().page_count == 2
     login = {"login": "ana@demo.example.com", "password": DEMO_PASSWORD}
     assert (await client.post("/api/v1/auth/login", json=login)).status_code == 200
+
+
+async def test_heat_and_string_studies_need_no_ordinary_equation(
+    classroom: ClassroomFixture,
+) -> None:
+    path = f"/classrooms/{classroom.id}/submissions"
+    data = {"kind": "INTERACTIVE", "title": "Barra"}
+    study = {**data, "params_json": '{"field": {"model": "heat"}}'}
+    assert (await classroom.student.post(path, data=study)).status_code == 201
+    for params in ("{}", '{"field": 1}'):
+        refused = await classroom.student.post(path, data={**data, "params_json": params})
+        assert refused.status_code == 422

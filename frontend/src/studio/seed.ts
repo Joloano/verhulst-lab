@@ -1,5 +1,6 @@
 import type { FeedItem, RoundRef } from "../api/classrooms";
 import type { SavedGraph } from "../api/graphs";
+import { type FieldSnapshot, restoreField } from "../field/snapshot";
 import { PRESETS } from "../lab/presets";
 import { type LabSnapshot, restoreSnapshot } from "../lab/snapshot";
 
@@ -13,6 +14,8 @@ export interface StudioSeed {
   /** Rodada do exercício, que define prazo e sigilo. */
   round?: RoundRef | null;
   snapshot: Partial<LabSnapshot>;
+  /** Presente nos estudos de calor e de corda, que abrem em outra tela. */
+  field?: FieldSnapshot | null;
 }
 
 export const BLANK_SEED: StudioSeed = {
@@ -32,6 +35,7 @@ export function seedFromItem(item: FeedItem): StudioSeed {
       exerciseId: item.id,
       round: item.round,
       snapshot: restoreSnapshot(item.canonical_latex ?? "", item.default_params),
+      field: restoreField(item.default_params),
     };
   }
   return {
@@ -40,6 +44,7 @@ export function seedFromItem(item: FeedItem): StudioSeed {
     steps: item.steps_md,
     exerciseId: item.exercise_id,
     snapshot: restoreSnapshot(item.equation_latex ?? "", item.params_json),
+    field: restoreField(item.params_json),
   };
 }
 

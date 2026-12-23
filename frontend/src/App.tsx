@@ -13,6 +13,7 @@ import { useResetToken } from "./auth/resetLink";
 import { ClassroomDialog } from "./classroom/ClassroomDialog";
 import { type Section, TopBar } from "./classroom/TopBar";
 import { HelpDialog } from "./help/HelpDialog";
+import { HEAT, WAVE } from "./field/snapshot";
 import { BLANK_SEED, type StudioSeed } from "./studio/seed";
 import { Students } from "./students/Students";
 import { Button } from "./ui/Button";
@@ -23,6 +24,9 @@ import { LoadError, Loading } from "./ui/LoadState";
 const Mural = lazy(() => import("./mural/Mural").then((m) => ({ default: m.Mural })));
 const Lessons = lazy(() => import("./learn/Lessons").then((m) => ({ default: m.Lessons })));
 const Doubts = lazy(() => import("./doubts/Doubts").then((m) => ({ default: m.Doubts })));
+const FieldStudio = lazy(() =>
+  import("./field/FieldStudio").then((m) => ({ default: m.FieldStudio })),
+);
 const Library = lazy(() => import("./library/Library").then((m) => ({ default: m.Library })));
 const Rounds = lazy(() => import("./rounds/Rounds").then((m) => ({ default: m.Rounds })));
 const Studio = lazy(() => import("./studio/Studio").then((m) => ({ default: m.Studio })));
@@ -33,7 +37,7 @@ function subscribeHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
 }
-const NAMES: readonly string[] = ["rodadas", "mural", "estudio", "graficos", "duvidas", "alunos"] satisfies Section[];
+const NAMES: readonly string[] = ["rodadas", "mural", "estudio", "campo", "graficos", "duvidas", "alunos"] satisfies Section[];
 function readSection(): Section {
   const name = window.location.hash.slice(1);
   return NAMES.includes(name) ? (name as Section) : "aulas";
@@ -50,6 +54,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
   const [helping, setHelping] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [source, setSource] = useState<{ seed: StudioSeed; key: number } | null>(null);
+  const [fieldSource, setFieldSource] = useState<{ seed: StudioSeed; key: number } | null>(null);
   const [homeVersion, setHomeVersion] = useState(0);
   const [feedVersion, setFeedVersion] = useState(0);
   const classroom = classrooms?.find((c) => c.id === activeId) ?? classrooms?.[0] ?? null;
@@ -70,9 +75,15 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
     setActiveId(id);
     setSource(null);
     setQuestion(null);
+    setFieldSource(null);
   }
 
   function openInStudio(seed: StudioSeed) {
+    if (seed.field) {
+      setFieldSource((current) => ({ seed, key: (current?.key ?? 0) + 1 }));
+      goTo("campo");
+      return;
+    }
     setSource((current) => ({ seed, key: (current?.key ?? 0) + 1 }));
     goTo("estudio");
   }
@@ -106,6 +117,9 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
                 user={user}
                 classroom={classroom ?? undefined}
                 {...(source ? { seed: source.seed } : {})}
+                onOpenField={(model) =>
+                  openInStudio({ ...BLANK_SEED, field: model === "heat" ? HEAT : WAVE })
+                }
                 onGraphSaved={() => {
                   notify("Gráfico salvo na biblioteca da turma.");
                   goTo("graficos");
@@ -167,6 +181,21 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
               )}
               {classroom && section === "duvidas" && !doubts.data && doubts.error && (
                 <LoadError message={doubts.error} onRetry={doubts.reload} />
+              )}
+              {classroom && section === "campo" && (
+                <FieldStudio
+                  key={`${classroom.id}:${fieldSource?.key ?? 0}`}
+                  user={user}
+                  classroom={classroom}
+                  seed={fieldSource?.seed ?? BLANK_SEED}
+                  onLeave={() => goTo("estudio")}
+                  onSent={() => {
+                    setFieldSource(null);
+                    setFeedVersion((n) => n + 1);
+                    notify("Solução publicada no mural.");
+                    goTo("mural");
+                  }}
+                />
               )}
               {classroom && section === "rodadas" && (
                 <Rounds

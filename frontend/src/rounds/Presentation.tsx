@@ -2,6 +2,8 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { type Exercise, fetchSubmission, type Submission } from "../api/classrooms";
+import { LiveField } from "../field/LiveField";
+import { EQUATIONS, restoreField } from "../field/snapshot";
 import { Controls } from "../lab/Controls";
 import { GraphPanel } from "../lab/GraphPanel";
 import { restoreSnapshot } from "../lab/snapshot";
@@ -37,16 +39,18 @@ function LiveGraph({ submission }: { submission: Submission }) {
 /** Problema, teoria, um passo por vez e o gráfico: a ordem em que se conta uma solução. */
 function scenesOf(submission: Submission, exercise: Exercise | undefined): Scene[] {
   const scenes: Scene[] = [];
+  const field = restoreField(submission.params_json);
+  const latex = submission.equation_latex ?? (field && EQUATIONS[field.model]);
   if (exercise) {
     scenes.push({ title: "O problema", body: <Markdown source={exercise.statement_md} /> });
   }
-  if (submission.theory_md || submission.equation_latex) {
+  if (submission.theory_md || latex) {
     scenes.push({
       title: "A teoria",
       body: (
         <>
           {submission.theory_md && <Markdown source={submission.theory_md} />}
-          {submission.equation_latex && <MathView latex={submission.equation_latex} display />}
+          {latex && <MathView latex={latex} display />}
         </>
       ),
     });
@@ -70,7 +74,9 @@ function scenesOf(submission: Submission, exercise: Exercise | undefined): Scene
       ),
     });
   });
-  if (submission.equation_latex) {
+  if (field) {
+    scenes.push({ title: "O gráfico", body: <LiveField snapshot={field} /> });
+  } else if (submission.equation_latex) {
     scenes.push({ title: "O gráfico", body: <LiveGraph submission={submission} /> });
   }
   return scenes;

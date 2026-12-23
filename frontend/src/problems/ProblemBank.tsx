@@ -1,3 +1,4 @@
+import { EQUATIONS } from "../field/snapshot";
 import { Markdown } from "../math/Markdown";
 import { MathView } from "../math/MathView";
 import { Button } from "../ui/Button";
@@ -24,7 +25,10 @@ export function ProblemBank({ onChoose }: { onChoose: (problem: Problem) => void
                   <Markdown source={problem.statement} />
                   <div className="mt-2 border-l-4 border-accent bg-surface-muted px-3 py-2">
                     <p className="font-medium">Para o professor</p>
-                    <MathView latex={problemLatex(problem)} display />
+                    <MathView
+                      latex={problem.field ? EQUATIONS[problem.field.model] : problemLatex(problem)}
+                      display
+                    />
                     <Markdown source={problem.answer} />
                     <p>Teoria: {problem.theory}.</p>
                     <p>Para estudar: {problem.reading}.</p>
