@@ -1,11 +1,12 @@
 import { ArrowLeft, Check, Copy, FileCode, FileDown, Import, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
-import type { Classroom, User } from "../api/classrooms";
+import type { User } from "../api/classrooms";
 import { errorMessage } from "../api/client";
-import { fetchSnapshot, listClassroomGraphs } from "../api/graphs";
+import { listMyGraphs } from "../api/graphs";
 import {
   deleteNotebook,
+  fetchFigure,
   listMySubmissions,
   type Notebook,
   type NotebookContent,
@@ -95,12 +96,11 @@ function useAutosave(initial: Notebook, enabled: boolean) {
 
 interface Props {
   user: User;
-  classroom: Classroom;
   initial: Notebook;
   onBack: () => void;
 }
 
-export function NotebookEditor({ user, classroom, initial, onBack }: Props) {
+export function NotebookEditor({ user, initial, onBack }: Props) {
   const isAuthor = initial.author.id === user.id;
   const { notebook, change, state, error, flush } = useAutosave(initial, isAuthor);
   const [tab, setTab] = useState<Tab>("introduction");
@@ -116,7 +116,9 @@ export function NotebookEditor({ user, classroom, initial, onBack }: Props) {
   function exportAs(format: "pdf" | "tex") {
     void exporting.run(async () => {
       if (isAuthor) await flush();
-      const blobs = await Promise.all(content.figures.map((f) => fetchSnapshot(f.graph_id)));
+      const blobs = await Promise.all(
+        content.figures.map((figure) => fetchFigure(notebook.id, figure.graph_id)),
+      );
       if (format === "pdf") {
         const { notebookToPdf } = await import("./pdf");
         const file = await notebookToPdf(notebook, await Promise.all(blobs.map(toDataUrl)));
@@ -178,7 +180,12 @@ export function NotebookEditor({ user, classroom, initial, onBack }: Props) {
         <div className="w-full">
           <FormError message={error ?? exporting.error} />
         </div>
-        {isAuthor && (
+        {isAuthor && !notebook.classroom && (
+          <p className="w-full text-sm text-muted">
+            Este caderno não está em nenhuma turma: só você o lê.
+          </p>
+        )}
+        {isAuthor && notebook.classroom && (
           <label className="flex w-full items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -186,7 +193,7 @@ export function NotebookEditor({ user, classroom, initial, onBack }: Props) {
               checked={notebook.shared}
               onChange={(event) => change({ shared: event.target.checked })}
             />
-            Deixar o professor ler e escrever uma devolutiva
+            Deixar o professor de {notebook.classroom.title} ler e escrever uma devolutiva
           </label>
         )}
       </header>
@@ -244,8 +251,7 @@ export function NotebookEditor({ user, classroom, initial, onBack }: Props) {
           )}
           {tab === "figures" && (
             <Figures
-              user={user}
-              classroomId={classroom.id}
+              titles={notebook.figure_titles}
               content={content}
               onChange={isAuthor ? edit : null}
             />
@@ -254,14 +260,14 @@ export function NotebookEditor({ user, classroom, initial, onBack }: Props) {
             <References content={content} uncited={pending} onChange={isAuthor ? edit : null} />
           )}
           {tab === "feedback" && (
-            <Feedback notebook={notebook} canWrite={classroom.professor.id === user.id} />
+            // Quem lê e não é o autor só pode ser o professor.
+            <Feedback notebook={notebook} canWrite={!isAuthor} />
           )}
         </section>
       </div>
 
       {importing && (
         <ImportDialog
-          classroomId={classroom.id}
           onClose={() => setImporting(false)}
           onChoose={(text) => {
             const before = content.sections.development?.trim();
@@ -311,17 +317,14 @@ interface PartProps {
   onChange: ((next: Partial<NotebookContent>) => void) | null;
 }
 
-function Figures(props: PartProps & { user: User; classroomId: string }) {
-  const { user, classroomId, content, onChange } = props;
-  const { data, error, loading, reload } = useResource(`figures:${classroomId}`, () =>
-    listClassroomGraphs(classroomId),
-  );
+function Figures({ titles, content, onChange }: PartProps & { titles: Record<string, string> }) {
+  const { data, error, loading, reload } = useResource(onChange && "graphs:mine", listMyGraphs);
   const { figures } = content;
-  if (loading) return <Loading label="Carregando gráficos…" />;
-  if (!data) return <LoadError message={error ?? "Falha"} onRetry={reload} />;
   const used = new Set(figures.map((figure) => figure.graph_id));
-  const mine = data.filter((graph) => graph.author.id === user.id && !used.has(graph.id));
-  const titleOf = (id: string) => data.find((graph) => graph.id === id)?.title ?? "Gráfico excluído";
+  const available = (data ?? []).filter((graph) => !used.has(graph.id));
+  // Recém-escolhida, a figura ainda não tem o nome guardado no caderno.
+  const titleOf = (id: string) =>
+    titles[id] ?? data?.find((graph) => graph.id === id)?.title ?? "Gráfico";
   return (
     <>
       <h2 className="text-lg font-semibold">Figuras</h2>
@@ -368,13 +371,15 @@ function Figures(props: PartProps & { user: User; classroomId: string }) {
       {onChange && (
         <div className="space-y-2 border-t border-border pt-3 text-sm">
           <h3 className="font-medium">Meus gráficos salvos</h3>
-          {mine.length === 0 && (
+          {loading && <Loading label="Carregando gráficos…" />}
+          {error && <LoadError message={error} onRetry={reload} />}
+          {data && available.length === 0 && (
             <p className="text-muted">
               Nenhum disponível. No Estúdio, use Salvar gráfico, e ele aparece aqui.
             </p>
           )}
           <ul className="space-y-1">
-            {mine.map((graph) => (
+            {available.map((graph) => (
               <li key={graph.id} className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate">{graph.title}</span>
                 <Button
@@ -538,15 +543,9 @@ function Feedback({ notebook, canWrite }: { notebook: Notebook; canWrite: boolea
   );
 }
 
-function ImportDialog(props: {
-  classroomId: string;
-  onClose: () => void;
-  onChoose: (text: string) => void;
-}) {
-  const { classroomId, onClose, onChoose } = props;
-  const { data, error, loading, reload } = useResource(`mine:${classroomId}`, () =>
-    listMySubmissions(classroomId),
-  );
+function ImportDialog(props: { onClose: () => void; onChoose: (text: string) => void }) {
+  const { onClose, onChoose } = props;
+  const { data, error, loading, reload } = useResource("submissions:mine", listMySubmissions);
   const usable = (data ?? []).filter((s) => s.steps_md || s.equation_latex || s.theory_md);
   return (
     <Dialog title="Trazer uma solução minha" onClose={onClose}>
@@ -554,7 +553,7 @@ function ImportDialog(props: {
       {error && <LoadError message={error} onRetry={reload} />}
       {data && usable.length === 0 && (
         <p className="text-sm text-muted">
-          Você ainda não publicou soluções com passos ou equação nesta turma.
+          Você ainda não publicou soluções com passos ou equação.
         </p>
       )}
       <ul className="text-sm">

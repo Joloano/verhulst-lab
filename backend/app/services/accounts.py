@@ -19,11 +19,13 @@ from app.db.models import (
     Comment,
     Message,
     Notebook,
+    NotebookImage,
     Role,
     SavedGraph,
     Submission,
     User,
 )
+from app.services.notebooks import unused_files
 from app.services.sessions import close_all_sessions
 
 SIAPE = re.compile(r"\d{7}")
@@ -174,12 +176,17 @@ async def close_account(db: AsyncSession, user: User) -> list[str]:
     snapshots = await db.scalars(
         select(SavedGraph.snapshot_storage_key).where(SavedGraph.classroom_id.in_(owned))
     )
-    keys = [*files, *snapshots]
+    figures = await db.scalars(
+        select(NotebookImage.storage_key).join(Notebook).where(Notebook.author_id == user.id)
+    )
+    keys, images = list(files), {*snapshots, *figures}
+    # Os cadernos dos alunos ficam com eles, sem a turma; só os do próprio dono são apagados.
     await db.execute(delete(Classroom).where(Classroom.professor_id == user.id))
     await db.execute(delete(ClassroomMember).where(ClassroomMember.user_id == user.id))
     # Dúvidas e cadernos são particulares, ao contrário do que foi publicado no mural.
     await db.execute(delete(Message).where(Message.student_id == user.id))
     await db.execute(delete(Notebook).where(Notebook.author_id == user.id))
+    keys += await unused_files(db, images)
     await close_all_sessions(db, user.id)
     user.name = "Conta excluída"
     user.email = None

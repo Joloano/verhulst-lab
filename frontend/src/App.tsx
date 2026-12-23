@@ -141,7 +141,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
           )}
           {section !== "estudio" && (
             <>
-              {classrooms?.length === 0 && (
+              {classrooms?.length === 0 && section !== "caderno" && (
                 <div className="m-4 max-w-md space-y-3 border border-border bg-surface p-6 text-sm">
                   <h2 className="text-lg font-semibold">Comece por uma turma</h2>
                   <p>
@@ -186,8 +186,9 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
               {classroom && section === "duvidas" && !doubts.data && doubts.error && (
                 <LoadError message={doubts.error} onRetry={doubts.reload} />
               )}
-              {classroom && section === "caderno" && (
-                <Notebooks key={classroom.id} user={user} classroom={classroom} />
+              {/* O caderno é da pessoa: abre até para quem não está em nenhuma turma. */}
+              {classrooms && section === "caderno" && (
+                <Notebooks key={classroom?.id} user={user} classroom={classroom} />
               )}
               {classroom && section === "rodadas" && (
                 <Rounds

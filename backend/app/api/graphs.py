@@ -35,6 +35,7 @@ from app.services.access import (
     visible_submissions,
 )
 from app.services.math_parser import MathParseError, parse_equation
+from app.services.notebooks import unused_files
 from app.services.uploads import validate_upload
 
 router = APIRouter(tags=["graphs"])
@@ -183,6 +184,18 @@ async def _readable_graph(
     return graph, classroom
 
 
+@router.get("/graphs/mine")
+async def my_graphs(user: CurrentUser, db: Db) -> list[GraphOut]:
+    """O que a pessoa salvou, em qualquer turma, para usar como figura em um caderno."""
+    query = (
+        select(SavedGraph)
+        .where(SavedGraph.author_id == user.id)
+        .order_by(SavedGraph.created_at.desc(), SavedGraph.id)
+        .limit(200)
+    )
+    return [GraphOut.model_validate(graph) for graph in await db.scalars(query)]
+
+
 @router.get("/graphs/{graph_id}")
 async def graph_detail(graph_id: UUID, user: CurrentUser, db: Db) -> GraphOut:
     graph, _ = await _readable_graph(db, user, graph_id)
@@ -208,5 +221,8 @@ async def delete_graph(graph_id: UUID, user: CurrentUser, db: Db, storage: Stora
         raise Forbidden("Só o autor ou o professor pode excluir este gráfico.")
     key = graph.snapshot_storage_key
     await db.delete(graph)
+    # Um caderno pode usar este gráfico como figura, e então o arquivo fica.
+    unused = await unused_files(db, [key])
     await db.commit()
-    await storage.delete(key)
+    for file in unused:
+        await storage.delete(file)

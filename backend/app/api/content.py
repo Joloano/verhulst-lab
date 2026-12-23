@@ -193,6 +193,18 @@ async def create_submission(
     return submission_out(submission, attachments)
 
 
+@router.get("/submissions/mine")
+async def my_submissions(user: CurrentUser, db: Db) -> list[SubmissionOut]:
+    """O que a pessoa já resolveu, em qualquer turma, para levar ao caderno."""
+    query = (
+        select(Submission)
+        .where(Submission.author_id == user.id)
+        .order_by(Submission.created_at.desc())
+        .limit(100)
+    )
+    return [submission_out(submission, []) for submission in await db.scalars(query)]
+
+
 @router.get("/submissions/{submission_id}")
 async def get_submission(submission_id: UUID, user: CurrentUser, db: Db) -> SubmissionOut:
     submission = await readable_submission(db, user, submission_id)

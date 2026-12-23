@@ -29,7 +29,7 @@ O sistema apoia a metodologia de resolução de problemas no estudo de equaçõe
 1. **Propor.** O professor cria a rodada, com a teoria em foco, o prazo e o encontro para dúvidas, e escolhe problemas prontos ou escreve os seus.
 2. **Resolver em sigilo.** Até o prazo, ninguém vê a solução dos colegas. Quem travar tira a dúvida em particular com o professor.
 3. **Apresentar.** Terminado o prazo, as soluções abrem juntas. Em tela cheia, cada um mostra o problema, a teoria que usou, um passo por vez e o gráfico.
-4. **Escrever.** No caderno de pesquisa, a solução vira um trabalho com roteiro, figuras e referências, exportado em PDF ou LaTeX.
+4. **Escrever.** No caderno de pesquisa, a solução vira um trabalho com roteiro, figuras e referências, exportado em PDF ou LaTeX. O caderno é de quem o escreve e continua com ele depois da turma.
 
 ![Rodadas da turma, com prazo, entregas e apresentações](docs/images/rodadas.png)
 

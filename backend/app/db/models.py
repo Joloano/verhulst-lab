@@ -325,13 +325,31 @@ class Message(Identified, Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class NotebookImage(Base):
+    """Gráfico escolhido como figura. Aponta para o arquivo, que dura mais que o gráfico."""
+
+    __tablename__ = "notebook_images"
+
+    notebook_id: Mapped[UUID] = mapped_column(
+        ForeignKey("notebooks.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Sem chave estrangeira: o gráfico pode ser excluído, sozinho ou com a turma.
+    graph_id: Mapped[UUID] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(160))
+    storage_key: Mapped[str] = mapped_column(Text, index=True)
+
+
 class Notebook(Identified, Base):
-    """Caderno de pesquisa: o trabalho que o acadêmico escreve a partir do que resolveu."""
+    """Caderno de pesquisa: o trabalho que o acadêmico escreve a partir do que resolveu.
+
+    É do autor: continua com ele fora da turma, e mesmo que ela seja excluída.
+    """
 
     __tablename__ = "notebooks"
 
-    classroom_id: Mapped[UUID] = mapped_column(
-        ForeignKey("classrooms.id", ondelete="CASCADE"), index=True
+    # Turma cujo professor pode lê-lo, se o autor deixar.
+    classroom_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="SET NULL"), index=True
     )
     author_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
     title: Mapped[str] = mapped_column(String(300))
@@ -345,3 +363,7 @@ class Notebook(Identified, Base):
     )
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
+    classroom: Mapped[Classroom | None] = relationship(lazy="joined")
+    images: Mapped[list[NotebookImage]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )

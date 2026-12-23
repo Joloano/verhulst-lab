@@ -656,7 +656,12 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
   await student.getByRole("button", { name: "Usar (ZILL, 2016)" }).click();
   await expect(student.getByText("Ainda não citada no texto.")).toBeVisible();
   await expectAccessible(student);
-  await student.getByLabel(/Deixar o professor ler/).check();
+  // O gráfico que ela salvou na primeira aula vira figura.
+  await parts.getByRole("button", { name: "Figuras" }).click();
+  await student.getByRole("button", { name: "Usar Questão 1" }).click();
+  await student.getByLabel("Legenda da figura 1").fill("A população se aproxima de K.");
+  await expectAccessible(student);
+  await student.getByLabel(/Deixar o professor de EDO I ler/).check();
   await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
 
   const [pdf] = await Promise.all([
@@ -681,6 +686,31 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
   await student.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();
   await student.getByRole("button", { name: /Devolutiva do professor/ }).click();
   await expect(student.getByText("Cite Zill no referencial.")).toBeVisible();
+});
+
+test("quem sai da turma continua com o próprio caderno, inclusive as figuras", async () => {
+  await professor.getByRole("tab", { name: "Alunos" }).click();
+  await professor.getByRole("button", { name: "Remover Ana" }).click();
+  const dialog = professor.getByRole("dialog");
+  await expect(dialog.getByText(/os cadernos de pesquisa continuam com quem os escreveu/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Remover aluno" }).click();
+  await expect(professor.getByText("Aluno removido da turma.")).toBeVisible();
+
+  await student.reload();
+  await expect(student.getByRole("combobox", { name: "Turma" })).toHaveCount(0);
+  await student.getByRole("tab", { name: "Mural" }).click();
+  await expect(student.getByRole("heading", { name: "Comece por uma turma" })).toBeVisible();
+  await student.getByRole("tab", { name: "Caderno" }).click();
+  await student.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();
+  const introduction = student.getByRole("textbox", { name: "Introdução" });
+  await introduction.click();
+  await student.keyboard.type("Escrita depois da turma.");
+  await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
+  await expectAccessible(student);
+  const files: string[] = [];
+  student.on("download", (download) => files.push(download.suggestedFilename()));
+  await student.getByRole("button", { name: "Baixar LaTeX" }).click();
+  await expect.poll(() => files.sort()).toEqual(["datacao-por-carbono-14.tex", "figura-1.png"]);
 });
 
 test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
