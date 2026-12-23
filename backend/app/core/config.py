@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: SecretStr = SecretStr("")
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
-    password_reset_minutes: int = 30
+    reset_link_minutes: int = 30
 
     ocr_provider: Literal["mock", "gemini", "local_onnx"] = "mock"
     gemini_api_key: SecretStr | None = None

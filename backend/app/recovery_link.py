@@ -24,7 +24,7 @@ async def recovery_link(login: str) -> str | None:
             user = await find_by_login(db, login)
             if user is None:
                 return None
-            token = await create_reset(db, user, timedelta(minutes=settings.password_reset_minutes))
+            token = await create_reset(db, user, timedelta(minutes=settings.reset_link_minutes))
             audit("password_reset.issued_by_admin", user_id=user.id)
             return reset_link(settings.public_url, token)
     finally:
@@ -42,7 +42,7 @@ def main() -> int:
     if link is None:
         print("Conta não encontrada.")
         return 1
-    print(f"Vale por {get_settings().password_reset_minutes} minutos e uma única vez:\n{link}")
+    print(f"Vale por {get_settings().reset_link_minutes} minutos e uma única vez:\n{link}")
     return 0
 
 

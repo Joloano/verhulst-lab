@@ -210,7 +210,7 @@ async def _send_reset(app: FastAPI, login: str, ip: str) -> None:
         except TooManyRequests:
             audit("password_reset.limited", ip=ip, user_id=user.id)
             return
-        minutes = settings.password_reset_minutes
+        minutes = settings.reset_link_minutes
         token = await create_reset(db, user, timedelta(minutes=minutes))
     try:
         await app.state.email.send(
