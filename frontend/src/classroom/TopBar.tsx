@@ -33,6 +33,8 @@ interface Props {
   onSection: (section: Section) => void;
   onClassroom: (id: string) => void;
   onAddClassroom: () => void;
+  /** Volta à lista de aulas, mesmo com uma aula aberta. */
+  onHome: () => void;
   onHelp: () => void;
   onAccount: () => void;
 }
@@ -47,7 +49,14 @@ export function TopBar(props: Props) {
   return (
     <header className="z-10 flex min-h-12 flex-wrap lg:sticky lg:top-0 items-center gap-x-4 lg:max-bar:gap-x-2 border-b-4 border-wood-dark bg-wood px-4 text-chalk on-dark">
       <h1 className="flex h-12 items-center">
-        <Brand compact />
+        <a
+          href="#aulas"
+          onClick={props.onHome}
+          title="Ir para a página inicial"
+          className="inline-flex h-8 items-center rounded pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-chalk-yellow"
+        >
+          <Brand compact />
+        </a>
       </h1>
       <div className="order-1 flex h-12 w-full min-w-0 items-center gap-2 sm:w-auto lg:order-none">
         {classroom && (

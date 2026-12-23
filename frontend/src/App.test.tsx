@@ -219,3 +219,15 @@ it("segue a saída feita em outra aba", async () => {
   window.dispatchEvent(new StorageEvent("storage", { key: "verhulst.signedIn", newValue: null }));
   expect(await screen.findByLabelText("Senha")).toBeInTheDocument();
 });
+
+it("volta à página inicial ao clicar na marca, mesmo dentro de uma aula", async () => {
+  signIn();
+  render(<App />);
+  await screen.findByRole("button", { name: /Lista 1/ });
+  const home = screen.getByRole("link", { name: "Verhulst Lab" });
+  await userEvent.click(home);
+  await userEvent.click(await screen.findByRole("button", { name: "Começar a aula 1" }));
+  expect(screen.queryByRole("heading", { name: "Do problema à equação logística" })).not.toBeInTheDocument();
+  await userEvent.click(home);
+  expect(await screen.findByRole("heading", { name: "Do problema à equação logística" })).toBeInTheDocument();
+});
