@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { latexToSvg } from "../math/latex";
 import { COLORS } from "../theme";
+import { drawable, MONO, SANS } from "./fonts";
 
 /** Converte a árvore SVG do MathJax em primitivas do react-pdf, mantendo a fórmula vetorial. */
 function convert(node: LiteElement, key: number): ReactNode {
@@ -31,8 +32,15 @@ function convert(node: LiteElement, key: number): ReactNode {
       );
     case "text":
       return (
-        <Text key={key} {...shared} x={0} y={0} fill={COLORS.text} style={{ fontSize: 884 }}>
-          {children.map((child) => ("value" in child ? child.value : "")).join("")}
+        <Text
+          key={key}
+          {...shared}
+          x={0}
+          y={0}
+          fill={COLORS.text}
+          style={{ fontSize: 884, fontFamily: SANS }}
+        >
+          {drawable(children.map((child) => ("value" in child ? child.value : "")).join(""))}
         </Text>
       );
     default:
@@ -53,7 +61,7 @@ interface Props {
 
 export function PdfMath({ latex, display = false, fontSize = 10, maxWidth = 500 }: Props) {
   const svg = latexToSvg(latex, display);
-  if (!svg) return <Text style={{ fontFamily: "Courier" }}>{latex}</Text>;
+  if (!svg) return <Text style={{ fontFamily: MONO }}>{drawable(latex)}</Text>;
   const scale = Math.min(fontSize, maxWidth / svg.width);
   return (
     <Svg viewBox={svg.viewBox} width={svg.width * scale} height={svg.height * scale}>

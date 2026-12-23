@@ -1,10 +1,12 @@
 import { Document, Image, Page, pdf, StyleSheet, Text, View } from "@react-pdf/renderer";
 
 import type { Notebook } from "../api/notebooks";
-import { PdfMarkdown, toLatin1 } from "../export/PdfMarkdown";
+import { BOLD, loadFonts, SANS } from "../export/fonts";
+import { PdfMarkdown, TextLine } from "../export/PdfMarkdown";
 import { SECTIONS, sortReferences } from "./structure";
 
 const CM = 28.35;
+const centered = { justifyContent: "center" } as const;
 const styles = StyleSheet.create({
   // Margens usuais em trabalhos acadêmicos no Brasil.
   page: {
@@ -12,14 +14,11 @@ const styles = StyleSheet.create({
     paddingLeft: 3 * CM,
     paddingRight: 2 * CM,
     paddingBottom: 2 * CM,
-    fontFamily: "Helvetica",
+    fontFamily: SANS,
     fontSize: 11,
     lineHeight: 1.5,
   },
-  title: { fontFamily: "Helvetica-Bold", fontSize: 14, textAlign: "center", marginBottom: 8 },
-  author: { textAlign: "center", marginBottom: 18 },
-  heading: { fontFamily: "Helvetica-Bold", fontSize: 12, marginTop: 12, marginBottom: 6 },
-  caption: { fontSize: 9, textAlign: "center", marginTop: 4, marginBottom: 12 },
+  heading: { fontFamily: BOLD, fontSize: 12, marginTop: 12, marginBottom: 6 },
   number: { position: "absolute", top: 1.8 * CM, right: 2 * CM, fontSize: 9 },
 });
 
@@ -30,8 +29,12 @@ export function NotebookDocument({ notebook, images }: { notebook: Notebook; ima
     <Document title={title} author={author.name} language="pt-BR">
       <Page size="A4" style={styles.page}>
         <Text style={styles.number} fixed render={({ pageNumber }) => String(pageNumber)} />
-        <Text style={styles.title}>{toLatin1(title)}</Text>
-        <Text style={styles.author}>{toLatin1(author.name)}</Text>
+        <TextLine fontSize={14} style={{ ...centered, fontFamily: BOLD, marginBottom: 8 }}>
+          {title}
+        </TextLine>
+        <TextLine fontSize={11} style={{ ...centered, marginBottom: 18 }}>
+          {author.name}
+        </TextLine>
         {SECTIONS.map(({ id, title: name }) => {
           const text = content.sections[id]?.trim();
           const figures = id === "results" ? content.figures : [];
@@ -49,9 +52,9 @@ export function NotebookDocument({ notebook, images }: { notebook: Notebook; ima
                 return image ? (
                   <View key={graph_id} wrap={false}>
                     <Image src={image} style={{ width: "85%", alignSelf: "center" }} />
-                    <Text style={styles.caption}>
-                      {toLatin1(`Figura ${i + 1}: ${caption || "gráfico do autor"}`)}
-                    </Text>
+                    <TextLine fontSize={9} style={{ ...centered, marginTop: 4, marginBottom: 12 }}>
+                      {`Figura ${i + 1}: ${caption || "gráfico do autor"}`}
+                    </TextLine>
                   </View>
                 ) : null;
               })}
@@ -73,5 +76,7 @@ export function NotebookDocument({ notebook, images }: { notebook: Notebook; ima
   );
 }
 
-export const notebookToPdf = (notebook: Notebook, images: string[]): Promise<Blob> =>
-  pdf(<NotebookDocument notebook={notebook} images={images} />).toBlob();
+export async function notebookToPdf(notebook: Notebook, images: string[]): Promise<Blob> {
+  await loadFonts();
+  return pdf(<NotebookDocument notebook={notebook} images={images} />).toBlob();
+}

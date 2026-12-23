@@ -17,7 +17,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 10 | Pendências registradas como issues (11 a 20) | IN_PROGRESS |
 | 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | DONE |
 | 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | DONE |
-| 13 | Demais defeitos: issues 45 a 48 e 69 | IN_PROGRESS |
+| 13 | Demais defeitos: issues 45 a 48 e 69 | DONE |
 
 ## Critérios de aceite
 
@@ -142,6 +142,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Uma rodada aberta só encerra antes da hora com uma indicação explícita, pelo relógio do servidor | Um engano no ano abria as soluções, e o que alguém viu não volta a ser segredo |
 | 2026-12-23 | Se o arquivo de uma aba não chega, a página recarrega sozinha uma vez, e só se o servidor responder | Uma atualização troca os nomes dos arquivos; sem rede, recarregar trocaria o sistema pela tela de erro do navegador |
 | 2026-12-23 | A consulta periódica de uma conversa repete os últimos 5 segundos, e a tela junta pelo id | Uma mensagem pode terminar de ser gravada depois da consulta com um horário anterior a ela, e ficaria perdida |
+| 2026-12-23 | Os PDFs levam as fontes Arimo e DejaVu Sans dentro do arquivo | As fontes padrão do PDF não têm letras gregas nem símbolos. A Arimo tem o desenho e as larguras da Helvetica, usada antes |
 
 ## Ainda não verificado
 

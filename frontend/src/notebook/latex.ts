@@ -15,8 +15,48 @@ const SPECIAL: Record<string, string> = {
   "\\": "\\textbackslash{}", "{": "\\{", "}": "\\}", $: "\\$", "&": "\\&", "#": "\\#",
   "%": "\\%", _: "\\_", "^": "\\textasciicircum{}", "~": "\\textasciitilde{}",
 };
-export const escapeLatex = (text: string) =>
-  text.replace(/[\\{}$&#%_^~]/g, (char) => SPECIAL[char] ?? char);
+
+/** Letras gregas e símbolos soltos no texto: o pdflatex só os aceita como comandos. */
+const COMMANDS: Record<string, string> = {
+  α: "alpha", β: "beta", γ: "gamma", δ: "delta", ε: "varepsilon", ϵ: "epsilon", ζ: "zeta",
+  η: "eta", θ: "theta", ϑ: "vartheta", ι: "iota", κ: "kappa", λ: "lambda", μ: "mu", ν: "nu",
+  ξ: "xi", π: "pi", ρ: "rho", σ: "sigma", ς: "varsigma", τ: "tau", υ: "upsilon", φ: "varphi",
+  ϕ: "phi", χ: "chi", ψ: "psi", ω: "omega",
+  Γ: "Gamma", Δ: "Delta", Θ: "Theta", Λ: "Lambda", Ξ: "Xi", Π: "Pi", Σ: "Sigma", Υ: "Upsilon",
+  Φ: "Phi", Ψ: "Psi", Ω: "Omega",
+  "≤": "leq", "≥": "geq", "≠": "neq", "≈": "approx", "≡": "equiv", "∼": "sim", "∝": "propto",
+  "∞": "infty", "∂": "partial", "∇": "nabla", "∫": "int", "√": "surd", "∑": "sum", "∏": "prod",
+  "⋅": "cdot", "∆": "Delta", "→": "to", "←": "leftarrow", "↔": "leftrightarrow", "↦": "mapsto",
+  "⇒": "Rightarrow", "⇐": "Leftarrow", "⇔": "Leftrightarrow", "∈": "in", "∉": "notin",
+  "∀": "forall", "∃": "exists", "⊂": "subset", "⊆": "subseteq", "∪": "cup", "∩": "cap",
+  "∅": "emptyset", "∴": "therefore", "✓": "checkmark",
+  ℝ: "mathbb{R}", ℂ: "mathbb{C}", ℕ: "mathbb{N}", ℤ: "mathbb{Z}", ℚ: "mathbb{Q}",
+};
+/** Acentos que se somam em uma letra só, como no vietnamita. */
+const ACCENTS: Record<string, string> = {
+  "\u0300": "\\`", "\u0301": "\\'", "\u0302": "\\^", "\u0303": "\\~", "\u0306": "\\u",
+  "\u0323": "\\d",
+};
+
+function toLatex(char: string): string {
+  if (SPECIAL[char]) return SPECIAL[char];
+  if (COMMANDS[char]) return `\\ensuremath{\\${COMMANDS[char]}}`;
+  if (char === "−") return "\\ensuremath{-}";
+  const plain = () => Array.from(char.normalize("NFKD"), toLatex).join("");
+  if (/[\u2070-\u207f]/.test(char)) return `\\textsuperscript{${plain()}}`;
+  if (/[\u2080-\u209c]/.test(char)) return `\\textsubscript{${plain()}}`;
+  if (/[\u1ea0-\u1ef9]/.test(char)) {
+    const [letter = "", ...marks] = char.normalize("NFD");
+    // O ponto de baixo vai por último, ou o TeX desloca o acento de cima.
+    marks.sort((a, b) => Number(a === "\u0323") - Number(b === "\u0323"));
+    return marks.reduce((text, mark) => (ACCENTS[mark] ? `${ACCENTS[mark]}{${text}}` : text), letter);
+  }
+  return char;
+}
+
+export const escapeLatex = (text: string): string =>
+  // Letra e acento em um caractere só.
+  Array.from(text.normalize("NFC"), toLatex).join("");
 
 function inline(nodes: PhrasingContent[]): string {
   return nodes

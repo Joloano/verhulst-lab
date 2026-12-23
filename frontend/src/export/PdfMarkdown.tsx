@@ -7,57 +7,59 @@ import { unified } from "unified";
 
 import { expandDisplayMath } from "../math/displayMath";
 import { COLORS } from "../theme";
+import { BOLD, drawable, ITALIC, MONO } from "./fonts";
 import { PdfMath } from "./PdfMath";
 
 const parser = unified().use(remarkParse).use(remarkMath);
 
-// As fontes padrão do PDF só cobrem Latin-1; estes são os símbolos comuns em resoluções.
-const SUBSTITUTIONS: Record<string, string> = {
-  "→": "->", "⇒": "=>", "≈": "~", "≤": "<=", "≥": ">=", "≠": "!=", "−": "-", "∞": "infinito",
-  "“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", "…": "...", "•": "-",
-  "Š": "S", "š": "s", "Ž": "Z", "ž": "z", "Č": "C", "č": "c", "∂": "d",
-};
-
-export function toLatin1(text: string): string {
-  return text.replace(/[^\u0000-\u00ff]/g, (char) => SUBSTITUTIONS[char] ?? "?");
-}
-
-/** Largura de um espaço em Helvetica 10 pt. */
+/** Largura de um espaço em Arimo 10 pt. */
 const WORD_SPACE = 2.8;
+/** Mais longa que isto, uma palavra pode não caber em uma linha, como um endereço da internet. */
+const LONG_WORD = 40;
+/** Um endereço quebra depois de uma barra ou hífen; sem eles, a cada 30 letras. */
+const PIECES = /[^/?&=-]{0,30}[/?&=-]+|[^/?&=-]{1,30}/gu;
 
-type Style = { fontFamily?: string };
+type Style = { fontFamily?: string[] };
+
+/**
+ * Palavra a palavra, para que fórmulas e texto quebrem juntos na mesma linha. Em um <Text> só, o
+ * react-pdf também partiria uma palavra onde ela troca de fonte, como em Šolín.
+ */
+function words(text: string, style: Style = {}, space = WORD_SPACE): ReactNode[] {
+  const parts = (drawable(text).match(/\s+|\S+/g) ?? []).flatMap((part) =>
+    part.length > LONG_WORD ? (part.match(PIECES) ?? part) : part,
+  );
+  return parts.map((part, i) =>
+    // O react-pdf apara espaços nas bordas de cada <Text>, daí os espaçadores.
+    part.trim() === "" ? (
+      <View key={i} style={{ width: space }} />
+    ) : (
+      <Text key={i} style={style}>
+        {part}
+      </Text>
+    ),
+  );
+}
 
 function inline(nodes: PhrasingContent[], style: Style = {}): ReactNode[] {
   return nodes.flatMap((node, i): ReactNode[] => {
     switch (node.type) {
       case "text":
-        // Palavra a palavra, para que fórmulas e texto quebrem juntos na mesma linha.
-        // O react-pdf apara espaços nas bordas de cada <Text>, daí os espaçadores.
-        return (toLatin1(node.value).match(/\s+|\S+/g) ?? []).map((part, j) =>
-          part.trim() === "" ? (
-            <View key={`${i}-${j}`} style={{ width: WORD_SPACE }} />
-          ) : (
-            <Text key={`${i}-${j}`} style={style}>
-              {part}
-            </Text>
-          ),
-        );
+        return [<Fragment key={i}>{words(node.value, style)}</Fragment>];
       case "inlineMath":
         return [<PdfMath key={i} latex={node.value} />];
       case "inlineCode":
         return [
-          <Text key={i} style={{ fontFamily: "Courier" }}>
-            {toLatin1(node.value)}
+          <Text key={i} style={{ fontFamily: MONO }}>
+            {drawable(node.value)}
           </Text>,
         ];
       case "break":
         return [<View key={i} style={{ width: "100%" }} />];
       case "strong":
-        return [<Fragment key={i}>{inline(node.children, { fontFamily: "Helvetica-Bold" })}</Fragment>];
+        return [<Fragment key={i}>{inline(node.children, { fontFamily: BOLD })}</Fragment>];
       case "emphasis":
-        return [
-          <Fragment key={i}>{inline(node.children, { fontFamily: "Helvetica-Oblique" })}</Fragment>,
-        ];
+        return [<Fragment key={i}>{inline(node.children, { fontFamily: ITALIC })}</Fragment>];
       default:
         return "children" in node ? [<Fragment key={i}>{inline(node.children, style)}</Fragment>] : [];
     }
@@ -65,6 +67,19 @@ function inline(nodes: PhrasingContent[], style: Style = {}): ReactNode[] {
 }
 
 const row = { flexDirection: "row", flexWrap: "wrap", alignItems: "center" } as const;
+
+interface TextLineProps {
+  children: string;
+  fontSize: number;
+  style?: Style & { justifyContent?: "center"; marginTop?: number; marginBottom?: number };
+}
+
+/** Texto simples escrito pela pessoa: um título, uma legenda ou um valor. */
+export const TextLine = ({ children, fontSize, style = {} }: TextLineProps) => (
+  <View style={{ ...row, fontSize, lineHeight: 1.4, ...style }}>
+    {words(children, {}, (WORD_SPACE * fontSize) / 10)}
+  </View>
+);
 
 function block(node: RootContent, key: number): ReactNode {
   switch (node.type) {
@@ -77,7 +92,7 @@ function block(node: RootContent, key: number): ReactNode {
     case "heading":
       return (
         <View key={key} style={{ ...row, marginTop: 6, marginBottom: 4, fontSize: 11 }}>
-          {inline(node.children, { fontFamily: "Helvetica-Bold" })}
+          {inline(node.children, { fontFamily: BOLD })}
         </View>
       );
     case "math":
@@ -88,8 +103,8 @@ function block(node: RootContent, key: number): ReactNode {
       );
     case "code":
       return (
-        <Text key={key} style={{ fontFamily: "Courier", marginBottom: 6 }}>
-          {toLatin1(node.value)}
+        <Text key={key} style={{ fontFamily: MONO, marginBottom: 6 }}>
+          {drawable(node.value)}
         </Text>
       );
     case "list":

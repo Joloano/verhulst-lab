@@ -14,7 +14,7 @@ export class ApiError extends Error {
 /** Um arquivo do próprio sistema que não chegou. Cada navegador descreve o erro de um jeito. */
 export const isMissingFile = (error: unknown): boolean =>
   error instanceof Error &&
-  /dynamically imported module|importing a module script|preload CSS/i.test(error.message);
+  /dynamically imported module|importing a module script|preload CSS|fetch font/i.test(error.message);
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;

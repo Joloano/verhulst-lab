@@ -6,7 +6,7 @@ import type { Classroom, Submission, User } from "../api/classrooms";
 import type { Notebook, NotebookRef } from "../api/notebooks";
 import { markdownToDoc } from "../writing/richMarkdown";
 import { draftFromSubmission } from "./fromSubmission";
-import { markdownToLatex, notebookToLatex } from "./latex";
+import { escapeLatex, markdownToLatex, notebookToLatex } from "./latex";
 import { NotebookEditor } from "./NotebookEditor";
 import { Notebooks } from "./Notebooks";
 import { citation, LIBRARY, sortReferences, uncited } from "./structure";
@@ -95,6 +95,18 @@ it("grava o que falta ao sair da tela", async () => {
   await userEvent.type(screen.getByRole("textbox", { name: "Introdução" }), "!");
   view.unmount();
   await waitFor(() => expect(saved).toHaveLength(1));
+});
+
+it("leva ao LaTeX letras gregas, símbolos e acentos somados como comandos", () => {
+  expect(escapeLatex("α ≤ ∞ em ℝ")).toBe(
+    String.raw`\ensuremath{\alpha} \ensuremath{\leq} \ensuremath{\infty} em \ensuremath{\mathbb{R}}`,
+  );
+  expect(escapeLatex("a₀ e⁻ⁿ −1")).toBe(
+    String.raw`a\textsubscript{0} e\textsuperscript{\ensuremath{-}}\textsuperscript{n} \ensuremath{-}1`,
+  );
+  expect(escapeLatex("Nguyễn, Lệ")).toBe(String.raw`Nguy\~{\^{e}}n, L\d{\^{e}}`);
+  // Estes o pdflatex já conhece; um acento solto se junta à letra.
+  expect(escapeLatex("Dvořák, “x²” – ac\u0327a\u0303o")).toBe("Dvořák, “x²” – ação");
 });
 
 describe("lista de cadernos", () => {
