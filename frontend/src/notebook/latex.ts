@@ -6,6 +6,7 @@ import { unified } from "unified";
 
 import type { Notebook } from "../api/notebooks";
 import { expandDisplayMath } from "../math/displayMath";
+import { plainLatex } from "../math/plainLatex";
 import { SECTIONS, sortReferences } from "./structure";
 
 const parser = unified().use(remarkParse).use(remarkMath);
@@ -28,7 +29,7 @@ function inline(nodes: PhrasingContent[]): string {
         case "emphasis":
           return `\\emph{${inline(node.children)}}`;
         case "inlineMath":
-          return `$${node.value}$`;
+          return `$${plainLatex(node.value)}$`;
         case "inlineCode":
           return `\\texttt{${escapeLatex(node.value)}}`;
         case "break":
@@ -49,7 +50,7 @@ function block(node: RootContent | BlockContent): string {
     case "heading":
       return `\\subsection*{${inline(node.children)}}`;
     case "math":
-      return `\\[\n${node.value}\n\\]`;
+      return `\\[\n${plainLatex(node.value)}\n\\]`;
     case "blockquote":
       return `\\begin{quote}\n${node.children.map(block).join("\n\n")}\n\\end{quote}`;
     case "list": {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import AxeBuilder from "@axe-core/playwright";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 const SHEET = fileURLToPath(new URL("./fixtures/lista-1.pdf", import.meta.url));
 const OCR_READING = String.raw`\frac{dP}{dt}=rP\left(1-\frac{P}{K}\right)-h`;
@@ -56,6 +56,13 @@ async function signIn(page: Page, login: string, password: string) {
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
+/** O editor de contas recebe o teclado alguns milissegundos depois de ganhar o foco. */
+async function expectTyping(field: Locator) {
+  await expect
+    .poll(() => field.evaluate((element) => element.shadowRoot?.activeElement != null))
+    .toBe(true);
+}
+
 async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
@@ -88,9 +95,7 @@ test("professor entra, cria a turma e publica um exercício com PDF", async () =
   await professor.keyboard.type(" para ");
   await dialog.getByRole("button", { name: "Inserir conta" }).click();
   const formula = dialog.getByRole("group", { name: "Nova conta" }).locator("math-field");
-  await expect
-    .poll(() => formula.evaluate((element) => element.shadowRoot?.activeElement != null))
-    .toBe(true);
+  await expectTyping(formula);
   await professor.keyboard.type("K=100");
   await expectAccessible(professor);
   await dialog.getByRole("button", { name: "Colocar no texto" }).click();
@@ -142,10 +147,7 @@ test("aluno recorta a equação, corrige, salva e reencontra o pino", async () =
   await expect(drawer.getByRole("slider", { name: "h" })).toBeVisible();
   const field = drawer.locator("math-field");
   await field.click();
-  // O MathLive recebe o teclado alguns milissegundos depois do clique.
-  await expect
-    .poll(() => field.evaluate((element) => element.shadowRoot?.activeElement != null))
-    .toBe(true);
+  await expectTyping(field);
   await student.keyboard.press("End");
   await student.keyboard.press("Backspace");
   await student.keyboard.press("Backspace");
@@ -231,10 +233,51 @@ test("aluno resolve no Estúdio, publica em PDF e o professor vê no mural", asy
   await expectAccessible(professor);
 });
 
+test("contas digitadas no teclado chegam formatadas à turma", async () => {
+  await student.getByRole("tab", { name: "Estúdio" }).click();
+  const typed = [
+    { keys: ["dP/dt", "ArrowRight", "=rP"], latex: String.raw`\frac{dP}{dt}=rP` },
+    { keys: ["x''=-4x"], latex: "x''=-4x" },
+    { keys: ["y=2ee^t"], latex: "y=2e^{t}" },
+    { keys: ["v=gt"], latex: "v=gt" },
+  ];
+  for (const [i, { keys }] of typed.entries()) {
+    await student.getByRole("button", { name: "Digitar conta" }).click();
+    const field = student.locator(`math-field[aria-label="Passo ${i + 1}, conta"]`);
+    await expectTyping(field);
+    for (const key of keys) {
+      if (key.startsWith("Arrow")) await student.keyboard.press(key);
+      else await student.keyboard.type(key, { delay: 20 });
+    }
+  }
+  await student.getByRole("button", { name: "Publicar no mural" }).click();
+  const dialog = student.getByRole("dialog");
+  await dialog.getByLabel("Título").fill("Contas no teclado");
+  await dialog.getByRole("button", { name: "Publicar", exact: true }).click();
+
+  await professor.reload();
+  await professor.getByRole("tab", { name: "Mural" }).click();
+  await professor.getByRole("button", { name: /Contas no teclado/ }).click();
+  const article = professor.getByRole("article");
+  for (const { latex } of typed) {
+    await expect(article.getByRole("img", { name: latex, exact: true })).toBeVisible();
+  }
+  await article.getByRole("button", { name: "Apresentar" }).click();
+  const show = professor.getByRole("dialog");
+  await expect(show.getByRole("heading", { name: "A teoria" })).toBeVisible();
+  for (const { latex } of typed) {
+    await professor.keyboard.press("ArrowRight");
+    await expect(show.getByRole("img", { name: latex, exact: true })).toBeVisible();
+  }
+  await professor.keyboard.press("Escape");
+  await expect(show).toHaveCount(0);
+});
+
 test("professor cadastra um aluno, que entra com a matrícula e troca a senha", async ({
   browser,
 }) => {
   await professor.getByRole("tab", { name: "Alunos" }).click();
+  await expect(professor.getByRole("button", { name: "Novo aluno" })).toBeVisible();
   // Ana se cadastrou sozinha: o professor não altera a conta dela.
   const ana = professor.getByRole("listitem").filter({ hasText: "Ana" });
   await expect(ana).toContainText("Conta criada pelo aluno");

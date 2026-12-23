@@ -25,6 +25,7 @@ Regras visuais estritas:
 - **Problemas prontos:** `problems/catalog.ts`, na ordem da teoria. Todo problema começa por uma pergunta, pede uma previsão e tem gabarito numérico em `checks`, conferido por teste.
 - **Caderno de pesquisa:** uma parte por vez, com roteiro, gravação automática e exportação em PDF e LaTeX (`notebook/`). A lista aponta referências não citadas no texto.
 - **Enunciado do exercício:** editor visual (`writing/VisualEditor.tsx`), sem código à mostra. `$` digitado é sempre cifrão; fórmulas entram por `Inserir conta` ou `Conta à mão`. Formato novo precisa existir em `writing/richMarkdown.ts` e em `export/PdfMarkdown.tsx`.
+- **Contas digitadas:** o MathLive usa comandos só dele, como `\differentialD`. `math/plainLatex.ts` é a única tradução para LaTeX comum: vale para o que sai do campo, para a exibição e para a exportação. Atalho que troca uma conta por outra, como `gt` por `>`, fica desligado em `MathLiveField.tsx`.
 - **Estúdio de Resolução Rápida (Split-pane assimétrico 42% / 58%):**
   - Esquerda: enunciado do exercício (colapsável), editor de equação (`MathLive`), passos de resolução em blocos (conta digitada, conta à mão ou explicação), cada conta com `Conferir` e controles numéricos (`r`, `K`, `P0`, `dt`, intervalo `t_max`).
   - Segunda ordem: controle da velocidade inicial, `Plano de Fase` no lugar de linha de fase e campo, e classificação do amortecimento. A solução exata existe para coeficientes constantes sem força variável (`engine/secondOrder.ts`).

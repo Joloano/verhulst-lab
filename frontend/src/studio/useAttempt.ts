@@ -22,7 +22,7 @@ export interface AttemptCheck {
 }
 
 /** Parece solução ou equação diferencial, então um erro de escrita merece ser explicado. */
-const LOOKS_CHECKABLE = /^\s*\{?\s*(?:\\frac\s*\{\s*(?:d|\\differentialD)|\\d{1,2}ot|[A-Za-z]\s*(?:'|=|\(|\\left\())/;
+const LOOKS_CHECKABLE = /^\s*\{?\s*(?:\\frac\s*\{\s*d|\\d{1,2}ot|[A-Za-z]\s*(?:'|=|\(|\\left\())/;
 
 /** Conferência de um passo. Lido uma vez, é reavaliado aqui quando os controles mudam. */
 export function useAttempt(lab: Laboratory): AttemptCheck {
@@ -70,14 +70,15 @@ export function useAttempt(lab: Laboratory): AttemptCheck {
       setPendingId(null);
       setAttempt({ stepId, ...next });
     };
-    parseEquation(cleanLatex(latex)).then(
+    const clean = cleanLatex(latex);
+    parseEquation(clean).then(
       (parsed) => settle({ parsed, failure: null }),
       (error: unknown) => {
         const message = error instanceof ApiError ? error.message : "Falha ao ler o passo.";
         const isSyntax = error instanceof ApiError && error.status === 422;
         settle({
           parsed: null,
-          failure: isSyntax && !LOOKS_CHECKABLE.test(latex) ? null : message,
+          failure: isSyntax && !LOOKS_CHECKABLE.test(clean) ? null : message,
         });
       },
     );
