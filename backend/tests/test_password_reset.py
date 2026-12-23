@@ -135,7 +135,7 @@ async def test_requests_are_limited_by_account(
     client: AsyncClient, register: Register, outbox: Outbox
 ) -> None:
     await register("ana", "STUDENT")
-    codes = [(await ask(client, "1000001")).status_code for _ in range(6)]
+    codes = [(await ask(client, f"1000{' ' * i}001")).status_code for i in range(6)]
     assert codes == [202] * 5 + [429]
     # Trocar a forma de identificar a conta não rende mais mensagens.
     assert (await ask(client, "ana@example.com")).status_code == 202

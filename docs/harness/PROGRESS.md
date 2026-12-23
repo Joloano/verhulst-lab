@@ -16,6 +16,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 9 | Segurança, implantação e publicação | DONE |
 | 10 | Pendências registradas como issues (11 a 20) | IN_PROGRESS |
 | 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | DONE |
+| 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | IN_PROGRESS |
 
 ## Critérios de aceite
 
@@ -74,6 +75,9 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 - Rodadas com prazo, sigilo e apresentação, como na metodologia de resolução de problemas do projeto.
 - Problemas prontos na ordem da teoria; Estúdio com segunda ordem; calor em barra e corda vibrante.
 - Caderno de pesquisa com referências, exportável.
+
+### Fase 12
+- Os critérios de aceite estão nas issues. Cada correção vai em um PR próprio, com teste que falha sem ela.
 
 ## Decisões e Desvios
 

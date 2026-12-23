@@ -67,15 +67,19 @@ async def commit_account(
         raise
 
 
+def canonical_login(login: str) -> str:
+    """Forma única de um login, para a busca da conta e para os limites de tentativas.
+
+    Os dois precisam usar a mesma: o que leva à mesma conta entra na mesma contagem.
+    """
+    return login.strip().lower() if "@" in login else re.sub(r"\s+", "", login).upper()
+
+
 async def find_by_login(db: AsyncSession, login: str) -> User | None:
     """Aceita SIAPE, matrícula ou e-mail no mesmo campo."""
-    value = login.strip()
-    column_matches = (
-        User.email == value.lower()
-        if "@" in value
-        else User.registration == re.sub(r"\s+", "", value).upper()
-    )
-    user: User | None = await db.scalar(select(User).where(column_matches))
+    value = canonical_login(login)
+    column = User.email if "@" in value else User.registration
+    user: User | None = await db.scalar(select(User).where(column == value))
     return user
 
 

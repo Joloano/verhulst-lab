@@ -37,6 +37,7 @@ from app.core.security import (
 )
 from app.db.models import Role, User
 from app.services.accounts import (
+    canonical_login,
     clean_registration,
     close_account,
     commit_account,
@@ -136,7 +137,7 @@ async def login(
     request: Request, payload: LoginIn, response: Response, db: Db, settings: AppSettings
 ) -> TokensOut:
     ip = _client_ip(request)
-    account = payload.login.strip().lower()
+    account = canonical_login(payload.login)
     # Por IP, contra testar muitas contas; por conta, contra um ataque vindo de muitos IPs.
     await request.app.state.login_ip_limiter.check(ip)
     await request.app.state.login_limiter.check(f"{ip}:{account}")
@@ -193,7 +194,7 @@ async def request_password_reset(
         raise ServiceUnavailable("A recuperação por e-mail não está configurada.")
     ip = _client_ip(request)
     await request.app.state.reset_ip_limiter.check(ip)
-    await request.app.state.reset_account_limiter.check(f"login:{payload.login.strip().lower()}")
+    await request.app.state.reset_account_limiter.check(f"login:{canonical_login(payload.login)}")
     tasks.add_task(_send_reset, request.app, payload.login, ip)
 
 
