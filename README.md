@@ -67,7 +67,7 @@ Há ainda mural da turma, biblioteca de gráficos e cadastro de alunos por matr�
 
 ## Como rodar
 
-Você precisa de Python 3.12, Node.js 22 e Docker.
+Você precisa de Python 3.12, Node.js 22 ou mais novo e Docker.
 
 ```powershell
 git clone https://github.com/Joloano/verhulst-lab.git
