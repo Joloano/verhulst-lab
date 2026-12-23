@@ -145,6 +145,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | A consulta periódica de uma conversa repete os últimos 5 segundos, e a tela junta pelo id | Uma mensagem pode terminar de ser gravada depois da consulta com um horário anterior a ela, e ficaria perdida |
 | 2026-12-23 | Os PDFs levam as fontes Arimo e DejaVu Sans dentro do arquivo | As fontes padrão do PDF não têm letras gregas nem símbolos. A Arimo tem o desenho e as larguras da Helvetica, usada antes |
 | 2026-12-23 | A API não registra acessos em produção; o nginx registra, sem o texto das buscas | O texto pode ser o nome de um aluno, e os acessos empurrariam a auditoria para fora do limite dos registros |
+| 2026-12-23 | O CI monta as imagens e testa um sistema recém-instalado (`scripts/test_production.py`); a imagem com o leitor local, só quando algo dela muda | Um erro no nginx, no Dockerfile ou no Compose só aparecia no servidor. A imagem do leitor é grande demais para cada PR |
 
 ## Ainda não verificado
 

@@ -242,7 +242,7 @@ backend/    API, regras de negócio, migrações e testes
 frontend/   interface, motor numérico, aulas e testes E2E
 deploy/     imagens e nginx de produção
 docs/       base de conhecimento, decisões e imagens
-scripts/    verificação completa do projeto
+scripts/    verificação do projeto e das imagens de produção
 ```
 
 ## Testes
@@ -252,6 +252,14 @@ python scripts/verify_harness.py --e2e
 ```
 
 O comando roda lint, tipos, testes do backend e do frontend, build e os fluxos completos no Chrome. A matemática das aulas é conferida pelo mesmo motor que desenha os gráficos. Os testes criam os próprios bancos, sem tocar no de desenvolvimento.
+
+Para testar as imagens de produção, com o Docker aberto:
+
+```powershell
+python scripts/test_production.py
+```
+
+Ele monta as imagens, sobe um sistema à parte e confere as migrações, a página, a API e o envio de um PDF. No fim, remove esse sistema.
 
 ## Documentação
 

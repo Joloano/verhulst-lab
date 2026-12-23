@@ -55,7 +55,8 @@ services:
     # Sem `ports`: o banco só é alcançado pela API.
     networks: [internal]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U verhulst"]
+      # Pela rede: ao criar o banco, um servidor provisório responde pelo soquete e se desliga.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "verhulst"]
       interval: 5s
       retries: 12
 

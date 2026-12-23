@@ -1,0 +1,34 @@
+name: Leitor local
+
+# A imagem com o leitor local de equações é grande: só é montada quando algo dela muda.
+on:
+  push:
+    branches: [main]
+    paths:
+      - deploy/**
+      - backend/pyproject.toml
+      - backend/app/services/ocr/**
+      - .github/workflows/local-ocr.yml
+  pull_request:
+    paths:
+      - deploy/**
+      - backend/pyproject.toml
+      - backend/app/services/ocr/**
+      - .github/workflows/local-ocr.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-ocr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test_production.py --local-ocr
