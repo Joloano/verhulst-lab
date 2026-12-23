@@ -220,7 +220,8 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
       )}
       {dialog?.type === "upload" && (
         <UploadDialog
-          classroomId={classroom.id}
+          user={user}
+          classroom={classroom}
           exercise={dialog.exercise}
           onClose={() => setDialog(null)}
           onSent={handleSaved}

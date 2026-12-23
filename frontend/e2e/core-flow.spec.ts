@@ -536,12 +536,33 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expect(peer.getByText("Você ainda não entregou.")).toBeVisible();
   await expect(peer.getByText("Ana")).toHaveCount(0);
 
+  // Bruno resolveu no papel e usa o envio geral do mural: a foto não pode escapar da rodada.
+  await peer.getByRole("tab", { name: "Mural" }).click();
+  await peer.getByRole("button", { name: "Enviar foto ou PDF" }).first().click();
+  const upload = peer.getByRole("dialog");
+  await upload.getByLabel(/É a solução de qual problema/).selectOption({ label: "Quando este animal morreu?" });
+  await upload.getByLabel("Título").fill("Conta do Bruno");
+  await upload.getByLabel("Arquivo").setInputFiles({
+    name: "caderno.png", mimeType: "image/png", buffer: await peer.screenshot(),
+  });
+  await upload.getByLabel("Teoria utilizada").fill("Meia-vida");
+  await expectAccessible(peer);
+  await upload.getByRole("button", { name: "Enviar" }).click();
+  await expect(peer.getByText(/Em sigilo: os colegas veem a partir de/)).toBeVisible();
+  await student.reload();
+  await student.getByRole("tab", { name: "Mural" }).click();
+  await expect(student.getByRole("button", { name: /Quando este animal morreu/ }).first()).toBeVisible();
+  await expect(student.getByText("Conta do Bruno")).toHaveCount(0);
+
   await professor.reload();
   await expect(professor.getByText(/^Ana/).first()).toBeVisible();
+  await expect(professor.getByText(/^Bruno/).first()).toBeVisible();
+  await expect(professor.getByText(/Ainda sem entrega/)).toHaveCount(0);
   await professor.getByRole("button", { name: "Encerrar agora" }).click();
   await dialog.getByRole("button", { name: "Encerrar e abrir soluções" }).click();
-  await expect(professor.getByText("Não entregaram: Bruno")).toBeVisible();
+  await expect(professor.getByText("Rodada encerrada. As soluções estão abertas.")).toBeVisible();
 
+  await peer.getByRole("tab", { name: "Rodadas" }).click();
   await peer.reload();
   await peer.getByRole("button", { name: "Apresentar a solução de Ana" }).click();
   const show = peer.getByRole("dialog");

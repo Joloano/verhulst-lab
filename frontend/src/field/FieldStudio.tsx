@@ -1,9 +1,16 @@
 import { Send, Undo2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
-import { type Classroom, createSubmission, type Submission, type User } from "../api/classrooms";
+import {
+  type Classroom,
+  createSubmission,
+  type Exercise,
+  type Submission,
+  type User,
+} from "../api/classrooms";
 import { MathField } from "../math/MathField";
 import { MathView } from "../math/MathView";
+import { useProblemChoice } from "../rounds/problemChoice";
 import { PublishFields } from "../rounds/PublishFields";
 import { readDraft, useSavedDraft } from "../studio/draft";
 import { ExerciseStatement, RecoveredNotice } from "../studio/notices";
@@ -79,6 +86,64 @@ function Slider(props: {
   );
 }
 
+function SendDialog(props: {
+  user: User;
+  classroom: Classroom;
+  exercise: Exercise | null;
+  work: Work;
+  onClose: () => void;
+  onSent: (submission: Submission) => void;
+}) {
+  const { user, classroom, exercise, work, onClose, onSent } = props;
+  const { pending, error, run } = useAction();
+  const problem = useProblemChoice({
+    user,
+    classroom,
+    exercise,
+    question: "É a solução de qual problema?",
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void run(async () => {
+      onSent(
+        await createSubmission(classroom.id, {
+          kind: "INTERACTIVE",
+          title: String(form.get("title") ?? "").trim(),
+          exercise_id: problem.exercise?.id ?? null,
+          visibility: form.has("private") ? "PRIVATE" : "CLASS_FEED",
+          steps_md: work.steps,
+          theory_md: String(form.get("theory") ?? "").trim(),
+          params_json: JSON.stringify({ field: work.field }),
+        }),
+      );
+    });
+  }
+
+  return (
+    <Dialog title="Publicar no mural" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Título">
+          <input
+            name="title"
+            required
+            maxLength={160}
+            defaultValue={work.title}
+            className={inputClass}
+          />
+        </Field>
+        {problem.field}
+        <PublishFields round={problem.exercise?.round ?? null} />
+        <FormError message={error} />
+        <Button type="submit" variant="primary" disabled={pending || !problem.ready}>
+          {pending ? "Publicando…" : "Publicar"}
+        </Button>
+      </form>
+    </Dialog>
+  );
+}
+
 interface Props {
   user: User;
   /** Sem turma, dá para estudar, mas não para publicar. */
@@ -98,31 +163,11 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
   const [work, setWork] = useState(draft ?? start);
   const clearDraft = useSavedDraft(key, work, start);
   const [sending, setSending] = useState(false);
-  const { pending, error: failure, run } = useAction();
   const { field } = work;
   const { result, error } = useField(field);
 
   const change = (next: Partial<FieldSnapshot>) =>
     setWork((current) => ({ ...current, field: { ...current.field, ...next } }));
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!classroom) return;
-    const form = new FormData(event.currentTarget);
-    void run(async () => {
-      const sent = await createSubmission(classroom.id, {
-        kind: "INTERACTIVE",
-        title: String(form.get("title") ?? "").trim(),
-        exercise_id: exercise?.id ?? null,
-        visibility: form.has("private") ? "PRIVATE" : "CLASS_FEED",
-        steps_md: work.steps,
-        theory_md: String(form.get("theory") ?? "").trim(),
-        params_json: JSON.stringify({ field }),
-      });
-      clearDraft();
-      onSent(sent);
-    });
-  }
 
   const isHeat = field.model === "heat";
   return (
@@ -319,25 +364,18 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
           )}
         </section>
       </div>
-      {sending && (
-        <Dialog title="Publicar no mural" onClose={() => setSending(false)}>
-          <form onSubmit={submit} className="space-y-4">
-            <Field label="Título">
-              <input
-                name="title"
-                required
-                maxLength={160}
-                defaultValue={work.title}
-                className={inputClass}
-              />
-            </Field>
-            <PublishFields round={exercise?.round ?? null} />
-            <FormError message={failure} />
-            <Button type="submit" variant="primary" disabled={pending}>
-              {pending ? "Publicando…" : "Publicar"}
-            </Button>
-          </form>
-        </Dialog>
+      {sending && classroom && (
+        <SendDialog
+          user={user}
+          classroom={classroom}
+          exercise={exercise}
+          work={work}
+          onClose={() => setSending(false)}
+          onSent={(submission) => {
+            clearDraft();
+            onSent(submission);
+          }}
+        />
       )}
     </div>
   );
