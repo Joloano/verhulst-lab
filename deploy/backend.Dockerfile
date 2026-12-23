@@ -8,6 +8,14 @@ ARG EXTRAS=s3
 COPY backend/pyproject.toml ./
 COPY backend/app ./app
 RUN pip install --no-cache-dir ".[${EXTRAS}]" && pip uninstall --yes verhulst-lab-backend
+# O leitor local baixaria os modelos no primeiro uso, mas o contêiner é somente leitura.
+COPY deploy/ocr-models.sha256 /tmp/
+RUN case ",${EXTRAS}," in *,local-ocr,*) \
+  apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+  && rm -rf /var/lib/apt/lists/* \
+  && python -c "from rapid_latex_ocr import LaTeXOCR; LaTeXOCR()" \
+  && cd "$(python -c 'import rapid_latex_ocr as r; print(r.__path__[0])')/models" \
+  && sha256sum -c /tmp/ocr-models.sha256 ;; esac
 COPY backend/alembic.ini ./
 COPY backend/alembic ./alembic
 

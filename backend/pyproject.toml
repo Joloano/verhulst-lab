@@ -23,7 +23,12 @@ dependencies = [
 
 [project.optional-dependencies]
 s3 = ["boto3>=1.35"]
-local-ocr = ["rapid-latex-ocr>=0.0.9"]
+local-ocr = [
+  "rapid-latex-ocr==0.0.9",
+  # O pacote usa `requests` sem declarar e não funciona com o tokenizers 1.x.
+  "requests>=2.32",
+  "tokenizers<1",
+]
 dev = [
   "ruff>=0.8",
   "mypy>=1.13",
@@ -66,7 +71,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["sympy.*", "pgserver.*", "moto.*", "rapid_latex_ocr.*"]
+module = ["sympy.*", "pgserver.*", "moto.*", "rapid_latex_ocr.*", "onnxruntime.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

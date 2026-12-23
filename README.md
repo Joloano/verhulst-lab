@@ -67,7 +67,7 @@ Há ainda mural da turma, biblioteca de gráficos e cadastro de alunos por matr�
 
 ## Como rodar
 
-Você precisa de Python 3.12, Node.js 22 e Docker.
+Você precisa de Python 3.12, Node.js 22 ou mais novo e Docker.
 
 ```powershell
 git clone https://github.com/Joloano/verhulst-lab.git
@@ -115,6 +115,8 @@ Defina `OCR_PROVIDER` no `.env` e reinicie a API:
 | `gemini` | Lê manuscritos, lousas e PDFs. Exige `GEMINI_API_KEY`. **O recorte é enviado ao Google.** |
 | `local_onnx` | Roda em CPU, melhor para texto tipografado. Exige `pip install -e "./backend[local-ocr]"`. |
 
+Na lista de exemplo, o leitor local levou cerca de 0,7 s por equação, com 350 MB de memória, em um notebook. Ele erra alguns símbolos, como o "1" em itálico, que vira "I": confira a leitura no campo antes de salvar. O primeiro uso baixa 180 MB de modelos; em produção, eles já vêm na imagem se `BACKEND_EXTRAS=s3,local-ocr`.
+
 ## Em produção
 
 ```powershell
@@ -123,6 +125,16 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
 Preencha o `.env.prod` antes do segundo comando. O sistema fica em `127.0.0.1:8080`, e um proxy com HTTPS deve publicá-lo. A API se recusa a iniciar com segredos padrão, sem código de cadastro de professor ou com OCR simulado.
+
+### Arquivos em S3
+
+Por padrão, os anexos ficam em um volume do Docker. Para usar AWS S3, Cloudflare R2 ou MinIO, defina `STORAGE_BACKEND=s3` e os campos `S3_*`. O bucket deve ser privado, e a chave precisa só das permissões de [`deploy/s3-policy.json`](deploy/s3-policy.json), com o nome do seu bucket.
+
+Para testar com um MinIO local, que já cria o bucket:
+
+```powershell
+docker compose --profile s3 up -d
+```
 
 ### Recuperação de senha
 
