@@ -1,7 +1,6 @@
 import {
   mergeAttributes,
   Node,
-  nodeInputRule,
   NodeViewWrapper,
   type ReactNodeViewProps,
   ReactNodeViewRenderer,
@@ -29,7 +28,7 @@ const shared = {
   addNodeView: () => ReactNodeViewRenderer(MathNodeView),
 };
 
-/** Conta no meio da frase. Quem conhece LaTeX também pode digitar `$...$`. */
+/** Conta no meio da frase. Digitar `$` não cria uma: em português, ele é dinheiro. */
 export const InlineMath = Node.create({
   ...shared,
   name: "inlineMath",
@@ -37,15 +36,6 @@ export const InlineMath = Node.create({
   inline: true,
   parseHTML: () => [{ tag: "span[data-inline-math]" }],
   renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-inline-math": "" })],
-  addInputRules() {
-    return [
-      nodeInputRule({
-        find: /(?<!\$)\$([^\s$](?:[^$]*[^\s$])?)\$$/,
-        type: this.type,
-        getAttributes: (match) => ({ latex: match[1] }),
-      }),
-    ];
-  },
 });
 
 /** Conta em destaque, na própria linha. */

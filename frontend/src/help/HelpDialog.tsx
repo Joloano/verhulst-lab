@@ -40,6 +40,12 @@ const COMMON: readonly Task[] = [
   },
 ];
 
+const WRITE: Task = {
+  title: "Criar um exercício",
+  steps:
+    "No Mural, clique em Novo exercício. O enunciado já aparece formatado enquanto você escreve; use Inserir conta ou Conta à mão para as fórmulas, e clique em uma delas para mudá-la.",
+};
+
 const PROFESSOR: Task = {
   title: "Trazer a turma",
   steps:
@@ -53,7 +59,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function HelpDialog({ role, onClose }: { role: Role; onClose: () => void }) {
-  const tasks = role === "PROFESSOR" ? [TEACH, PROFESSOR, ...COMMON] : [LEARN, ...COMMON];
+  const tasks = role === "PROFESSOR" ? [TEACH, PROFESSOR, WRITE, ...COMMON] : [LEARN, ...COMMON];
   return (
     <Dialog title="Como fazer" onClose={onClose}>
       <dl className="space-y-3 text-sm">

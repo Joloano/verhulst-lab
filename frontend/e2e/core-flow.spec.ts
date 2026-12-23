@@ -96,6 +96,7 @@ test("professor entra, cria a turma e publica um exercício com PDF", async () =
   await dialog.getByRole("button", { name: "Colocar no texto" }).click();
   await expect(statement.getByRole("img", { name: "K=100" })).toBeVisible();
   await expect(statement.locator("strong")).toHaveText("sem calculadora");
+  await professor.keyboard.type(". A multa vai de R$ 5 a R$ 10.");
   await dialog.getByLabel("Anexo (opcional)").setInputFiles(SHEET);
   await dialog.getByRole("button", { name: "Publicar exercício" }).click();
   await expect(professor.getByText("lista-1.pdf")).toBeVisible();
@@ -103,6 +104,7 @@ test("professor entra, cria a turma e publica um exercício com PDF", async () =
   const published = professor.getByRole("article");
   await expect(published.locator("strong")).toHaveText("sem calculadora");
   await expect(published.getByRole("img", { name: "K=100" })).toBeVisible();
+  await expect(published).toContainText("A multa vai de R$ 5 a R$ 10.");
   await expectAccessible(professor);
 });
 
