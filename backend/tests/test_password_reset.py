@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from app.core.config import Settings
 from app.db.models import PasswordReset
 from app.main import create_app
-from app.reset_password import reset as admin_reset
+from app.recovery_link import recovery_link
 from app.services.email import FileEmailSender, SmtpEmailSender
 from tests.conftest import ClassroomFixture, Register
 from tests.test_accounts import add_student, sign_in
@@ -223,13 +223,15 @@ async def test_smtp_sender_encrypts_before_signing_in(
     assert steps == [*opening, "login u:p", "send a@example.com"]
 
 
-async def test_admin_can_issue_a_temporary_password(app: FastAPI, register: Register) -> None:
-    account = await register("ana", "STUDENT")
-    password = await admin_reset("1000001")
-    assert password
-    assert (await account.get("/auth/me")).status_code == 401
-    assert (await sign_in(app, "1000001", password)).status_code == 200
-    assert await admin_reset("9999999") is None
+async def test_admin_can_issue_a_link_for_an_account_without_email(
+    app: FastAPI, client: AsyncClient, classroom: ClassroomFixture
+) -> None:
+    student = (await add_student(classroom))["student"]
+    link = await recovery_link(student["registration"])
+    assert link
+    assert (await confirm(client, link.split("#redefinir=")[1])).status_code == 204
+    assert (await sign_in(app, student["registration"], NEW)).status_code == 200
+    assert await recovery_link("9999999") is None
 
 
 @pytest.mark.parametrize(

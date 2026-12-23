@@ -25,13 +25,17 @@ def _account_state(user: User) -> str:
     return _hash(f"{user.password_hash}|{user.email}")
 
 
-def reset_message(public_url: str, token: str, minutes: int) -> str:
+def reset_link(public_url: str, token: str) -> str:
     # O token vai no fragmento, que o navegador não envia ao servidor nem a outros sites.
+    return f"{public_url.rstrip('/')}/#redefinir={token}"
+
+
+def reset_message(public_url: str, token: str, minutes: int) -> str:
     # O nome da conta fica de fora: qualquer pessoa pode escrever o que quiser nele.
     return (
         "Alguém pediu para trocar a senha da sua conta no Verhulst Lab.\n\n"
         "Para escolher uma nova senha, abra este link:\n"
-        f"{public_url.rstrip('/')}/#redefinir={token}\n\n"
+        f"{reset_link(public_url, token)}\n\n"
         f"Ele vale por {minutes} minutos e só pode ser usado uma vez.\n\n"
         "Se não foi você, ignore esta mensagem. Sua senha continua a mesma.\n"
     )

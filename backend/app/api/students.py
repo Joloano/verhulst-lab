@@ -19,7 +19,6 @@ from app.core.security import hash_password
 from app.db.models import ClassroomMember, Role, User
 from app.services.access import owned_classroom
 from app.services.accounts import (
-    assign_temporary_password,
     check_managed,
     classroom_student,
     clean_registration,
@@ -28,6 +27,7 @@ from app.services.accounts import (
     remove_student,
     temporary_password,
 )
+from app.services.sessions import close_all_sessions
 
 router = APIRouter(prefix="/classrooms/{classroom_id}/students", tags=["students"])
 
@@ -97,7 +97,12 @@ async def reset_password(
     classroom = await owned_classroom(db, user, classroom_id)
     student = await classroom_student(db, classroom, student_id)
     check_managed(user, student)
-    password = await assign_temporary_password(db, student)
+    password = temporary_password()
+    student.password_hash = await asyncio.to_thread(hash_password, password)
+    student.must_change_password = True
+    student.token_version += 1
+    await close_all_sessions(db, student.id)
+    await db.commit()
     audit("student.password_reset", professor_id=user.id, student_id=student.id)
     return TemporaryPasswordOut(temporary_password=password)
 

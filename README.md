@@ -126,10 +126,10 @@ Preencha o `.env.prod` antes do segundo comando. O sistema fica em `127.0.0.1:80
 
 ### Recuperação de senha
 
-Para enviar o link por e-mail, defina `EMAIL_BACKEND=smtp`, `PUBLIC_URL` e os campos `SMTP_*`. Quem não tem e-mail na conta recebe uma senha provisória de quem administra o servidor:
+Para enviar o link por e-mail, defina `EMAIL_BACKEND=smtp`, `PUBLIC_URL` e os campos `SMTP_*`. Quem não tem e-mail na conta precisa de um link gerado por quem administra o servidor, que também usa `PUBLIC_URL`:
 
 ```powershell
-docker compose -f docker-compose.prod.yml --env-file .env.prod exec api python -m app.reset_password MATRICULA
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec api python -m app.recovery_link MATRICULA
 ```
 
 Em desenvolvimento, as mensagens são gravadas em `storage/emails`, sem envio.

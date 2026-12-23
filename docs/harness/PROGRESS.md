@@ -103,7 +103,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Token de renovação saiu do `localStorage` para cookie HttpOnly com rotação | Um XSS não consegue mais levar a sessão |
 | 2026-12-23 | A API não inicia em produção com configuração insegura | Evita publicar com segredos padrão |
 | 2026-12-23 | Busca da conta e envio do link de recuperação acontecem depois da resposta | Nem o texto nem o tempo revelam se a conta existe |
-| 2026-12-23 | Conta sem e-mail é recuperada por `python -m app.reset_password`, no servidor | Sem e-mail não há como confirmar a identidade pela internet |
+| 2026-12-23 | Conta sem e-mail é recuperada por um link gerado com `python -m app.recovery_link`, no servidor | Sem e-mail não há como confirmar a identidade pela internet |
 
 ## Ainda não verificado
 
