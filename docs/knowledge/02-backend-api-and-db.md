@@ -1,0 +1,60 @@
+# Knowledge 02 — Backend FastAPI, Banco de Dados e OCR
+
+## 1. Stack Backend
+- Python 3.12+, FastAPI, Uvicorn, Pydantic v2, pydantic-settings
+- SQLAlchemy 2.0 (async com `asyncpg`), Alembic para migrações
+- PostgreSQL 16 (via `docker-compose.yml`)
+- Storage abstrato (`StorageService`): `LocalFilesystemStorage` em dev/testes e `S3Storage` (MinIO/R2) em produção
+- Autenticação: JWT de acesso (15 min) e token de renovação opaco em cookie HttpOnly, com rotação (`refresh_sessions`); hash `argon2` (via `pwdlib`)
+- Qualidade: `ruff`, `mypy --strict` (em `app/services/`), `pytest` + `pytest-asyncio` + `httpx`
+
+## 2. Schema PostgreSQL (Resumo Canônico)
+- `users (id UUID PK, name, registration VARCHAR(20) UNIQUE NULL, email UNIQUE NULL, password_hash, role ENUM('PROFESSOR','STUDENT'), created_by_id FK->users NULL, must_change_password, token_version, deleted_at NULL, created_at)`. `registration` é o SIAPE (7 dígitos) do professor ou a matrícula do aluno.
+- `classrooms (id UUID PK, title, description, invite_code VARCHAR(12) UNIQUE, professor_id FK->users, created_at)`
+- `classroom_members (classroom_id FK, user_id FK, joined_at, PK(classroom_id, user_id))`
+- `exercises (id UUID PK, classroom_id FK, author_id FK, title, statement_md, canonical_latex, default_params JSONB, created_at)`
+- `submissions (id UUID PK, exercise_id FK NULLABLE, classroom_id FK, author_id FK, kind ENUM('INTERACTIVE','PDF','IMAGE'), title, steps_md, equation_latex, params_json JSONB, visibility ENUM('CLASS_FEED','PRIVATE'), created_at)`
+- `attachments (id UUID PK, owner_type ENUM('EXERCISE','SUBMISSION'), owner_id UUID, classroom_id FK, original_filename, storage_key, mime_type, size_bytes, page_count INT NULL, created_at)`
+- `saved_graphs (id UUID PK, classroom_id FK, author_id FK, exercise_id FK NULLABLE, source_attachment_id FK NULLABLE, source_page_number INT NULL, crop_rect JSONB NULL, raw_ocr_latex TEXT NULL, confirmed_latex TEXT NOT NULL, equation_type ENUM('ODE_1ST','EXPLICIT_FN'), rhs_expression TEXT NOT NULL, params_json JSONB NOT NULL, view_config_json JSONB NOT NULL, snapshot_storage_key TEXT NOT NULL, title VARCHAR(160), created_at)`
+- `refresh_sessions (id UUID PK, user_id FK, token_hash UNIQUE, previous_hash, rotated_at, expires_at)`
+- `activity_responses (classroom_id FK, user_id FK, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, lesson, step))`
+- `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
+
+Constraint crítica em `saved_graphs`: quando `source_attachment_id IS NOT NULL`, validar `crop_rect` contendo `x, y, w, h` floats com `0 <= x <= 1`, `0 <= y <= 1`, `0 < w <= 1`, `0 < h <= 1`.
+
+## 3. Endpoints REST (`/api/v1`)
+Auth & Turmas:
+- `POST /auth/register`, `POST /auth/login` (`login` = SIAPE, matrícula ou e-mail), `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/signup`
+- Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release`, `GET .../overview`, `PUT .../{aula}/{etapa}`, `PUT .../{aula}/{etapa}/feedback/{aluno}`
+- Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)
+- Alunos, só para o professor dono: `GET`/`POST /classrooms/{id}/students`, `PATCH`/`DELETE /classrooms/{id}/students/{student_id}`, `POST .../reset-password`
+- `POST /classrooms` (somente PROFESSOR), `POST /classrooms/join` (via `invite_code`), `GET /classrooms`, `GET /classrooms/{id}`
+
+Regras das contas:
+- O professor só edita ou redefine a senha de contas que ele criou (`created_by_id`). Como qualquer pessoa pode se cadastrar como professor, sem isso daria para tomar a conta de um aluno.
+- Matrícula já existente devolve 409, sem revelar de quem é. Esse aluno entra pelo código da turma.
+- Senha provisória aparece uma única vez e só permite trocar a senha (`must_change_password`).
+- Trocar ou redefinir a senha aumenta `token_version` e encerra as sessões abertas.
+- Remover o aluno só exclui a conta se ela foi criada por aquele professor e está sem uso. Conta encerrada pelo dono é anonimizada, e as publicações permanecem.
+
+Exercícios, Mural & Anexos:
+- `POST /classrooms/{id}/exercises` (multipart ou JSON + upload PDF/imagem)
+- `GET /classrooms/{id}/feed` (lista unificada paginada de exercícios e soluções compartilhadas no grupo)
+- `POST /classrooms/{id}/submissions` (envio rápido de solução interativa, PDF gerado ou foto do caderno)
+- `POST /submissions/{id}/comments`
+- `GET /attachments/{id}/file` (stream autenticado verificando pertencimento à turma)
+- `GET /attachments/{id}/graphs` (retorna todos os `saved_graphs` ancorados naquele PDF/foto para renderizar pinos clicáveis)
+
+Motor Matemático & Recorte OCR:
+- `POST /math/parse` — `{ "latex": "..." }` -> retorna AST normalizada, tipo, rhs_expression, forma fechada (se houver) e parâmetros com defaults.
+- `POST /ocr/equation` — `multipart/form-data` com `image` (PNG recortado em alta resolução) + contexto opcional -> chama `EquationOCRProvider` e já encadeia `math_parser`, devolvendo `{ raw_latex, confidence, parsed_math, warnings }`.
+- `POST /classrooms/{id}/graphs` — salva gráfico gerado (do Estúdio ou de um recorte) com snapshot PNG e âncora opcional `(source_attachment_id, source_page_number, crop_rect)`.
+- `GET /classrooms/{id}/graphs`, `DELETE /graphs/{id}`
+
+## 4. Estratégia Plugável de OCR (`backend/app/services/ocr/`)
+Interface abstrata:
+`async def extract_latex(self, image_bytes: bytes) -> OCRResult`
+Implementações obrigatórias:
+1. `GeminiVisionOCRProvider` (`OCR_PROVIDER=gemini`): envia o recorte PNG com prompt estrito pedindo JSON `{ "latex": "...", "confidence": 0.95 }` sem markdown extra; excelente para manuscrito de caderno, lousa e PDF escaneado.
+2. `LocalOnnxOCRProvider` (`OCR_PROVIDER=local_onnx`): adaptador opcional para `rapid-latex-ocr` em CPU (bom para PDFs tipografados, sem custo de API).
+3. `MockOCRProvider` (`OCR_PROVIDER=mock`): determinístico para CI, testes de integração e desenvolvimento offline; suporta cabeçalho `X-Mock-Latex` em ambiente de teste para simular qualquer equação ou falha de leitura.
