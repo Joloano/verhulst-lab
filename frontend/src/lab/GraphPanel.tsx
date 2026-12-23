@@ -1,5 +1,9 @@
+import { useMemo } from "react";
+
+import type { Trajectory } from "../engine/integrators";
 import { Tabs } from "../ui/Tabs";
 import { Diagnostics, diagnosticRows } from "./Diagnostics";
+import { withAttempt } from "./figure";
 import { Plot } from "./Plot";
 import type { Curve, View } from "./snapshot";
 import type { Laboratory } from "./useLaboratory";
@@ -25,8 +29,19 @@ function viewMessage(lab: Laboratory): string | null {
   return null;
 }
 
-export function GraphPanel({ lab }: { lab: Laboratory }) {
-  const { equation, result, figure, snapshot, update } = lab;
+interface Props {
+  lab: Laboratory;
+  /** Solução escrita pela pessoa, desenhada junto na vista de evolução. */
+  attempt?: Trajectory | null;
+}
+
+export function GraphPanel({ lab, attempt = null }: Props) {
+  const { equation, result, snapshot, update } = lab;
+  const showsAttempt = attempt !== null && snapshot.view === "evolution";
+  const figure = useMemo(
+    () => (lab.figure && attempt && showsAttempt ? withAttempt(lab.figure, attempt) : lab.figure),
+    [lab.figure, attempt, showsAttempt],
+  );
   const y = equation?.dependent_var ?? "P";
   const t = equation?.independent_var ?? "t";
   const views: { id: View; label: string }[] = [
@@ -46,7 +61,7 @@ export function GraphPanel({ lab }: { lab: Laboratory }) {
           onChange={(view) => update({ view })}
         />
         {snapshot.view === "evolution" && sim?.kind === "ode" && (
-          <fieldset className="flex gap-3 px-2 text-sm">
+          <fieldset className="flex flex-wrap gap-x-3 px-2 text-sm">
             <legend className="sr-only">Curvas visíveis</legend>
             {CURVES.map(({ id, label, line }) => {
               const unavailable = id === "analytic" && !sim.analytic;
@@ -70,6 +85,12 @@ export function GraphPanel({ lab }: { lab: Laboratory }) {
                 </label>
               );
             })}
+            {showsAttempt && (
+              <span className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="w-5 border-t-[6px] border-curve-attempt" />
+                Sua solução
+              </span>
+            )}
           </fieldset>
         )}
       </div>

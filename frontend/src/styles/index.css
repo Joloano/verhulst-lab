@@ -23,6 +23,8 @@
   --color-curve-analytic: var(--curve-analytic);
   --color-curve-rk4: var(--curve-rk4);
   --color-curve-euler: var(--curve-euler);
+  --color-curve-attempt: var(--curve-attempt);
+  --color-stable: var(--equilibrium-stable);
   --color-danger: var(--equilibrium-unstable);
 }
 

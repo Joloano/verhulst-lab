@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 import type { Classroom, User } from "../api/classrooms";
 import type { ParsedEquation } from "../api/math";
+import * as ink from "../writing/ink";
 import { Studio } from "./Studio";
 
 const { react } = vi.hoisted(() => ({ react: vi.fn() }));
@@ -106,7 +107,8 @@ it("recupera o rascunho ao voltar e permite descartá-lo", async () => {
   };
   const first = render(<Studio user={user} classroom={classroom} />);
   await screen.findByRole("slider", { name: "K" });
-  await userEvent.type(screen.getByRole("textbox", { name: "Passos da resolução" }), "meus passos");
+  await userEvent.click(screen.getByRole("button", { name: "Explicar" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Passo 1, explicação" }), "meus passos");
   fireEvent.change(screen.getByRole("slider", { name: "K" }), { target: { value: "300" } });
   await waitFor(() => expect(localStorage.length).toBe(1));
   await waitFor(() => expect(JSON.stringify(localStorage)).toContain("300"));
@@ -114,13 +116,76 @@ it("recupera o rascunho ao voltar e permite descartá-lo", async () => {
 
   const second = render(<Studio user={user} classroom={classroom} />);
   expect(await screen.findByRole("slider", { name: "K" })).toHaveValue("300");
-  expect(screen.getByRole("textbox", { name: "Passos da resolução" })).toHaveValue("meus passos");
+  expect(screen.getByRole("textbox", { name: "Passo 1, explicação" })).toHaveValue("meus passos");
   await userEvent.click(screen.getByRole("button", { name: "Começar de novo" }));
-  expect(screen.getByRole("textbox", { name: "Passos da resolução" })).toHaveValue("");
+  expect(screen.queryByRole("textbox", { name: /Passo 1/ })).not.toBeInTheDocument();
   second.unmount();
 
   // Outra pessoa no mesmo computador não vê o rascunho.
   render(<Studio user={{ ...user, id: "v" }} classroom={classroom} />);
   await screen.findByRole("slider", { name: "K" });
   expect(screen.queryByRole("button", { name: "Começar de novo" })).not.toBeInTheDocument();
+});
+
+const explicit = (rhs: string): ParsedEquation => ({
+  ...logistic, equation_type: "EXPLICIT_FN", rhs_expression: rhs, analytic_closed_form: null,
+});
+
+it("confere a solução do aluno, desenha a curva e reavalia ao mover um controle", async () => {
+  fetchMock.mockImplementation(async (_, init) => {
+    const { latex } = JSON.parse(String(init?.body)) as { latex: string };
+    return Response.json(latex.startsWith("P(t)") ? explicit("100 / (1 + 9 * e^(-r * t))") : logistic);
+  });
+  render(<Studio />);
+  await screen.findByRole("slider", { name: "K" });
+  await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
+  fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "P(t)=..." } });
+  await userEvent.click(screen.getByRole("button", { name: "Conferir passo 1" }));
+  expect(await screen.findByText("Solução correta")).toBeInTheDocument();
+  expect(screen.getByText("Sua solução")).toBeInTheDocument();
+
+  // Com K = 100 fixo no que foi escrito, ela deixa de valer para K = 200.
+  fireEvent.change(screen.getByRole("slider", { name: "K" }), { target: { value: "200" } });
+  expect(screen.getByText("Ainda não satisfaz a equação")).toBeInTheDocument();
+
+  // Editar o passo apaga o veredito antigo.
+  fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "P(t)=1" } });
+  expect(screen.queryByText("Ainda não satisfaz a equação")).not.toBeInTheDocument();
+  expect(screen.queryByText("Sua solução")).not.toBeInTheDocument();
+});
+
+it("explica quando um passo intermediário não pode ser conferido", async () => {
+  render(<Studio />);
+  await screen.findByRole("slider", { name: "K" });
+  await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
+  fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "\\int dP" } });
+  fetchMock.mockImplementationOnce(async () =>
+    Response.json({ detail: "Comando LaTeX não permitido: \\int." }, { status: 422 }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Conferir passo 1" }));
+  expect(await screen.findByText("Este passo não dá para conferir")).toBeInTheDocument();
+  expect(screen.queryByText(/Comando LaTeX/)).not.toBeInTheDocument();
+});
+
+it("lê a equação escrita à mão, deixa corrigir e a leva ao gráfico", async () => {
+  vi.spyOn(ink, "inkToPng").mockResolvedValue(new Blob(["png"]));
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  render(<Studio />);
+  await screen.findByRole("slider", { name: "K" });
+  await userEvent.click(screen.getByRole("button", { name: "Escrever equação à mão" }));
+  const read = screen.getByRole("button", { name: "Ler o que escrevi" });
+  expect(read).toBeDisabled();
+  const pad = screen.getByRole("img", { name: "Área para escrever a conta à mão" });
+  fireEvent.pointerDown(pad, { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(pad, { pointerId: 1, clientX: 60, clientY: 40 });
+  fireEvent.pointerUp(pad, { pointerId: 1 });
+  fetchMock.mockImplementationOnce(async () =>
+    Response.json({ raw_latex: "P'=rP", confidence: 0.5, parsed_math: logistic, warnings: ["Leitura incerta."] }),
+  );
+  await userEvent.click(read);
+  expect(await screen.findByText("Leitura incerta.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Conta lida"), { target: { value: "P'=2P" } });
+  await userEvent.click(screen.getByRole("button", { name: "Usar esta conta" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Equação")).toHaveValue("P'=2P");
 });

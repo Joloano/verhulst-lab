@@ -21,6 +21,7 @@
   --curve-rk4: #0f5c6e;
   --curve-euler: #c2591a;
   --curve-analytic: #181b1a;
+  --curve-attempt: #7a4fa3;
   --equilibrium-stable: #1f7a4d;
   --equilibrium-unstable: #b42318;
 }

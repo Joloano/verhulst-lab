@@ -158,10 +158,32 @@ test("aluno resolve no Estúdio, publica em PDF e o professor vê no mural", asy
   await student.getByRole("button", { name: "Resolver no Estúdio" }).click();
   await student.getByLabel("Modelo").selectOption({ label: "Logística clássica" });
   await expect(student.getByRole("slider", { name: "K" })).toBeVisible();
-  await student
-    .getByRole("textbox", { name: "Passos da resolução" })
-    .fill("Separando as variáveis:\n\n$$P(t)=\\frac{K}{1+9e^{-rt}}$$");
+  await student.getByRole("button", { name: "Explicar" }).click();
+  await student.getByRole("textbox", { name: "Passo 1, explicação" }).fill("Separei as variáveis.");
+
+  // O passo seguinte é escrito à mão; o servidor de teste devolve a leitura deste cabeçalho.
+  const reading = String.raw`P(t)=\frac{K}{1+9e^{-rt}}`;
+  await student.unroute("**/api/v1/ocr/equation");
+  await student.route("**/api/v1/ocr/equation", (route) =>
+    route.continue({ headers: { ...route.request().headers(), "x-mock-latex": reading } }),
+  );
+  await student.getByRole("button", { name: "Escrever conta à mão" }).click();
+  const pad = await student.getByRole("img", { name: /escrever a conta à mão/ }).boundingBox();
+  if (!pad) throw new Error("A área de escrita não apareceu");
+  await student.mouse.move(pad.x + 80, pad.y + 60);
+  await student.mouse.down();
+  await student.mouse.move(pad.x + 160, pad.y + 140, { steps: 6 });
+  await student.mouse.up();
+  await student.getByRole("button", { name: "Ler o que escrevi" }).click();
+  await expect(student.getByRole("button", { name: "Usar esta conta" })).toBeEnabled();
+  await expectAccessible(student);
+  await student.getByRole("button", { name: "Usar esta conta" }).click();
+  await student.getByRole("button", { name: "Conferir passo 2" }).click();
+  await expect(student.getByText("Solução correta")).toBeVisible();
+  await expect(student.getByText("Sua solução", { exact: true })).toBeVisible();
+
   await student.getByRole("slider", { name: "r" }).fill("0.8");
+  await expect(student.getByText("Solução correta")).toBeVisible();
   await expectAccessible(student);
 
   await student.getByRole("button", { name: "Publicar no mural" }).click();

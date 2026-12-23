@@ -56,6 +56,13 @@ function baseLayout(
   };
 }
 
+/** Larga e por baixo das demais: quando está certa, aparece como um contorno da curva exata. */
+export function withAttempt(figure: Figure, curve: Trajectory): Figure {
+  const line = { color: COLORS.attempt, width: 7 };
+  const trace: Data = { type: "scatter", mode: "lines", name: "Sua solução", ...thin(curve), line };
+  return { ...figure, data: [trace, ...figure.data] };
+}
+
 function evolution(sim: Simulation, curves: LabSnapshot["curves"]): Data[] {
   if (sim.kind === "explicit") {
     const line = { color: COLORS.rk4, width: 2.5 };

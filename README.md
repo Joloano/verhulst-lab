@@ -55,6 +55,8 @@ O professor recebe um roteiro por aula, abre uma de cada vez e vê as previsões
 
 Solução exata, Euler e RK4 lado a lado, com linha de fase, campo de direções e erro numérico atualizados ao mover os controles. Exporta em PDF e PNG.
 
+O aluno monta a resolução sem escrever código: digita as contas em um editor visual ou as escreve à mão na tela. A solução final é testada na equação e desenhada junto da curva exata, com a explicação do que não bate.
+
 ![Estúdio com o modelo de capacidade sazonal](docs/images/estudio.png)
 
 ### Recortar uma equação de um PDF ou foto
