@@ -305,6 +305,16 @@ class MessageOut(Out):
     read_at: datetime | None
 
 
+class MessageChanges(Out):
+    items: list[MessageOut]
+    # Vai em `since` na próxima consulta, que então traz só o que mudou.
+    as_of: datetime
+
+
+class MessagePage(MessageChanges):
+    has_earlier: bool
+
+
 class ConversationOut(Out):
     student: AuthorOut
     unread: int
