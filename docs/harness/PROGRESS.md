@@ -17,6 +17,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 10 | Pendências registradas como issues (11 a 20) | IN_PROGRESS |
 | 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | DONE |
 | 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | DONE |
+| 13 | Demais defeitos: issues 45 a 48 e 69 | IN_PROGRESS |
 
 ## Critérios de aceite
 
@@ -76,7 +77,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 - Problemas prontos na ordem da teoria; Estúdio com segunda ordem; calor em barra e corda vibrante.
 - Caderno de pesquisa com referências, exportável.
 
-### Fase 12
+### Fases 12 e 13
 - Os critérios de aceite estão nas issues. Cada correção vai em um PR próprio, com teste que falha sem ela.
 
 ## Decisões e Desvios
@@ -137,6 +138,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Com a equação oculta, a solução exata e o diagnóstico esperam a solução do aluno conferir, ou o prazo | Equilíbrios, inflexão e período são perguntas dos enunciados. É um cuidado didático, não uma barreira: o Estúdio livre mostra tudo |
 | 2026-12-23 | O caderno pertence ao autor, e não à turma; as figuras têm a própria referência ao arquivo | O trabalho escrito dura mais que a turma, e a exportação não pode depender de um gráfico que alguém excluiu |
 | 2026-12-23 | O caderno guarda no navegador, por aba, o que não chegou ao servidor, e nunca grava por cima de uma versão mais nova | Rede instável e duas abas abertas são uso comum, e o texto precisa sobreviver às duas |
+| 2026-12-23 | Toda letra de uma equação é um número real, e a solução exata só aparece enquanto confere com a equação | Supor valores positivos trocava \|x\| por x. A validade da fórmula depende do valor inicial, que só a interface conhece |
 
 ## Ainda não verificado
 

@@ -1,3 +1,4 @@
+import itertools
 import math
 import re
 import time
@@ -162,6 +163,8 @@ def test_time_varying_rate_solution_satisfies_the_equation(rhs: str) -> None:
         (r"\frac{dQ}{dt}=cv-\frac{v}{V}Q", {"c": 2, "v": 5, "V": 100}, 0),
         (r"\frac{dv}{dt}=g-\frac{k}{m}v", {"g": 9.8, "k": 12, "m": 80}, 0),
         (r"\frac{dX}{dt}=k(a-X)(b-X)", {"k": 0.02, "a": 100, "b": 60}, 0),
+        (r"\frac{dy}{dt}=-|k|y", {"k": -0.4}, -3),
+        (r"\frac{dy}{dt}=-ey+1", {}, -3),
     ],
 )
 def test_applied_problems_have_exact_solutions(
@@ -195,6 +198,7 @@ def test_applied_problems_have_exact_solutions(
             "F*cos(t*w)/m - b*x_dot/m - k*x/m",
         ),
         (r"mx^{\prime\prime}(t) = -kx(t) - bx^{\prime}(t)", ("x", "t"), "-b*x_dot/m - k*x/m"),
+        (r"x'' + ex = e^{-t}", ("x", "t"), "-e*x + exp(-t)"),
     ],
 )
 def test_second_order_is_isolated(latex: str, variables: tuple[str, str], expected: str) -> None:
@@ -208,11 +212,32 @@ def test_second_order_is_isolated(latex: str, variables: tuple[str, str], expect
 
 @pytest.mark.parametrize(
     "latex",
-    [r"(x'')^2 = x", r"x'' + y'' = 0", r"0 = x'' - x'' + x", "x''", "\ue002 = x"],
+    [r"(x'')^2 = x", r"|x''| = 4", r"x'' + y'' = 0", r"0 = x'' - x'' + x", "x''", "\ue002 = x"],
 )
 def test_second_order_that_cannot_be_isolated(latex: str) -> None:
     with pytest.raises(MathParseError):
         parse_equation(latex)
+
+
+@pytest.mark.parametrize(
+    ("written", "isolated"),
+    [
+        (r"x'' + |x'|x' + x = 0", r"x'' = -|x'|x' - x"),
+        (r"x'' + |x|x = 0", r"x'' = -|x|x"),
+        (r"mx'' + k\sqrt{x^2}x = 0", r"x'' = -\frac{k}{m}\sqrt{x^2}x"),
+        (r"x'' + \sqrt{(x')^2}x' = 0", r"x'' = -\sqrt{(x')^2}x'"),
+        (r"x'' + |k|x' + \sqrt{km}x = 0", r"x'' = -|k|x' - \sqrt{km}x"),
+        (r"x'' + \ln(x^2) = |x - kt|", r"x'' = |x - kt| - \ln(x^2)"),
+    ],
+)
+def test_isolating_the_second_derivative_does_not_change_the_motion(
+    written: str, isolated: str
+) -> None:
+    """Posição, velocidade e constantes podem ser negativas."""
+    first, second = (parse_equation(latex).rhs_expression for latex in (written, isolated))
+    for x, rate in itertools.product((-2.0, 0.5, 3.0), (-1.5, 0.7)):
+        values = {"x": x, "x_dot": rate, "k": -3.0, "m": -2.0, "t": 1.25}
+        assert _evaluate(first, **values) == pytest.approx(_evaluate(second, **values))
 
 
 @pytest.mark.parametrize(

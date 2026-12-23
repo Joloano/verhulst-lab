@@ -1,6 +1,6 @@
 import { type ParsedEquation, rateName } from "../api/math";
 import { directionField, type FieldBounds, type FieldSegment } from "../engine/directionField";
-import { compileExpression, ExpressionError } from "../engine/evaluator";
+import { compileExpression, ExpressionError, type RhsFunction } from "../engine/evaluator";
 import {
   errorMetrics,
   type ErrorMetrics,
@@ -9,6 +9,7 @@ import {
   sampleFunction,
   type Trajectory,
 } from "../engine/integrators";
+import { CHECKED_STEPS, validUntil } from "../engine/verify";
 import {
   type LinearMotion,
   type Motion,
@@ -64,7 +65,7 @@ export type SimulationResult = { ok: true; data: Simulation } | { ok: false; err
 type Inputs = Pick<LabSnapshot, "values" | "y0" | "dt" | "tMax"> & { v0?: number };
 
 /** Pontos da curva analítica, independentes do `dt` numérico. */
-const ANALYTIC_POINTS = 400;
+const ANALYTIC_POINTS = CHECKED_STEPS;
 
 function verticalBounds(
   curves: Trajectory[],
@@ -89,23 +90,23 @@ function verticalBounds(
 const isAutonomous = (equation: ParsedEquation) =>
   !new RegExp(`\\b${equation.independent_var}\\b`).test(equation.rhs_expression);
 
+/** Solução exata, só enquanto vale para o valor inicial escolhido; depois disso, `NaN`. */
 function analyticSolution(
   equation: ParsedEquation,
-  { values, y0 }: Inputs,
+  f: RhsFunction,
+  { values, y0, tMax }: Inputs,
 ): ((t: number) => number) | null {
   if (equation.analytic_closed_form === null) return null;
   const { independent_var: t, dependent_var: y } = equation;
-  const solution = compileExpression(equation.analytic_closed_form, t, y).bind({
+  const bound = compileExpression(equation.analytic_closed_form, t, y).bind({
     ...values,
     [`${y}0`]: y0,
   });
-  // As fórmulas de população dividem por P0 e só valem para P0 > 0; as lineares, para qualquer um.
-  const needsPositive = new RegExp(`/ ${y}0\\b|ln\\(`).test(equation.analytic_closed_form);
-  if (needsPositive && !(y0 > 0)) return null;
-  // Descarta parâmetros fora do domínio da fórmula (K <= 0, raízes iguais, ...).
-  const start = solution(0, 0);
-  if (!(Math.abs(start - y0) <= 1e-6 * Math.max(1, Math.abs(y0)))) return null;
-  return (time) => solution(time, 0);
+  const solution = (time: number) => bound(time, 0);
+  // Descarta parâmetros fora do domínio da fórmula (K = 0, raízes iguais, ...).
+  if (!(Math.abs(solution(0) - y0) <= 1e-6 * Math.max(1, Math.abs(y0)))) return null;
+  const end = validUntil(solution, f, tMax);
+  return end > 0 ? (time) => (time <= end ? solution(time) : NaN) : null;
 }
 
 /** Faixa simétrica em torno do que o movimento percorre, sem esconder a curva exata. */
@@ -192,7 +193,7 @@ function run(equation: ParsedEquation, inputs: Inputs): Simulation {
   const problem = { f, y0, dt, tMax };
   const rk4 = integrateRk4(problem);
   const euler = integrateEuler(problem);
-  const exact = analyticSolution(equation, inputs);
+  const exact = analyticSolution(equation, f, inputs);
   const analytic = exact && sampleFunction(exact, { dt: tMax / ANALYTIC_POINTS, tMax });
   const curves = analytic ? [rk4, euler, analytic] : [rk4, euler];
   const [yMin, yMax] = verticalBounds(curves, y0, values["K"]);
