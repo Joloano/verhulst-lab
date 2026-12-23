@@ -170,3 +170,7 @@ O comando roda lint, tipos, testes do backend e do frontend, build e os fluxos c
 - [Base de conhecimento](docs/knowledge/): matemática, API, interface e aulas.
 - [Fases e decisões](docs/harness/PROGRESS.md): o que foi feito, os desvios e o que falta verificar.
 - [`AGENTS.md`](AGENTS.md): regras para quem contribui, inclusive agentes de IA.
+
+## Licença
+
+[MIT](LICENSE). Use, adapte e compartilhe, mantendo o aviso de autoria.
