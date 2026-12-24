@@ -167,11 +167,13 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | As contas são lidas em outro processo, com 5 s e 512 MB no máximo | O SymPy segura o interpretador, e uma conta longa atrasaria a API inteira. São até dois processos, com cerca de 90 MB ao todo, e cada pessoa ocupa um por vez. Custa menos de 1 ms a mais por conta |
 | 2026-12-24 | Um passo é conferido derivando os dois lados, contra o modelo e não contra o passo anterior | Derivar elimina as integrais e a constante, e não exige resolver nada. Comparar com o passo anterior aprovaria a continuação de um erro |
 | 2026-12-24 | Em calor e corda, só a fórmula dos coeficientes é conferida | Avaliado: é onde os alunos mais erram, e a integral numérica já está na tela. Conferir a série `u(x, t)` pediria ler somatórios, e a integral que define o coeficiente, integrais entre limites fixos |
+| 2026-12-24 | As fórmulas têm descrição própria em português, e não MathML | O leitor de tela precisaria de um componente extra para ler MathML, e o do MathJax não tem português. O texto pronto funciona em qualquer leitor, inclusive no celular |
 
 ## Ainda não verificado
 
 - Leitura de escrita à mão: depende do `gemini` real; o `local_onnx` foi treinado com texto impresso.
 - `gemini` contra a API real: os testes usam respostas HTTP simuladas.
 - Envio por SMTP a um provedor real: testado só com servidor simulado.
+- Descrição das fórmulas com NVDA, no Windows, e com o leitor de um celular: conferida só na árvore de acessibilidade do Chromium.
 - Cloudflare R2: o `S3Storage` foi validado com MinIO real, mas o R2 exige uma conta.
 - Cópia, restauração e atualização em um servidor Windows: testadas só no Linux.

@@ -4,6 +4,8 @@ import { RegisterHTMLHandler } from "mathjax-full/js/handlers/html.js";
 import "mathjax-full/js/input/tex/ams/AmsConfiguration.js";
 import { TeX } from "mathjax-full/js/input/tex.js";
 import { mathjax } from "mathjax-full/js/mathjax.js";
+import { STATE } from "mathjax-full/js/core/MathItem.js";
+import type { MmlNode } from "mathjax-full/js/core/MmlTree/MmlNode.js";
 import { SVG } from "mathjax-full/js/output/svg.js";
 
 import { plainLatex } from "./plainLatex";
@@ -35,4 +37,17 @@ export function latexToSvg(latex: string, display = true): MathSvg | null {
   const viewBox = String(root.attributes["viewBox"]);
   const [, , width = 0, height = 0] = viewBox.split(" ").map(Number);
   return { markup, root, width: width / 1000, height: height / 1000, viewBox };
+}
+
+/** A fórmula como árvore, para descrevê-la em palavras; `null` se o MathJax não a entende. */
+export function latexToTree(latex: string): MmlNode | null {
+  const tree = mathDocument.convert(plainLatex(latex), {
+    display: true,
+    end: STATE.CONVERT,
+  }) as MmlNode;
+  let isValid = true;
+  tree.walkTree((node) => {
+    if (node.kind === "merror") isValid = false;
+  });
+  return isValid ? tree : null;
 }

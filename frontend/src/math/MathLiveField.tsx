@@ -3,6 +3,7 @@ import "mathlive/fonts.css";
 import { useEffect, useRef } from "react";
 
 import { plainLatex } from "./plainLatex";
+import { speakPortuguese } from "./spokenEditor";
 
 MathfieldElement.fontsDirectory = null;
 MathfieldElement.soundsDirectory = null;
@@ -42,6 +43,7 @@ export default function MathLiveField(props: MathFieldProps) {
   const { value, onChange, label, invalid = false, onEnter, autoFocus, palette = false } = props;
   const host = useRef<HTMLDivElement>(null);
   const field = useRef<MathfieldElement | null>(null);
+  const voice = useRef<ReturnType<typeof speakPortuguese> | null>(null);
   const emit = useRef(onChange);
   const enter = useRef(onEnter);
   const focusFirst = useRef(autoFocus);
@@ -71,11 +73,13 @@ export default function MathLiveField(props: MathFieldProps) {
     const known = Object.entries(element.inlineShortcuts).filter(([typed]) => !UNWANTED.has(typed));
     element.inlineShortcuts = { ...Object.fromEntries(known), ...BRAZILIAN, ...INDEFINITE };
     field.current = element;
+    voice.current = speakPortuguese(element);
     if (focusFirst.current) element.focus();
     return () => {
       element.removeEventListener("input", handleInput);
       element.removeEventListener("focusin", placeKeyboard);
       element.removeEventListener("keydown", handleKey);
+      voice.current?.stop();
       element.remove();
       field.current = null;
     };
@@ -93,6 +97,8 @@ export default function MathLiveField(props: MathFieldProps) {
     field.current?.setAttribute("aria-label", label);
     field.current?.setAttribute("aria-invalid", String(invalid));
   }, [label, invalid]);
+
+  useEffect(() => voice.current?.update(label), [label, value]);
 
   return (
     <>
