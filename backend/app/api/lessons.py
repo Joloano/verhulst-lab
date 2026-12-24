@@ -1,4 +1,4 @@
-"""Aulas guiadas: ritmo da turma, respostas dos alunos e devolutivas do professor.
+"""Aulas guiadas: ritmo da turma em cada percurso, respostas dos alunos e devolutivas do professor.
 
 O conteúdo e a conferência das respostas ficam no cliente (`frontend/src/learn/`), porque as
 atividades são formativas: servem para orientar a aula, não para dar nota.
@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.api.deps import CurrentUser, Db
 from app.api.schemas import MAX_JSON_LENGTH, Out
 from app.core.errors import Forbidden, Invalid, NotFound
-from app.db.models import ActivityResponse, ClassroomMember, User
+from app.db.models import ActivityResponse, ClassroomMember, LessonPath, User
 from app.services.access import member_classroom, owned_classroom
 
 router = APIRouter(prefix="/classrooms/{classroom_id}/lessons", tags=["lessons"])
@@ -30,6 +30,7 @@ Step = Annotated[str, Path(pattern=r"^[a-z0-9-]{1,40}$")]
 
 
 class ReleaseIn(BaseModel):
+    path: LessonPath
     released: int = Field(ge=0, le=MAX_LESSONS)
 
 
@@ -49,6 +50,7 @@ class FeedbackIn(BaseModel):
 
 
 class ResponseOut(Out):
+    path: LessonPath
     lesson: int
     step: str
     answer: Any
@@ -66,7 +68,8 @@ class StudentResponseOut(ResponseOut):
 
 
 class LessonsOut(BaseModel):
-    released: int
+    # Quantas aulas de cada percurso estão abertas; o que não aparece está fechado.
+    released: dict[LessonPath, int]
     responses: list[ResponseOut]
 
 
@@ -76,7 +79,6 @@ class StudentName(Out):
 
 
 class OverviewOut(BaseModel):
-    released: int
     students: list[StudentName]
     responses: list[StudentResponseOut]
 
@@ -84,54 +86,76 @@ class OverviewOut(BaseModel):
 @router.get("")
 async def my_lessons(classroom_id: UUID, user: CurrentUser, db: Db) -> LessonsOut:
     classroom = await member_classroom(db, user, classroom_id)
-    query = select(ActivityResponse).where(
-        ActivityResponse.classroom_id == classroom_id, ActivityResponse.user_id == user.id
+    # A última é a mais recente: a tela abre no percurso dela.
+    query = (
+        select(ActivityResponse)
+        .where(ActivityResponse.classroom_id == classroom_id, ActivityResponse.user_id == user.id)
+        .order_by(ActivityResponse.updated_at)
     )
     responses = [ResponseOut.model_validate(r) for r in await db.scalars(query)]
-    return LessonsOut(released=classroom.released_lessons, responses=responses)
+    return LessonsOut.model_validate(
+        {"released": classroom.released_lessons, "responses": responses}
+    )
 
 
 @router.put("/release")
 async def release(classroom_id: UUID, payload: ReleaseIn, user: CurrentUser, db: Db) -> ReleaseIn:
     classroom = await owned_classroom(db, user, classroom_id)
-    classroom.released_lessons = payload.released
+    # Dois percursos liberados ao mesmo tempo não podem apagar um ao outro.
+    await db.refresh(classroom, ["released_lessons"], with_for_update=True)
+    classroom.released_lessons = {**classroom.released_lessons, payload.path: payload.released}
     await db.commit()
     return payload
 
 
-@router.get("/overview")
-async def overview(classroom_id: UUID, user: CurrentUser, db: Db) -> OverviewOut:
-    classroom = await owned_classroom(db, user, classroom_id)
+@router.get("/{path}/overview")
+async def overview(classroom_id: UUID, path: LessonPath, user: CurrentUser, db: Db) -> OverviewOut:
+    await owned_classroom(db, user, classroom_id)
     members = select(ClassroomMember.user_id).where(
         ClassroomMember.classroom_id == classroom_id, ClassroomMember.user_id != user.id
     )
     students = await db.scalars(select(User).where(User.id.in_(members)).order_by(User.name))
     responses = await db.scalars(
         select(ActivityResponse)
-        .where(ActivityResponse.classroom_id == classroom_id, ActivityResponse.user_id.in_(members))
+        .where(
+            ActivityResponse.classroom_id == classroom_id,
+            ActivityResponse.path == path,
+            ActivityResponse.user_id.in_(members),
+        )
         .order_by(ActivityResponse.updated_at)
     )
     return OverviewOut(
-        released=classroom.released_lessons,
         students=[StudentName.model_validate(s) for s in students],
         responses=[StudentResponseOut.model_validate(r) for r in responses],
     )
 
 
-@router.put("/{lesson}/{step}")
+@router.put("/{path}/{lesson}/{step}")
 async def answer(
-    classroom_id: UUID, lesson: Lesson, step: Step, payload: AnswerIn, user: CurrentUser, db: Db
+    classroom_id: UUID,
+    path: LessonPath,
+    lesson: Lesson,
+    step: Step,
+    payload: AnswerIn,
+    user: CurrentUser,
+    db: Db,
 ) -> ResponseOut:
     classroom = await member_classroom(db, user, classroom_id)
     if classroom.professor_id == user.id:
         raise Forbidden("As respostas do professor não são registradas.")
-    if lesson > classroom.released_lessons:
+    if lesson > classroom.released_lessons.get(path, 0):
         raise Forbidden("O professor ainda não liberou esta aula.")
     if len(json.dumps(payload.answer)) > MAX_JSON_LENGTH:
         raise Invalid("Resposta longa demais.")
 
-    key = {"classroom_id": classroom_id, "user_id": user.id, "lesson": lesson, "step": step}
-    blank = {
+    key = {
+        "classroom_id": classroom_id,
+        "user_id": user.id,
+        "path": path,
+        "lesson": lesson,
+        "step": step,
+    }
+    blank: dict[str, Any] = {
         "answer": None,
         "solved": False,
         "finished": False,
@@ -160,9 +184,10 @@ async def answer(
     return ResponseOut.model_validate(response)
 
 
-@router.put("/{lesson}/{step}/feedback/{student_id}")
+@router.put("/{path}/{lesson}/{step}/feedback/{student_id}")
 async def give_feedback(
     classroom_id: UUID,
+    path: LessonPath,
     lesson: Lesson,
     step: Step,
     student_id: UUID,
@@ -171,7 +196,7 @@ async def give_feedback(
     db: Db,
 ) -> ResponseOut:
     await owned_classroom(db, user, classroom_id)
-    response = await db.get(ActivityResponse, (classroom_id, student_id, lesson, step))
+    response = await db.get(ActivityResponse, (classroom_id, student_id, path, lesson, step))
     if response is None:
         raise NotFound("Este aluno ainda não respondeu.")
     response.feedback = payload.body or None

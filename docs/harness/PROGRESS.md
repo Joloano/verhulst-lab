@@ -172,6 +172,9 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | No modelo pronto de predador e presa, a constante é k, e não d | `dxy` ao lado de `dy/dt` confunde quem lê. Se a pessoa digita d, a conferência tenta as duas leituras |
 | 2026-12-24 | Em um sistema, o diagnóstico oculto aparece quando confere uma relação entre as funções | Raramente há fórmula para cada função, e sem isso ele só apareceria no fim do prazo |
 | 2026-12-24 | Laplace entra pela função degrau, e as exatas, pela forma dy/dx isolada | Avaliado: a transformada é um meio de resolver, e quem a usa confere a solução final. A curva implícita já é conferida como relação entre x e y |
+| 2026-12-24 | As aulas viram percursos, com ritmo por percurso em `released_lessons` (JSON) e o percurso na chave das respostas | O professor libera e acompanha cada um separadamente. O conteúdo continua só no cliente, e o servidor recusa um percurso que não conhece |
+| 2026-12-24 | A lista abre no percurso da última resposta, e os demais ficam em abas | O aluno continua de onde parou com um clique, e mais de um percurso aparece desde o começo |
+| 2026-12-24 | O decaimento começa com um jogo de dados | A chance constante de cada átomo explica por que some uma fração, e não uma quantidade fixa. Os lançamentos da turma, juntos, mostram a regra aparecer do acaso |
 
 ## Ainda não verificado
 

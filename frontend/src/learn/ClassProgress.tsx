@@ -10,12 +10,12 @@ import { FormError, inputClass } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { notify } from "../ui/toast";
+import { axesOf, MODEL_POINTS } from "./activities";
 import { Chart } from "./Chart";
-import { lakeSolution } from "./check";
-import { LESSONS } from "./content";
+import { DiceChart } from "./ExperimentActivity";
 import { finishedSteps, type StepSummary, summarizeStep } from "./overview";
-import { readDrawing, readText, SKETCH, SKETCH_TIMES } from "./sketch";
-import type { Lesson } from "./types";
+import { readDrawing, readText, readThrows, timesOf } from "./sketch";
+import type { Lesson, LessonPath, PredictionSpace } from "./types";
 
 function FeedbackForm(props: {
   classroomId: string;
@@ -60,24 +60,24 @@ function FeedbackForm(props: {
   );
 }
 
-function SketchWall({ responses }: { responses: StudentResponse[] }) {
+function SketchWall(props: { responses: StudentResponse[]; space: PredictionSpace }) {
+  const { responses, space } = props;
   const drawings = responses
     .map((response) => readDrawing(response.answer))
     .filter((drawing) => drawing !== null);
   const [model, setModel] = useState(false);
   if (drawings.length === 0) return null;
+  const times = timesOf(space);
+  const fine = Array.from({ length: MODEL_POINTS + 1 }, (_, i) => (i * space.tMax) / MODEL_POINTS);
   return (
     <div className="mt-3 max-w-2xl">
       <Chart
         label={`Previsões da turma: ${drawings.length}`}
-        xMax={SKETCH.tMax}
-        yMax={SKETCH.yMax}
-        xLabel="anos"
-        yLabel="mil peixes"
+        {...axesOf(space)}
         legend={false}
         lines={[
           ...drawings.map((y, i) => ({
-            t: SKETCH_TIMES,
+            t: times,
             y,
             color: "color-mix(in srgb, var(--curve-euler) 60%, transparent)",
             label: `Previsão ${i + 1}`,
@@ -85,10 +85,10 @@ function SketchWall({ responses }: { responses: StudentResponse[] }) {
           ...(model
             ? [
                 {
-                  t: SKETCH_TIMES,
-                  y: SKETCH_TIMES.map(lakeSolution),
+                  t: fine,
+                  y: fine.map(space.model.f),
                   color: "var(--curve-rk4)",
-                  label: "Modelo",
+                  label: space.model.label,
                 },
               ]
             : []),
@@ -101,8 +101,22 @@ function SketchWall({ responses }: { responses: StudentResponse[] }) {
   );
 }
 
+/** Os lançamentos de todos: um a um, o acaso; na média, a regra. */
+function DiceWall({ responses }: { responses: StudentResponse[] }) {
+  const series = responses
+    .map((response) => readThrows(response.answer))
+    .filter((left) => left !== null);
+  if (series.length === 0) return null;
+  return (
+    <div className="mt-3 max-w-2xl">
+      <DiceChart series={series} label={`Lançamentos da turma: ${series.length}`} />
+    </div>
+  );
+}
+
 interface PanelProps {
   classroomId: string;
+  space: PredictionSpace;
   number: number;
   total: number;
   summary: StepSummary;
@@ -110,10 +124,12 @@ interface PanelProps {
   onChanged: () => void;
 }
 
-function StepPanel({ classroomId, number, total, summary, nameOf, onChanged }: PanelProps) {
+function StepPanel(props: PanelProps) {
+  const { classroomId, space, number, total, summary, nameOf, onChanged } = props;
   const { step, responses, finished, solved, firstTry, withHints, wrong } = summary;
   const isText = step.kind === "open" || step.kind === "compare";
-  const graded = !isText && step.kind !== "sketch";
+  const isDice = step.kind === "experiment" && step.experiment === "dice";
+  const graded = !isText && !isDice && step.kind !== "sketch";
   return (
     <li className="border-b border-border px-4 py-4 last:border-b-0">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -158,7 +174,8 @@ function StepPanel({ classroomId, number, total, summary, nameOf, onChanged }: P
           </ul>
         </div>
       )}
-      {step.kind === "sketch" && <SketchWall responses={responses} />}
+      {step.kind === "sketch" && <SketchWall responses={responses} space={space} />}
+      {isDice && <DiceWall responses={responses} />}
       {isText && (
         <ul className="mt-2 space-y-3">
           {responses.map((response) => (
@@ -181,10 +198,12 @@ function StepPanel({ classroomId, number, total, summary, nameOf, onChanged }: P
 }
 
 function ProgressTable({
+  lessons,
   overview,
   nameOf,
   onLesson,
 }: {
+  lessons: readonly Lesson[];
   overview: Overview;
   nameOf: (id: string) => string;
   onLesson: (lesson: Lesson) => void;
@@ -197,7 +216,7 @@ function ProgressTable({
             <th scope="col" className="px-4 py-2 text-left font-medium">
               Aluno
             </th>
-            {LESSONS.map((lesson) => (
+            {lessons.map((lesson) => (
               <th key={lesson.number} scope="col" className="px-1 py-2 text-center">
                 <button
                   type="button"
@@ -217,7 +236,7 @@ function ProgressTable({
               <th scope="row" className="px-4 py-2 text-left font-normal whitespace-nowrap">
                 {nameOf(student.id)}
               </th>
-              {LESSONS.map((lesson) => {
+              {lessons.map((lesson) => {
                 const done = finishedSteps(overview, lesson, student.id);
                 const all = done === lesson.steps.length;
                 return (
@@ -239,18 +258,19 @@ function ProgressTable({
 
 interface Props {
   classroom: Classroom;
+  path: LessonPath;
   initialLesson: number;
   onBack: () => void;
 }
 
 /** O que a turma pensou, para o professor preparar a discussão. */
-export function ClassProgress({ classroom, initialLesson, onBack }: Props) {
-  const { data, error, loading, reload } = useResource(`overview:${classroom.id}`, () =>
-    fetchOverview(classroom.id),
+export function ClassProgress({ classroom, path, initialLesson, onBack }: Props) {
+  const { data, error, loading, reload } = useResource(`overview:${classroom.id}:${path.id}`, () =>
+    fetchOverview(classroom.id, path.id),
   );
   const [number, setNumber] = useState(initialLesson);
   const [showNames, setShowNames] = useState(false);
-  const lesson = LESSONS.find((l) => l.number === number) ?? LESSONS[0];
+  const lesson = path.lessons.find((l) => l.number === number) ?? path.lessons[0];
 
   if (loading) return <Loading label="Reunindo as respostas…" />;
   if (error || !data || !lesson) return <LoadError message={error ?? "Falha"} onRetry={reload} />;
@@ -267,7 +287,10 @@ export function ClassProgress({ classroom, initialLesson, onBack }: Props) {
           <ArrowLeft size={14} aria-hidden="true" />
           Todas as aulas
         </Button>
-        <h2 className="text-lg font-semibold">Como a turma está pensando</h2>
+        <h2 className="text-lg font-semibold">
+          Como a turma está pensando
+          <span className="block text-sm font-normal text-muted">{path.name}</span>
+        </h2>
         <label className="ml-auto flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -296,7 +319,12 @@ export function ClassProgress({ classroom, initialLesson, onBack }: Props) {
       ) : (
         <>
           <section aria-label="Progresso da turma" className="border border-border bg-surface">
-            <ProgressTable overview={data} nameOf={nameOf} onLesson={(l) => setNumber(l.number)} />
+            <ProgressTable
+              lessons={path.lessons}
+              overview={data}
+              nameOf={nameOf}
+              onLesson={(l) => setNumber(l.number)}
+            />
           </section>
           <section
             aria-label={`Respostas da aula ${lesson.number}`}
@@ -310,7 +338,7 @@ export function ClassProgress({ classroom, initialLesson, onBack }: Props) {
                 onChange={(event) => setNumber(Number(event.target.value))}
                 className="h-9 max-w-full rounded border border-control bg-surface px-2 text-sm"
               >
-                {LESSONS.map((l) => (
+                {path.lessons.map((l) => (
                   <option key={l.number} value={l.number}>
                     Aula {l.number}: {l.title}
                   </option>
@@ -322,6 +350,7 @@ export function ClassProgress({ classroom, initialLesson, onBack }: Props) {
                 <StepPanel
                   key={`${lesson.number}/${step.id}`}
                   classroomId={classroom.id}
+                  space={path.prediction}
                   number={i + 1}
                   total={data.students.length}
                   summary={summarizeStep(data, lesson, step)}

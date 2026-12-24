@@ -1,7 +1,7 @@
 # AGENTS.md — Verhulst Lab
 
 ## 1. Missão do Sistema
-Verhulst Lab é um ambiente colaborativo para estudar equações diferenciais a partir da resolução de problemas, para professores e estudantes. O percurso guiado usa a equação logística; os demais recursos valem para equações de primeira e segunda ordem, calor em uma barra e corda vibrante.
+Verhulst Lab é um ambiente colaborativo para estudar equações diferenciais a partir da resolução de problemas, para professores e estudantes. Há percursos guiados da equação logística, do decaimento e de massa e mola; os demais recursos valem para equações de primeira e segunda ordem, sistemas de duas equações, calor em uma barra e corda vibrante.
 Fluxos críticos:
 1. Professor abre uma rodada com problemas e prazo; os alunos resolvem em sigilo, tiram dúvidas em particular e, depois do prazo, apresentam as soluções à turma.
 2. Professor cria turma, publica exercícios (texto, PDF ou foto) e acompanha envios.

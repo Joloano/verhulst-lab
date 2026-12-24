@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { PRESETS } from "../lab/presets";
-import { LESSONS } from "../learn/content";
+import { PATHS } from "../learn/paths";
 import { PROBLEMS } from "../problems/catalog";
 import { describeMath } from "./speech";
 
@@ -97,7 +97,7 @@ describe("fórmula em palavras", () => {
 
   it("não deixa comando nem símbolo solto nas fórmulas do sistema", () => {
     // No JSON, cada barra do LaTeX aparece dobrada.
-    const texts = JSON.stringify([PRESETS.map(({ latex }) => `$${latex}$`), PROBLEMS, LESSONS]);
+    const texts = JSON.stringify([PRESETS.map(({ latex }) => `$${latex}$`), PROBLEMS, PATHS]);
     const formulas = [...texts.matchAll(/\$\$?([^$]+)\$\$?/g)].map(
       ([, escaped = ""]) => JSON.parse(`"${escaped}"`) as string,
     );

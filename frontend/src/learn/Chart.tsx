@@ -11,12 +11,16 @@ export interface Line {
   y: number[];
   color: string;
   dashed?: boolean;
+  /** Uma de muitas linhas do mesmo tipo: mais fina e sem entrada na legenda. */
+  isMinor?: boolean;
   label: string;
 }
 
 interface Props {
   label: string;
   xMax: number;
+  /** Zero, salvo quando o que se mede pode ser negativo. */
+  yMin?: number;
   yMax: number;
   xLabel: string;
   yLabel: string;
@@ -31,25 +35,31 @@ interface Props {
 }
 
 /** Posição do ponteiro em unidades dos eixos, ou `null` fora da área do gráfico. */
-export function locate(event: PointerEvent<SVGSVGElement>, xMax: number, yMax: number) {
+export function locate(
+  event: PointerEvent<SVGSVGElement>,
+  { xMax, yMin = 0, yMax }: Pick<Props, "xMax" | "yMin" | "yMax">,
+) {
   const box = event.currentTarget.getBoundingClientRect();
   const x = ((event.clientX - box.left) / box.width) * WIDTH;
   const y = ((event.clientY - box.top) / box.height) * HEIGHT;
   const t = ((x - AREA.left) / (WIDTH - AREA.left - AREA.right)) * xMax;
-  const value = ((HEIGHT - AREA.bottom - y) / (HEIGHT - AREA.top - AREA.bottom)) * yMax;
+  const part = (HEIGHT - AREA.bottom - y) / (HEIGHT - AREA.top - AREA.bottom);
+  const value = yMin + part * (yMax - yMin);
   if (t < -xMax * 0.03 || t > xMax * 1.03) return null;
-  return { t: Math.min(xMax, Math.max(0, t)), y: Math.min(yMax, Math.max(0, value)) };
+  return { t: Math.min(xMax, Math.max(0, t)), y: Math.min(yMax, Math.max(yMin, value)) };
 }
 
 /** Gráfico leve em SVG para as atividades; o Estúdio usa o Plotly. */
 export function Chart(props: Props) {
-  const { xMax, yMax, lines = [], points = [], legend = true } = props;
+  const { xMax, yMin = 0, yMax, lines = [], points = [], legend = true } = props;
   const x = (t: number) => AREA.left + (t / xMax) * (WIDTH - AREA.left - AREA.right);
   const y = (v: number) =>
     HEIGHT -
     AREA.bottom -
-    (Math.min(yMax, Math.max(0, v)) / yMax) * (HEIGHT - AREA.top - AREA.bottom);
+    ((Math.min(yMax, Math.max(yMin, v)) - yMin) / (yMax - yMin)) *
+      (HEIGHT - AREA.top - AREA.bottom);
   const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const heightAt = (part: number) => yMin + part * (yMax - yMin);
   return (
     <figure>
       <svg
@@ -66,11 +76,11 @@ export function Chart(props: Props) {
         {ticks.map((part) => (
           <g key={part} fontSize="13" fill="var(--muted)">
             <path
-              d={`M${AREA.left} ${y(part * yMax)}H${WIDTH - AREA.right}`}
-              stroke="var(--border)"
+              d={`M${AREA.left} ${y(heightAt(part))}H${WIDTH - AREA.right}`}
+              stroke={yMin < 0 && heightAt(part) === 0 ? "var(--muted)" : "var(--border)"}
             />
-            <text x={AREA.left - 8} y={y(part * yMax) + 4} textAnchor="end">
-              {formatNumber(part * yMax)}
+            <text x={AREA.left - 8} y={y(heightAt(part)) + 4} textAnchor="end">
+              {formatNumber(heightAt(part))}
             </text>
             <text x={x(part * xMax)} y={HEIGHT - AREA.bottom + 18} textAnchor="middle">
               {formatNumber(part * xMax)}
@@ -98,7 +108,7 @@ export function Chart(props: Props) {
               .join(" ")}
             fill="none"
             stroke={line.color}
-            strokeWidth="3"
+            strokeWidth={line.isMinor ? 1.5 : 3}
             strokeLinejoin="round"
             strokeDasharray={line.dashed ? "7 6" : undefined}
           />
@@ -118,16 +128,18 @@ export function Chart(props: Props) {
       </svg>
       {legend && lines.length > 0 && (
         <figcaption className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
-          {lines.map((line) => (
-            <span key={line.label} className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="w-6 border-t-[3px]"
-                style={{ borderColor: line.color, borderStyle: line.dashed ? "dashed" : "solid" }}
-              />
-              {line.label}
-            </span>
-          ))}
+          {lines
+            .filter((line) => !line.isMinor)
+            .map((line) => (
+              <span key={line.label} className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="w-6 border-t-[3px]"
+                  style={{ borderColor: line.color, borderStyle: line.dashed ? "dashed" : "solid" }}
+                />
+                {line.label}
+              </span>
+            ))}
         </figcaption>
       )}
     </figure>

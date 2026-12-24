@@ -2,16 +2,24 @@ import { ChartColumn, Lock, LockOpen } from "lucide-react";
 import { useState } from "react";
 
 import type { Classroom, User } from "../api/classrooms";
-import { fetchLessons, releaseLessons, type StepResponse } from "../api/lessons";
+import {
+  fetchLessons,
+  type PathId,
+  type Released,
+  releaseLessons,
+  type StepResponse,
+} from "../api/lessons";
 import { useReadOnly } from "../classroom/readOnly";
 import { Button } from "../ui/Button";
 import { FormError } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
+import { Tabs } from "../ui/Tabs";
 import { notify } from "../ui/toast";
 import { ClassProgress } from "./ClassProgress";
-import { LESSONS } from "./content";
 import { LessonView, stepKey } from "./LessonView";
+import { PATHS } from "./paths";
+import type { LessonPath } from "./types";
 
 type Screen =
   { type: "list" } | { type: "lesson"; number: number } | { type: "progress"; number: number };
@@ -22,7 +30,7 @@ interface Props {
   onOpenStudio: () => void;
 }
 
-/** Percurso guiado: do problema do lago à equação logística. */
+/** Percursos guiados. Em cada um, o professor abre as aulas no ritmo da turma. */
 export function Lessons({ user, classroom, onOpenStudio }: Props) {
   const isTeacher = classroom.professor.id === user.id;
   const readOnly = useReadOnly();
@@ -30,48 +38,77 @@ export function Lessons({ user, classroom, onOpenStudio }: Props) {
     fetchLessons(classroom.id),
   );
   const [screen, setScreen] = useState<Screen>({ type: "list" });
+  const [chosen, setChosen] = useState<PathId | null>(null);
   const [updates, setUpdates] = useState<Record<string, StepResponse>>({});
-  const [releasedNow, setReleasedNow] = useState<number | null>(null);
+  const [releasedNow, setReleasedNow] = useState<Released>({});
   const action = useAction();
 
   if (loading) return <Loading label="Carregando aulas…" />;
   if (error || !data) return <LoadError message={error ?? "Falha"} onRetry={reload} />;
 
-  const released = releasedNow ?? data.released;
   const responses = [
-    ...data.responses.filter((r) => !(stepKey(r.lesson, r.step) in updates)),
+    ...data.responses.filter((r) => !(stepKey(r) in updates)),
     ...Object.values(updates),
   ];
-  const doneIn = (number: number) =>
-    responses.filter((r) => r.lesson === number && r.finished).length;
-  const backToList = () => setScreen({ type: "list" });
+  const releasedIn = ({ id }: LessonPath) => releasedNow[id] ?? data.released[id] ?? 0;
+  const doneIn = ({ id }: LessonPath, number: number) =>
+    responses.filter((r) => r.path === id && r.lesson === number && r.finished).length;
+  const pendingIn = (path: LessonPath) =>
+    path.lessons.find(
+      (l) => l.number <= releasedIn(path) && doneIn(path, l.number) < l.steps.length,
+    );
 
-  function setPace(next: number) {
+  // Sem escolha, abre onde há o que fazer: no percurso da última resposta ou no primeiro aberto.
+  const waiting = PATHS.filter(pendingIn);
+  const last = responses.findLast((r) => waiting.some(({ id }) => id === r.path));
+  const current = waiting.find(({ id }) => id === last?.path) ?? waiting[0] ?? PATHS[0];
+  const path = PATHS.find(({ id }) => id === chosen) ?? current;
+  if (!path) return null;
+  const { lessons } = path;
+  const released = releasedIn(path);
+
+  const backToList = () => setScreen({ type: "list" });
+  function show(next: Screen) {
+    // Terminar a aula muda o que há para fazer, e a lista não pode trocar de percurso sozinha.
+    if (path) setChosen(path.id);
+    setScreen(next);
+  }
+
+  function setPace({ id, name }: LessonPath, next: number) {
     void action.run(async () => {
-      await releaseLessons(classroom.id, next);
-      setReleasedNow(next);
-      notify(next > released ? `Aula ${next} aberta para a turma.` : `Aula ${released} fechada.`);
+      await releaseLessons(classroom.id, id, next);
+      setReleasedNow((now) => ({ ...now, [id]: next }));
+      setChosen(id);
+      notify(
+        next > released
+          ? `${name}: aula ${next} aberta para a turma.`
+          : `${name}: aula ${released} fechada.`,
+      );
     });
   }
 
   if (screen.type === "progress") {
     return (
-      <ClassProgress classroom={classroom} initialLesson={screen.number} onBack={backToList} />
+      <ClassProgress
+        classroom={classroom}
+        path={path}
+        initialLesson={screen.number}
+        onBack={backToList}
+      />
     );
   }
-  const open = screen.type === "lesson" && LESSONS.find((l) => l.number === screen.number);
+  const open = screen.type === "lesson" && lessons.find((l) => l.number === screen.number);
   if (open) {
-    const following = LESSONS.find((l) => l.number === open.number + 1);
+    const following = lessons.find((l) => l.number === open.number + 1);
     return (
       <LessonView
-        key={open.number}
+        key={`${path.id}/${open.number}`}
         classroomId={classroom.id}
+        path={path}
         lesson={open}
         isTeacher={isTeacher}
-        responses={responses}
-        onResponse={(r) =>
-          setUpdates((current) => ({ ...current, [stepKey(r.lesson, r.step)]: r }))
-        }
+        responses={responses.filter((r) => r.path === path.id)}
+        onResponse={(r) => setUpdates((now) => ({ ...now, [stepKey(r)]: r }))}
         onBack={backToList}
         next={
           following === undefined ? (
@@ -81,7 +118,7 @@ export function Lessons({ user, classroom, onOpenStudio }: Props) {
           ) : following.number <= released ? (
             <Button
               variant="primary"
-              onClick={() => setScreen({ type: "lesson", number: following.number })}
+              onClick={() => show({ type: "lesson", number: following.number })}
             >
               Ir para a aula {following.number}
             </Button>
@@ -93,31 +130,50 @@ export function Lessons({ user, classroom, onOpenStudio }: Props) {
     );
   }
 
-  const nextLesson = LESSONS.find((l) => l.number <= released && doneIn(l.number) < l.steps.length);
+  const nextLesson = pendingIn(path);
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-3 lg:p-4">
-      <header className="border border-border bg-surface p-4 sm:p-5">
-        <h2 className="text-xl font-semibold">Do problema à equação logística</h2>
-        <p className="mt-1 text-sm text-muted">
-          {isTeacher
-            ? "Oito aulas em que a turma constrói a equação a partir de um problema. Você abre uma de cada vez e acompanha como cada um está pensando."
-            : "Um lago, 10 mil peixes e uma pergunta. A cada aula você prevê, testa e corrige as suas ideias."}
-        </p>
-        {isTeacher && (
-          <Button
-            className="mt-3"
-            onClick={() => setScreen({ type: "progress", number: Math.max(1, released) })}
-          >
-            <ChartColumn size={16} aria-hidden="true" />
-            Ver como a turma está pensando
-          </Button>
-        )}
-        <FormError message={action.error} />
+      <header className="border border-border bg-surface">
+        <div className="border-b border-border px-1 sm:px-2">
+          <Tabs
+            label="Percursos"
+            options={PATHS.map((option) => ({
+              id: option.id,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  {option.name}{" "}
+                  {releasedIn(option) === 0 && (
+                    <>
+                      <Lock size={14} aria-hidden="true" />
+                      <span className="sr-only">(fechado)</span>
+                    </>
+                  )}
+                </span>
+              ),
+            }))}
+            value={path.id}
+            onChange={setChosen}
+          />
+        </div>
+        <div className="p-4 sm:p-5">
+          <h2 className="text-xl font-semibold">{path.title}</h2>
+          <p className="mt-1 text-sm text-muted">{isTeacher ? path.overview : path.invitation}</p>
+          {isTeacher && (
+            <Button
+              className="mt-3"
+              onClick={() => show({ type: "progress", number: Math.max(1, released) })}
+            >
+              <ChartColumn size={16} aria-hidden="true" />
+              Ver como a turma está pensando
+            </Button>
+          )}
+          <FormError message={action.error} />
+        </div>
       </header>
-      <ol className="border border-border bg-surface">
-        {LESSONS.map((lesson) => {
+      <ol aria-label={`Aulas de ${path.name}`} className="border border-border bg-surface">
+        {lessons.map((lesson) => {
           const isOpen = lesson.number <= released;
-          const done = doneIn(lesson.number);
+          const done = doneIn(path, lesson.number);
           const complete = done === lesson.steps.length;
           return (
             <li
@@ -145,21 +201,21 @@ export function Lessons({ user, classroom, onOpenStudio }: Props) {
                     <Button
                       variant="primary"
                       disabled={action.pending}
-                      onClick={() => setPace(lesson.number)}
+                      onClick={() => setPace(path, lesson.number)}
                     >
                       <LockOpen size={16} aria-hidden="true" />
                       Abrir para a turma
                     </Button>
                   )}
                   {!readOnly && lesson.number === released && (
-                    <Button disabled={action.pending} onClick={() => setPace(released - 1)}>
+                    <Button disabled={action.pending} onClick={() => setPace(path, released - 1)}>
                       <Lock size={16} aria-hidden="true" />
                       Fechar
                     </Button>
                   )}
                   <Button
                     aria-label={`Preparar aula ${lesson.number}`}
-                    onClick={() => setScreen({ type: "lesson", number: lesson.number })}
+                    onClick={() => show({ type: "lesson", number: lesson.number })}
                   >
                     Preparar aula
                   </Button>
@@ -168,7 +224,7 @@ export function Lessons({ user, classroom, onOpenStudio }: Props) {
                 <Button
                   variant={lesson === nextLesson ? "primary" : "secondary"}
                   aria-label={`${complete ? "Rever" : done > 0 ? "Continuar" : "Começar"} a aula ${lesson.number}`}
-                  onClick={() => setScreen({ type: "lesson", number: lesson.number })}
+                  onClick={() => show({ type: "lesson", number: lesson.number })}
                 >
                   {complete ? "Rever" : done > 0 ? "Continuar" : "Começar"}
                 </Button>

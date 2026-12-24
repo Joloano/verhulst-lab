@@ -48,11 +48,13 @@ Cada um traz gabarito e leitura indicada, só para o professor. A equação tamb
 
 ## O que mais dá para fazer
 
-### Aprender com oito aulas guiadas
+### Aprender com aulas guiadas
 
-Um percurso completo sobre a equação logística, do lago com 10 mil peixes à decisão de quanto pescar. Cada erro previsível tem o seu próprio retorno, há dicas graduais, e ninguém fica preso. O que o aluno descobre vai sendo anotado no quadro ao lado.
+São três percursos, e cada um parte de um problema: quantos peixes haverá em um lago, quanto resta do césio de Goiânia, como medir a massa de quem flutua no espaço. Cada erro previsível tem o seu próprio retorno, há dicas graduais, e ninguém fica preso. O que o aluno descobre vai sendo anotado no quadro ao lado.
 
 ![Etapa de uma aula, com o quadro de anotações ao lado](docs/images/aula.png)
+
+O percurso principal é o da **equação logística**, em oito aulas:
 
 | Aula | Pergunta | O que se constrói |
 | --- | --- | --- |
@@ -65,9 +67,20 @@ Um percurso completo sobre a equação logística, do lago com 10 mil peixes à 
 | 7 | E quando não há fórmula? | Método de Euler e seus limites |
 | 8 | Qual é o seu problema? | Formulação de um problema próprio |
 
+Os outros dois têm três aulas e não dependem dele, então cabem na ordem da sua disciplina:
+
+| Percurso | Aula | Pergunta | O que se constrói |
+| --- | --- | --- | --- |
+| Decaimento | 1 | Quanto césio ainda resta? | Equação do decaimento, a partir de um jogo de dados |
+| | 2 | O que é meia-vida? | Separação de variáveis |
+| | 3 | Que idade tem este carvão? | Datação por carbono-14, com margem de erro |
+| Massa e mola | 1 | Como pesar quem flutua? | Equação de segunda ordem, com as leis de Hooke e de Newton |
+| | 2 | Como um tempo revela uma massa? | Solução por tentativa, período e frequência |
+| | 3 | Por que o carro não pode balançar? | Equação característica e amortecimento |
+
 ### Acompanhar a turma
 
-O professor recebe um roteiro por aula, abre uma de cada vez e vê as previsões sobrepostas, os erros mais comuns e as respostas abertas, com espaço para devolutivas. Os nomes ficam ocultos por padrão, para projetar e discutir.
+Em cada percurso, o professor recebe um roteiro por aula, abre uma de cada vez e vê as previsões sobrepostas, os erros mais comuns e as respostas abertas, com espaço para devolutivas. Os nomes ficam ocultos por padrão, para projetar e discutir.
 
 ![Painel com o progresso e as previsões da turma](docs/images/turma.png)
 

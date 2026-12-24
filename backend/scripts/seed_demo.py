@@ -24,6 +24,7 @@ from app.db.models import (
     ActivityResponse,
     Classroom,
     Exercise,
+    LessonPath,
     OwnerType,
     Role,
     Round,
@@ -94,6 +95,7 @@ def lesson_responses(classroom: Classroom, ana: User, bruno: User) -> list[Activ
         return ActivityResponse(
             classroom_id=classroom.id,
             user_id=user.id,
+            path=LessonPath.LOGISTIC,
             lesson=1,
             step=step,
             answer=answer,

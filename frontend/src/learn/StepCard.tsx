@@ -9,14 +9,14 @@ import {
   ChoiceActivity,
   CompareActivity,
   EquationActivity,
-  ExperimentActivity,
   NumberActivity,
   OpenActivity,
   SketchActivity,
 } from "./activities";
 import type { Verdict } from "./check";
+import { ExperimentActivity } from "./ExperimentActivity";
 import { readDrawing, readText } from "./sketch";
-import type { Step } from "./types";
+import type { PredictionSpace, Step } from "./types";
 
 /** Depois disto, quem travou pode ver a explicação e seguir. */
 const ATTEMPTS_BEFORE_HELP = 2;
@@ -25,6 +25,8 @@ interface Props {
   step: Step;
   number: number;
   response: StepResponse | undefined;
+  /** Onde as previsões do percurso são desenhadas. */
+  space: PredictionSpace;
   /** Previsão da primeira aula, usada na comparação. */
   drawing: number[] | null;
   onAnswer: (draft: AnswerDraft) => void;
@@ -33,7 +35,11 @@ interface Props {
 /** O que a pessoa respondeu, para rever uma etapa já concluída. */
 function Answered({ step, response }: { step: Step; response: StepResponse }) {
   const { answer } = response;
-  if (step.kind === "sketch") return <PredictionSummary answer={answer} />;
+  if (step.kind === "sketch") {
+    return readDrawing(answer) ? (
+      <p className="text-sm text-muted">Previsão guardada. Ela volta na aula {step.comparedIn}.</p>
+    ) : null;
+  }
   if (step.kind === "open" || step.kind === "compare") {
     return (
       <blockquote className="border-l-4 border-border pl-3 text-sm whitespace-pre-wrap">
@@ -44,18 +50,15 @@ function Answered({ step, response }: { step: Step; response: StepResponse }) {
   return null;
 }
 
-function PredictionSummary({ answer }: { answer: unknown }) {
-  return readDrawing(answer) ? (
-    <p className="text-sm text-muted">Previsão guardada. Ela volta na aula 3.</p>
-  ) : null;
-}
-
 function Activity({
   step,
   response,
+  space,
   drawing,
   onAttempt,
-}: Pick<Props, "step" | "response" | "drawing"> & { onAttempt: (attempt: Attempt) => void }) {
+}: Pick<Props, "step" | "response" | "space" | "drawing"> & {
+  onAttempt: (attempt: Attempt) => void;
+}) {
   const previous = response?.answer;
   switch (step.kind) {
     case "choice":
@@ -65,10 +68,16 @@ function Activity({
     case "equation":
       return <EquationActivity step={step} previous={previous} onAttempt={onAttempt} />;
     case "sketch":
-      return <SketchActivity step={step} previous={previous} onAttempt={onAttempt} />;
+      return <SketchActivity step={step} space={space} previous={previous} onAttempt={onAttempt} />;
     case "compare":
       return (
-        <CompareActivity step={step} previous={previous} drawing={drawing} onAttempt={onAttempt} />
+        <CompareActivity
+          step={step}
+          space={space}
+          previous={previous}
+          drawing={drawing}
+          onAttempt={onAttempt}
+        />
       );
     case "open":
       return <OpenActivity step={step} previous={previous} onAttempt={onAttempt} />;
@@ -77,7 +86,7 @@ function Activity({
   }
 }
 
-export function StepCard({ step, number, response, drawing, onAnswer }: Props) {
+export function StepCard({ step, number, response, space, drawing, onAnswer }: Props) {
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [hints, setHints] = useState(response?.hints_used ?? 0);
   const [misses, setMisses] = useState(response?.solved ? 0 : (response?.attempts ?? 0));
@@ -116,6 +125,7 @@ export function StepCard({ step, number, response, drawing, onAnswer }: Props) {
   }
 
   const isText = step.kind === "open" || step.kind === "compare" || step.kind === "sketch";
+  const isExperiment = step.kind === "experiment";
   return (
     <section
       aria-label={`Etapa ${number}: ${step.title}`}
@@ -131,12 +141,18 @@ export function StepCard({ step, number, response, drawing, onAnswer }: Props) {
 
       {(!finished || redoing) && (
         <div className="mt-2">
-          <Activity step={step} response={response} drawing={drawing} onAttempt={attempt} />
+          <Activity
+            step={step}
+            response={response}
+            space={space}
+            drawing={drawing}
+            onAttempt={attempt}
+          />
         </div>
       )}
 
       <div ref={feedback} aria-live="polite" className="scroll-mb-4">
-        {verdict && !finished && (
+        {verdict && (!finished || redoing) && (
           <div className="mt-3 border-l-4 border-curve-euler bg-surface-muted px-3 py-1">
             <Markdown source={verdict.feedback} />
           </div>
@@ -180,6 +196,19 @@ export function StepCard({ step, number, response, drawing, onAnswer }: Props) {
       {finished && isText && !redoing && (
         <Button size="sm" className="mt-3" onClick={() => setRedoing(true)}>
           {step.kind === "sketch" ? "Refazer previsão" : "Editar resposta"}
+        </Button>
+      )}
+      {finished && isExperiment && (
+        // As etapas seguintes pedem para comparar com o que se viu aqui.
+        <Button
+          size="sm"
+          className="mt-3"
+          onClick={() => {
+            setVerdict(null);
+            setRedoing(!redoing);
+          }}
+        >
+          {redoing ? "Fechar o experimento" : "Experimentar de novo"}
         </Button>
       )}
       {response?.feedback && (
