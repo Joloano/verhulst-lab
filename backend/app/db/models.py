@@ -261,6 +261,8 @@ class SavedGraph(Identified, Base):
     view_config_json: Mapped[dict[str, Any]] = mapped_column(JSONB)
     snapshot_storage_key: Mapped[str] = mapped_column(Text)
     title: Mapped[str] = mapped_column(String(160))
+    # Só o autor e o professor o veem: nasceu de algo que a turma não via e que foi excluído.
+    private: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
     exercise: Mapped[Exercise | None] = relationship(lazy="joined")

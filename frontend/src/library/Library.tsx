@@ -157,6 +157,7 @@ export function Library({ user, classroom, onOpenInStudio }: Props) {
               <h2 className="truncate font-medium">{graph.title}</h2>
               <p className="text-xs text-muted">
                 {graph.author.name}, <span className="num">{formatDate(graph.created_at)}</span>
+                {graph.private && " (privado)"}
               </p>
               <MathView latex={graph.confirmed_latex} display />
               <p className="text-xs text-muted">

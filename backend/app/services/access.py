@@ -36,6 +36,14 @@ async def owned_classroom(db: AsyncSession, user: User, classroom_id: UUID) -> C
     return classroom
 
 
+async def check_author_or_professor(
+    db: AsyncSession, user: User, author_id: UUID, classroom_id: UUID
+) -> None:
+    classroom = await member_classroom(db, user, classroom_id)
+    if user.id not in (author_id, classroom.professor_id):
+        raise Forbidden("Só quem publicou ou o professor da turma pode excluir.")
+
+
 async def conversation_student(
     db: AsyncSession, user: User, classroom_id: UUID, student_id: UUID
 ) -> User:
@@ -106,10 +114,13 @@ def visible_graphs(user: User, classroom: Classroom) -> ColumnElement[bool]:
     in_classroom = SavedGraph.classroom_id == classroom.id
     if classroom.professor_id == user.id:
         return in_classroom
-    return in_classroom & or_(
+    released = or_(
         SavedGraph.exercise_id.is_(None),
         SavedGraph.exercise_id.not_in(sealed_exercises()),
-        SavedGraph.author_id.in_([user.id, classroom.professor_id]),
+        SavedGraph.author_id == classroom.professor_id,
+    )
+    return in_classroom & or_(
+        SavedGraph.author_id == user.id, released & SavedGraph.private.is_(False)
     )
 
 

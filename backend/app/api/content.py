@@ -24,7 +24,8 @@ from app.api.schemas import (
     json_object,
     submission_out,
 )
-from app.core.errors import Invalid
+from app.core.audit import audit
+from app.core.errors import Invalid, NotFound
 from app.db.models import (
     Comment,
     Exercise,
@@ -34,6 +35,7 @@ from app.db.models import (
     Visibility,
 )
 from app.services.access import (
+    check_author_or_professor,
     check_exercise_in_classroom,
     check_round_in_classroom,
     member_classroom,
@@ -45,6 +47,8 @@ from app.services.access import (
 from app.services.attachments import attachments_by_owner, commit_with_file
 from app.services.feed import comment_counts
 from app.services.math_parser import MathParseError, parse_equation
+from app.services.removal import delete_exercise, delete_submissions
+from app.services.storage import delete_files
 from app.services.uploads import validate_upload
 
 router = APIRouter(tags=["content"])
@@ -132,6 +136,17 @@ async def update_exercise(
     return exercise_out(exercise, attachments.get(exercise.id, []), user)
 
 
+@router.delete("/exercises/{exercise_id}", status_code=204)
+async def remove_exercise(exercise_id: UUID, user: CurrentUser, db: Db, storage: Storage) -> None:
+    """As soluções dos alunos ficam. As que estavam em sigilo passam a ser privadas."""
+    exercise = await readable_exercise(db, user, exercise_id)
+    await owned_classroom(db, user, exercise.classroom_id)
+    files = await delete_exercise(db, exercise)
+    await db.commit()
+    audit("exercise.deleted", user_id=user.id, exercise_id=exercise_id)
+    await delete_files(storage, files)
+
+
 @router.post("/classrooms/{classroom_id}/submissions", status_code=201)
 async def create_submission(
     request: Request,
@@ -215,6 +230,20 @@ async def get_submission(submission_id: UUID, user: CurrentUser, db: Db) -> Subm
     )
 
 
+@router.delete("/submissions/{submission_id}", status_code=204)
+async def remove_submission(
+    submission_id: UUID, user: CurrentUser, db: Db, storage: Storage
+) -> None:
+    submission = await readable_submission(db, user, submission_id)
+    author_id = submission.author_id
+    await check_author_or_professor(db, user, author_id, submission.classroom_id)
+    files = await delete_submissions(db, Submission.id == submission_id)
+    await db.commit()
+    # Um aluno pode perguntar o que houve com a entrega dele.
+    audit("submission.deleted", user_id=user.id, author_id=author_id, submission_id=submission_id)
+    await delete_files(storage, files)
+
+
 @router.get("/submissions/{submission_id}/comments")
 async def list_comments(submission_id: UUID, user: CurrentUser, db: Db) -> list[CommentOut]:
     await readable_submission(db, user, submission_id)
@@ -234,6 +263,19 @@ async def add_comment(
     await db.commit()
     await db.refresh(comment, ["created_at"])
     return CommentOut.model_validate(comment)
+
+
+@router.delete("/comments/{comment_id}", status_code=204)
+async def remove_comment(comment_id: UUID, user: CurrentUser, db: Db) -> None:
+    comment = await db.get(Comment, comment_id)
+    if comment is None:
+        raise NotFound("Comentário não encontrado.")
+    submission = await readable_submission(db, user, comment.submission_id)
+    author_id = comment.author_id
+    await check_author_or_professor(db, user, author_id, submission.classroom_id)
+    await db.delete(comment)
+    await db.commit()
+    audit("comment.deleted", user_id=user.id, author_id=author_id, comment_id=comment_id)
 
 
 @router.get("/attachments/{attachment_id}")

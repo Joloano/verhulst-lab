@@ -1,0 +1,68 @@
+"""Exclusão do que foi publicado.
+
+Excluir não revela nada: o que a turma não via continua sem ver. As funções devolvem os arquivos a
+apagar depois que a transação terminar.
+"""
+
+from sqlalchemy import ColumnElement, delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import (
+    Attachment,
+    Exercise,
+    OwnerType,
+    SavedGraph,
+    Submission,
+    Visibility,
+)
+
+
+async def delete_submissions(db: AsyncSession, chosen: ColumnElement[bool]) -> list[str]:
+    """Apaga envios com os arquivos e os comentários."""
+    submissions = (await db.scalars(select(Submission).where(chosen))).all()
+    hidden = {
+        item.id
+        for item in submissions
+        if item.visibility == Visibility.PRIVATE or item.sealed_until is not None
+    }
+    ids = [item.id for item in submissions]
+    attachments = (
+        await db.scalars(
+            select(Attachment).where(
+                Attachment.owner_type == OwnerType.SUBMISSION, Attachment.owner_id.in_(ids)
+            )
+        )
+    ).all()
+    # Um gráfico recortado do arquivo perde o vínculo com ele, que era o que o escondia.
+    sources = [item.id for item in attachments if item.owner_id in hidden]
+    await _make_private(db, SavedGraph.source_attachment_id.in_(sources))
+    await db.execute(delete(Attachment).where(Attachment.id.in_([a.id for a in attachments])))
+    await db.execute(delete(Submission).where(Submission.id.in_(ids)))
+    return [item.storage_key for item in attachments]
+
+
+async def delete_exercise(db: AsyncSession, exercise: Exercise) -> list[str]:
+    """Apaga o exercício e os anexos. As soluções dos alunos continuam, sem o vínculo."""
+    if exercise.round is not None and exercise.round.is_open:
+        # As soluções estavam em sigilo, e o problema pode voltar em outra rodada.
+        await db.execute(
+            update(Submission)
+            .where(Submission.exercise_id == exercise.id)
+            .values(visibility=Visibility.PRIVATE)
+        )
+        await _make_private(
+            db,
+            (SavedGraph.exercise_id == exercise.id) & (SavedGraph.author_id != exercise.author_id),
+        )
+    files = await db.scalars(
+        delete(Attachment)
+        .where(Attachment.owner_type == OwnerType.EXERCISE, Attachment.owner_id == exercise.id)
+        .returning(Attachment.storage_key)
+    )
+    keys = list(files)
+    await db.delete(exercise)
+    return keys
+
+
+async def _make_private(db: AsyncSession, chosen: ColumnElement[bool]) -> None:
+    await db.execute(update(SavedGraph).where(chosen).values(private=True))

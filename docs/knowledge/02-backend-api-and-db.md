@@ -26,6 +26,12 @@
 - `notebook_images (notebook_id FK, graph_id, title, storage_key, PK(notebook_id, graph_id))`: gráfico usado como figura. Aponta para o mesmo arquivo do gráfico, que só é apagado quando nem gráfico nem figura o usam (`unused_files`, em `services/notebooks.py`)
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
 
+Regras de exclusão (`app/services/removal.py`):
+- Excluir não revela nada: o que a turma não via continua sem ver. Os gráficos recortados de um envio privado ou em sigilo ficam com `private`. Excluir um problema de rodada aberta torna privadas as soluções dele, porque o professor pode publicá-lo de novo.
+- Um envio leva junto o arquivo e os comentários. Um exercício não leva as soluções: elas perdem só o vínculo.
+- `attachments` não tem chave estrangeira para o dono: quem apaga o dono apaga também as linhas dela.
+- Os arquivos saem do storage depois da transação, por `delete_files`. Uma falha vai para a auditoria e não desfaz a exclusão.
+
 Regras de que a cópia de segurança (`scripts/backup.py`) depende:
 - O arquivo é gravado antes do registro dele no banco. A cópia leva o banco e depois os arquivos, e com essa ordem nenhum registro fica sem arquivo.
 - Tabelas com dados temporários, como sessões e links de recuperação, ficam fora da cópia. Ao criar outra, inclua-a em `TEMPORARY`.
@@ -59,6 +65,7 @@ Exercícios, Mural & Anexos:
 - `GET /classrooms/{id}/feed` (lista unificada paginada de exercícios e soluções compartilhadas no grupo)
 - `POST /classrooms/{id}/submissions` (envio rápido de solução interativa, PDF gerado ou foto do caderno)
 - `POST /submissions/{id}/comments`
+- `DELETE /submissions/{id}` e `DELETE /comments/{id}` (quem publicou ou o professor da turma), `DELETE /exercises/{id}` (só o professor)
 - `GET /attachments/{id}/file` (stream autenticado verificando pertencimento à turma)
 - `GET /attachments/{id}/graphs` (retorna todos os `saved_graphs` ancorados naquele PDF/foto para renderizar pinos clicáveis)
 

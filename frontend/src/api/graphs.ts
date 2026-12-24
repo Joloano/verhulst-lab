@@ -33,6 +33,8 @@ export interface SavedGraph {
   params_json: Record<string, unknown>;
   view_config_json: Record<string, unknown>;
   title: string;
+  /** Só o autor e o professor o veem. */
+  private: boolean;
   created_at: string;
 }
 

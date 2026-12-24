@@ -657,6 +657,55 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await context.close();
 });
 
+test("aluno apaga a foto enviada por engano, e o professor modera a turma", async () => {
+  const title = "Foto por engano";
+  const dialog = student.getByRole("dialog");
+  await student.getByRole("tab", { name: "Mural" }).click();
+  await student.getByRole("button", { name: "Enviar foto ou PDF" }).first().click();
+  await dialog.getByLabel("Título").fill(title);
+  await dialog.getByLabel("Arquivo").setInputFiles({
+    name: "documento.png", mimeType: "image/png", buffer: await student.screenshot(),
+  });
+  const upload = student.waitForResponse((r) => r.request().method() === "POST" && /submissions$/.test(r.url()));
+  await dialog.getByRole("button", { name: "Enviar" }).click();
+  const attachment = (await (await upload).json()).attachments[0].id;
+  await student.getByLabel("Novo comentário").fill("Comentário fora de lugar");
+  await student.getByRole("button", { name: "Comentar" }).click();
+  await expect(student.getByText("Comentário fora de lugar")).toBeVisible();
+
+  await professor.reload();
+  await professor.getByRole("tab", { name: "Mural" }).click();
+  await professor.getByRole("button", { name: new RegExp(title) }).click();
+  await professor.getByRole("button", { name: /^Excluir comentário de Ana/ }).click();
+  const confirm = professor.getByRole("dialog");
+  await confirm.getByRole("button", { name: "Excluir comentário" }).click();
+  await expect(professor.getByText("Comentário excluído.")).toBeVisible();
+  await expect(professor.getByText("Comentário fora de lugar")).toHaveCount(0);
+
+  await student.getByRole("button", { name: "Excluir", exact: true }).click();
+  await expectAccessible(student);
+  await dialog.getByRole("button", { name: "Excluir publicação" }).click();
+  await expect(student.getByText("Publicação excluída.")).toBeVisible();
+  await expect(student.getByRole("button", { name: new RegExp(title) })).toHaveCount(0);
+  // Some do servidor também para quem guardou o endereço do arquivo.
+  const status = await student.evaluate(async (id) => {
+    const { access_token } = await (await fetch("/api/v1/auth/refresh", { method: "POST" })).json();
+    const headers = { Authorization: `Bearer ${access_token}` };
+    return (await fetch(`/api/v1/attachments/${id}/file`, { headers })).status;
+  }, attachment);
+  expect(status).toBe(404);
+
+  await professor.getByRole("button", { name: "Novo exercício" }).click();
+  await confirm.getByLabel("Título").fill("Exercício repetido");
+  await confirm.getByRole("button", { name: "Publicar exercício" }).click();
+  await expect(professor.getByRole("heading", { name: "Exercício repetido" })).toBeVisible();
+  await professor.getByRole("button", { name: "Excluir", exact: true }).click();
+  await expect(confirm.getByText(/As soluções já enviadas não são apagadas/)).toBeVisible();
+  await confirm.getByRole("button", { name: "Excluir exercício" }).click();
+  await expect(professor.getByText("Exercício excluído.")).toBeVisible();
+  await expect(professor.getByRole("button", { name: /Exercício repetido/ })).toHaveCount(0);
+});
+
 test("acadêmico escreve um trabalho a partir da solução, e o professor devolve", async () => {
   await student.getByRole("tab", { name: "Caderno" }).click();
   await student.getByLabel("Título do novo trabalho").fill("Datação por carbono-14");

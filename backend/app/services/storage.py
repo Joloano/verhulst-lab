@@ -1,7 +1,9 @@
 import asyncio
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from app.core.audit import audit
 from app.core.config import Settings
 from app.core.errors import NotFound
 
@@ -15,6 +17,18 @@ class StorageService(Protocol):
     async def read(self, key: str) -> bytes: ...
 
     async def delete(self, key: str) -> None: ...
+
+
+async def delete_files(storage: StorageService, keys: Iterable[str]) -> None:
+    """Para depois da transação: o registro já saiu do banco, e uma falha aqui não o traz de volta.
+
+    A falha vai para a auditoria, para quem administra o servidor apagar o que ficou.
+    """
+    for key in keys:
+        try:
+            await storage.delete(key)
+        except Exception as error:  # cada armazenamento falha de um jeito
+            audit("storage.delete_failed", key=key, error=type(error).__name__)
 
 
 class LocalFilesystemStorage:

@@ -26,6 +26,7 @@ from app.services.notebooks import (
     readable_notebook,
     unused_files,
 )
+from app.services.storage import delete_files
 
 router = APIRouter(tags=["notebooks"])
 
@@ -105,8 +106,7 @@ async def update(
     notebook.updated_at = datetime.now(UTC)
     unused = await unused_files(db, dropped)
     await db.commit()
-    for file in unused:
-        await storage.delete(file)
+    await delete_files(storage, unused)
     return _out(notebook)
 
 
@@ -144,5 +144,4 @@ async def delete(notebook_id: UUID, user: CurrentUser, db: Db, storage: Storage)
     await db.delete(notebook)
     unused = await unused_files(db, files)
     await db.commit()
-    for file in unused:
-        await storage.delete(file)
+    await delete_files(storage, unused)

@@ -1,7 +1,18 @@
-import { ArrowLeft, CircleHelp, Lock, Presentation as Play, Crop, FileText, FlaskConical, Pencil, Upload } from "lucide-react";
+import {
+  ArrowLeft,
+  CircleHelp,
+  Crop,
+  FileText,
+  FlaskConical,
+  Lock,
+  Pencil,
+  Presentation as Play,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { Attachment, FeedItem } from "../api/classrooms";
+import type { Attachment, FeedItem, User } from "../api/classrooms";
 import { EQUATIONS, restoreField } from "../field/snapshot";
 import { Markdown } from "../math/Markdown";
 import { MathView } from "../math/MathView";
@@ -29,9 +40,12 @@ function AttachmentRow({ attachment, onOpen }: { attachment: Attachment; onOpen:
 
 interface Props {
   item: FeedItem;
+  user: User;
+  /** É o professor da turma. */
   canEdit: boolean;
   onBack: () => void;
   onEdit: () => void;
+  onDelete: () => void;
   onUpload: () => void;
   onAsk: () => void;
   onOpenInStudio: () => void;
@@ -40,7 +54,8 @@ interface Props {
 }
 
 export function ItemDetail(props: Props) {
-  const { item, canEdit, onBack, onEdit, onUpload, onAsk, onOpenInStudio, onPresent, onOpenAttachment } = props;
+  const { item, user, canEdit, onBack, onEdit, onDelete, onUpload, onAsk } = props;
+  const { onOpenInStudio, onPresent, onOpenAttachment } = props;
   const isExercise = item.type === "EXERCISE";
   const body = isExercise ? item.statement_md : item.steps_md;
   const field = restoreField(isExercise ? item.default_params : item.params_json);
@@ -88,6 +103,15 @@ export function ItemDetail(props: Props) {
         </Button>,
       );
     }
+  }
+  const isMine = item.author.id === user.id;
+  if (canEdit || (isMine && !isExercise)) {
+    actions.push(
+      <Button key="delete" onClick={onDelete}>
+        <Trash2 size={16} aria-hidden="true" />
+        {isMine && !isExercise && item.sealed_until ? "Retirar entrega" : "Excluir"}
+      </Button>,
+    );
   }
 
   return (
@@ -151,7 +175,9 @@ export function ItemDetail(props: Props) {
           </ul>
         )}
       </div>
-      {!isExercise && <Comments key={item.id} submissionId={item.id} />}
+      {!isExercise && (
+        <Comments key={item.id} submissionId={item.id} user={user} moderates={canEdit} />
+      )}
     </article>
   );
 }

@@ -19,6 +19,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | DONE |
 | 13 | Demais defeitos: issues 45 a 48 e 69 | DONE |
 | 14 | Uso em produção: issues 58 a 60 | DONE |
+| 15 | Melhorias: issues 49 a 57, 61, 62, 64, 67 e 68 | IN_PROGRESS |
 
 ## Critérios de aceite
 
@@ -78,7 +79,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 - Problemas prontos na ordem da teoria; Estúdio com segunda ordem; calor em barra e corda vibrante.
 - Caderno de pesquisa com referências, exportável.
 
-### Fases 12 a 14
+### Fases 12 a 15
 - Os critérios de aceite estão nas issues. Cada correção vai em um PR próprio, com teste que falha sem ela.
 
 ## Decisões e Desvios
@@ -150,6 +151,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | A restauração carrega a cópia ao lado dos dados atuais e só depois os troca | Uma cópia danificada, de versão mais nova ou grande demais para o disco não pode derrubar o sistema que está no ar |
 | 2026-12-24 | A atualização é feita por `scripts/update.py`, que muda o banco antes de trocar os contêineres | O `docker compose up` tira a API do ar primeiro: se a migração falha, o sistema fica parado |
 | 2026-12-24 | Sessões e links de recuperação ficam fora da cópia | Restaurados, dariam acesso a quem já tinha saído do sistema |
+| 2026-12-24 | Excluir um problema de rodada aberta torna privadas as soluções já entregues; tirá-lo da rodada as abre, com aviso | Quem exclui costuma publicar o problema de novo, corrigido, e as soluções entregariam a resposta |
+| 2026-12-24 | O professor exclui qualquer envio ou comentário da turma, e a exclusão fica na auditoria | Um comentário ofensivo ou um documento pessoal precisa sair na hora, e o aluno pode perguntar o que houve |
 
 ## Ainda não verificado
 
