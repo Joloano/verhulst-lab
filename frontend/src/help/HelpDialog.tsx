@@ -81,6 +81,12 @@ const COMMON: readonly Task[] = [
   },
 ];
 
+const LISTEN: Task = {
+  title: "Usar com leitor de tela",
+  steps:
+    "As fórmulas são lidas em português, como “derivada de P em relação a t igual a r P”. No campo de conta, as setas percorrem a fórmula e dizem por onde o cursor passa. Uma letra só é anunciada como maiúscula se a minúscula também aparece na fórmula.",
+};
+
 const WRITE: Task = {
   title: "Criar um exercício",
   steps:
@@ -106,7 +112,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function HelpDialog({ role, onClose }: { role: Role; onClose: () => void }) {
-  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ARCHIVE, ...COMMON] : [LEARN, ROUND_STUDENT, WRITE_PAPER, ASK, ...COMMON, NOTICES];
+  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ARCHIVE, ...COMMON, LISTEN] : [LEARN, ROUND_STUDENT, WRITE_PAPER, ASK, ...COMMON, NOTICES, LISTEN];
   return (
     <Dialog title="Como fazer" onClose={onClose}>
       <dl className="space-y-3 text-sm">

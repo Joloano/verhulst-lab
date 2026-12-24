@@ -22,7 +22,8 @@ it("mostra a forma isolada e mantém no campo o que a pessoa digitou", () => {
   const isolated = String.raw`\frac{dI}{dt} = \frac{E - R I}{L}`;
   const view = render(<EquationEditor lab={lab(isolated)} />);
   expect(screen.getByText(/Com a derivada isolada/)).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: isolated })).toBeInTheDocument();
+  const spoken = "derivada de I em relação a t igual a fração E menos R I sobre L, fim da fração";
+  expect(screen.getByRole("img", { name: spoken })).toBeInTheDocument();
   expect(screen.getByLabelText("Equação")).toHaveValue("L\\frac{dI}{dt}+RI=E");
   // Enquanto a próxima é lida, a anterior não fica na tela como se fosse dela.
   view.rerender(<EquationEditor lab={lab(isolated, "loading")} />);

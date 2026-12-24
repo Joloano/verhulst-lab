@@ -127,7 +127,7 @@ test("professor entra, cria a turma e publica um exercício com PDF", async () =
   await professor.keyboard.type("K=100");
   await expectAccessible(professor);
   await dialog.getByRole("button", { name: "Colocar no texto" }).click();
-  await expect(statement.getByRole("img", { name: "K=100" })).toBeVisible();
+  await expect(statement.getByRole("img", { name: "K igual a 100" })).toBeVisible();
   await expect(statement.locator("strong")).toHaveText("sem calculadora");
   await professor.keyboard.type(". A multa vai de R$ 5 a R$ 10.");
   await dialog.getByLabel("Anexo (opcional)").setInputFiles(SHEET);
@@ -136,7 +136,7 @@ test("professor entra, cria a turma e publica um exercício com PDF", async () =
   // A turma vê o mesmo que ele montou.
   const published = professor.getByRole("article");
   await expect(published.locator("strong")).toHaveText("sem calculadora");
-  await expect(published.getByRole("img", { name: "K=100" })).toBeVisible();
+  await expect(published.getByRole("img", { name: "K igual a 100" })).toBeVisible();
   await expect(published).toContainText("A multa vai de R$ 5 a R$ 10.");
   await expectAccessible(professor);
 });
@@ -273,11 +273,11 @@ test("aluno resolve no Estúdio, publica em PDF e o professor vê no mural", asy
 test("contas digitadas no teclado chegam formatadas à turma", async () => {
   await student.getByRole("tab", { name: "Estúdio" }).click();
   const typed = [
-    { keys: ["dP/dt", "ArrowRight", "=rP"], latex: String.raw`\frac{dP}{dt}=rP` },
-    { keys: ["x''=-4x"], latex: "x''=-4x" },
-    { keys: ["y=2ee^t"], latex: "y=2e^{t}" },
-    { keys: ["v=gt"], latex: "v=gt" },
-    { keys: ["x=2sen 3t+tg t"], latex: String.raw`x=2\operatorname{sen}3t+\operatorname{tg}t` },
+    { keys: ["dP/dt", "ArrowRight", "=rP"], spoken: "derivada de P em relação a t igual a r P" },
+    { keys: ["x''=-4x"], spoken: "x duas linhas igual a menos 4 x" },
+    { keys: ["y=2ee^t"], spoken: "y igual a 2 vezes e elevado a t" },
+    { keys: ["v=gt"], spoken: "v igual a g t" },
+    { keys: ["x=2sen 3t+tg t"], spoken: "x igual a 2 vezes seno de 3 t mais tangente de t" },
   ];
   for (const [i, { keys }] of typed.entries()) {
     await student.getByRole("button", { name: "Digitar conta" }).click();
@@ -296,6 +296,11 @@ test("contas digitadas no teclado chegam formatadas à turma", async () => {
   await student.keyboard.press("Control+a");
   await typeMath(student, equation, "LdI/dt", "ArrowRight", "+RI=E");
   await expect(student.getByText(/Com a derivada isolada/)).toBeVisible();
+  // O campo diz a conta e por onde o cursor passa, em português.
+  const heard = "Equação: L vezes derivada de I em relação a t mais R I igual a E";
+  await expect(student.getByRole("textbox", { name: heard })).toHaveCount(1);
+  await student.keyboard.press("ArrowLeft");
+  await expect(equation.locator('[role="status"]')).toHaveText("igual a");
   await expect(student.getByText("indutância")).toBeVisible();
   await expect(student.getByRole("row", { name: /Erro do RK4/ })).toBeVisible();
   await expectAccessible(student);
@@ -309,15 +314,15 @@ test("contas digitadas no teclado chegam formatadas à turma", async () => {
   await professor.getByRole("tab", { name: "Mural" }).click();
   await professor.getByRole("button", { name: /Contas no teclado/ }).click();
   const article = professor.getByRole("article");
-  for (const { latex } of typed) {
-    await expect(article.getByRole("img", { name: latex, exact: true })).toBeVisible();
+  for (const { spoken } of typed) {
+    await expect(article.getByRole("img", { name: spoken, exact: true })).toBeVisible();
   }
   await article.getByRole("button", { name: "Apresentar" }).click();
   const show = professor.getByRole("dialog");
   await expect(show.getByRole("heading", { name: "A teoria" })).toBeVisible();
-  for (const { latex } of typed) {
+  for (const { spoken } of typed) {
     await professor.keyboard.press("ArrowRight");
-    await expect(show.getByRole("img", { name: latex, exact: true })).toBeVisible();
+    await expect(show.getByRole("img", { name: spoken, exact: true })).toBeVisible();
   }
   await professor.keyboard.press("Escape");
   await expect(show).toHaveCount(0);
@@ -702,7 +707,8 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await peer.keyboard.press("ArrowRight");
   await expect(show.getByText("Separei as variáveis e integrei.")).toBeVisible();
   await peer.keyboard.press("ArrowRight");
-  await expect(show.getByRole("img", { name: "N\\left(t\\right)=N_0e^{-kt}" })).toBeVisible();
+  const spoken = "N de t igual a N índice 0 vezes e elevado a menos k t";
+  await expect(show.getByRole("img", { name: spoken })).toBeVisible();
   await peer.keyboard.press("ArrowRight");
   await expect(show.locator(".main-svg").first()).toBeVisible();
   await expectAccessible(peer);
