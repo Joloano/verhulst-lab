@@ -1,4 +1,3 @@
-import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, File, Header, Request, UploadFile
@@ -7,7 +6,8 @@ from pydantic import BaseModel
 from app.api.deps import AppSettings, CurrentUser
 from app.api.math import ParsedMathOut
 from app.core.errors import Invalid
-from app.services.math_parser import MathParseError, parse_equation
+from app.services.math_parser import MathParseError
+from app.services.math_process import read_latex
 from app.services.ocr import EquationOCRProvider, MockOCRProvider
 from app.services.uploads import validate_upload
 
@@ -48,7 +48,7 @@ async def read_equation(
         warnings.append("Leitura incerta. Confira a equação com a imagem.")
     parsed: ParsedMathOut | None = None
     try:
-        parsed = ParsedMathOut.model_validate(await asyncio.to_thread(parse_equation, result.latex))
+        parsed = ParsedMathOut.model_validate(await read_latex(result.latex, user.id))
     except MathParseError as error:
         # O LaTeX volta mesmo assim: a pessoa corrige no campo editável.
         warnings.append(str(error))

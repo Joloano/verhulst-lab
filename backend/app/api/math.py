@@ -1,11 +1,11 @@
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict
 
 from app.api.deps import CurrentUser
-from app.services.math_parser import MathParseError, parse_equation
+from app.services.math_parser import MathParseError
+from app.services.math_process import read_latex
 
 router = APIRouter(prefix="/math", tags=["math"])
 
@@ -41,8 +41,7 @@ class ParsedMathOut(BaseModel):
 async def parse_math(request: Request, payload: ParseRequest, user: CurrentUser) -> ParsedMathOut:
     await request.app.state.math_limiter.check(str(user.id))
     try:
-        # O SymPy ocupa CPU; no threadpool, não trava o event loop.
-        parsed = await run_in_threadpool(parse_equation, payload.latex)
+        parsed = await read_latex(payload.latex, user.id)
     except MathParseError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return ParsedMathOut.model_validate(parsed)

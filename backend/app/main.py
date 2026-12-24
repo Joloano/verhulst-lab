@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -29,6 +30,7 @@ from app.core.errors import AppError, ServiceUnavailable
 from app.core.hardening import BodyLimit, HostCheck, SecurityHeaders, handle_validation_error
 from app.core.rate_limit import MemoryRateLimiter, PostgresRateLimiter, RateLimiter
 from app.services.email import build_email_sender
+from app.services.math_process import read_latex
 from app.services.notices import watch_notices
 from app.services.ocr import build_ocr_provider
 from app.services.storage import build_storage
@@ -59,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        # A primeira conta da turma não espera o SymPy carregar.
+        await read_latex("y'=y", uuid4())
         sender = application.state.email
         notices = sender and asyncio.create_task(watch_notices(engine, sender, settings))
         yield
