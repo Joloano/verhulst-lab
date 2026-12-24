@@ -27,6 +27,8 @@ import { useAction, useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { notify } from "../ui/toast";
 import { RichText } from "../writing/RichText";
+import { Authorship } from "./Authorship";
+import { ANONYMOUS, bylineOf } from "./authorship";
 import { draftFromSubmission } from "./fromSubmission";
 import { saveLabel, SaveNotice, SectionCounter } from "./SaveNotice";
 import { citation, LIBRARY, SECTIONS, sortReferences, uncited } from "./structure";
@@ -37,7 +39,7 @@ import { copyKeys, oversized, workToMarkdown } from "./work";
 const MAX_FIGURES = 20;
 const MAX_REFERENCES = 80;
 
-type Tab = SectionId | "figures" | "references" | "feedback";
+type Tab = SectionId | "authorship" | "figures" | "references" | "feedback";
 
 function toDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -71,6 +73,7 @@ export function NotebookEditor(props: Props) {
   const [importing, setImporting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [anonymous, setAnonymous] = useState(false);
   const exporting = useAction();
   const saving = useAction();
   const { content } = notebook;
@@ -126,20 +129,27 @@ export function NotebookEditor(props: Props) {
       const blobs = await Promise.all(
         content.figures.map((figure) => fetchFigure(notebook.id, figure.graph_id)),
       );
+      const byline = anonymous ? ANONYMOUS : bylineOf(notebook);
       if (format === "pdf") {
         const { notebookToPdf } = await import("./pdf");
-        const file = await notebookToPdf(notebook, await Promise.all(blobs.map(toDataUrl)));
+        const images = await Promise.all(blobs.map(toDataUrl));
+        const file = await notebookToPdf(notebook, images, byline);
         downloadBlob(file, reportFilename(notebook.title, "pdf"));
         return;
       }
       const { figureName, notebookToLatex } = await import("./latex");
-      const source = new Blob([notebookToLatex(notebook)], { type: "application/x-tex" });
+      const source = new Blob([notebookToLatex(notebook, byline)], { type: "application/x-tex" });
       downloadBlob(source, reportFilename(notebook.title, "tex"));
       blobs.forEach((blob, i) => downloadBlob(blob, figureName(i)));
     });
   }
 
   const tabs: { id: Tab; title: string; filled: boolean }[] = [
+    {
+      id: "authorship",
+      title: "Autoria",
+      filled: content.authors.length + content.advisors.length > 0,
+    },
     ...SECTIONS.map(({ id, title }) => ({ id, title, filled: Boolean(content.sections[id]?.trim()) })),
     { id: "figures", title: "Figuras", filled: content.figures.length > 0 },
     { id: "references", title: "Referências", filled: content.references.length > 0 },
@@ -282,6 +292,14 @@ export function NotebookEditor(props: Props) {
                 <p className="text-sm text-muted">Ainda em branco.</p>
               )}
             </>
+          )}
+          {tab === "authorship" && (
+            <Authorship
+              notebook={notebook}
+              onChange={isAuthor ? edit : null}
+              anonymous={anonymous}
+              onAnonymous={setAnonymous}
+            />
           )}
           {tab === "figures" && (
             <Figures

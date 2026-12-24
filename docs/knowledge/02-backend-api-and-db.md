@@ -24,6 +24,7 @@
 - `activity_responses (classroom_id FK, user_id FK, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, lesson, step))`
 - `messages (id UUID PK, classroom_id FK, student_id FK, author_id FK, body TEXT, read_at NULL, created_at)`: uma conversa por aluno em cada turma, visível só a ele e ao professor
 - `notebooks (id UUID PK, classroom_id FK NULL ON DELETE SET NULL, author_id FK, title, content JSONB, shared, feedback, feedback_at NULL, feedback_seen_at NULL, updated_at, created_at)`: do autor, dentro ou fora da turma; o professor dela só lê se ele compartilhar
+  `content` traz autores e orientadores em ordem, cada um com nome, instituição e e-mail opcionais, além das seções, referências e figuras
 - `notebook_images (notebook_id FK, graph_id, title, storage_key, PK(notebook_id, graph_id))`: gráfico usado como figura. Aponta para o mesmo arquivo do gráfico, que só é apagado quando nem gráfico nem figura o usam (`unused_files`, em `services/notebooks.py`)
 - `drafts (user_id FK, classroom_id FK, slot, content TEXT, updated_at, PK(user_id, classroom_id, slot))`: trabalho em andamento no Estúdio, só do autor. `slot` diz de onde ele partiu: o id do exercício, `solucao-<id>`, `grafico-<id>`, `livre`, `calor` ou `corda`. O servidor não interpreta o conteúdo
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`

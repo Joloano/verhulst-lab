@@ -1,5 +1,6 @@
-import type { Notebook, NotebookContent } from "../api/notebooks";
+import type { Notebook, NotebookContent, Person } from "../api/notebooks";
 import { copyKeys as keysOf } from "../sync/copies";
+import { bylineOf, bylineText } from "./authorship";
 import { SECTIONS } from "./structure";
 
 /** O que o autor edita, e o que se grava de cada vez. */
@@ -26,6 +27,9 @@ export function withinLimits(work: Work, saved: Work): Work {
   return { ...work, content: { ...work.content, sections } };
 }
 
+const signatures = (people: readonly Person[]) =>
+  people.map(({ name, institution, email }) => [name.trim(), institution.trim(), email.trim()]);
+
 /** O servidor apara espaços e omite partes vazias: isso não torna dois textos diferentes. */
 export const canonical = ({ title, content, shared }: Work) =>
   JSON.stringify([
@@ -34,6 +38,8 @@ export const canonical = ({ title, content, shared }: Work) =>
     SECTIONS.map(({ id }) => content.sections[id] ?? ""),
     content.references.map((reference) => reference.trim()),
     content.figures.map(({ graph_id, caption }) => [graph_id, caption.trim()]),
+    signatures(content.authors),
+    signatures(content.advisors),
   ]);
 
 /** O texto inteiro em Markdown, para guardar em outro lugar. */
@@ -43,7 +49,9 @@ export function workToMarkdown({ title, content }: Work): string {
     return text ? [`## ${name}\n\n${text}`] : [];
   });
   if (content.references.length > 0) parts.push(`## Referências\n\n${content.references.join("\n\n")}`);
-  return [`# ${title}`, ...parts].join("\n\n");
+  // Sem autores registrados, não há o que guardar: o nome é o da conta.
+  const byline = bylineText(bylineOf({ author: { name: "" }, content }));
+  return [`# ${title}`, ...byline, ...parts].join("\n\n");
 }
 
 export const copyPrefix = (userId: string, notebookId: string) =>
@@ -62,6 +70,8 @@ export function restoreWork(value: unknown): Work | null {
   if (typeof title !== "string" || typeof shared !== "boolean" || !isRecord(content)) return null;
   const { sections, references, figures } = content;
   if (!isRecord(sections) || !Array.isArray(references) || !Array.isArray(figures)) return null;
-  // O conteúdo foi escrito por esta mesma tela; o servidor o valida de novo ao salvar.
-  return value as unknown as Work;
+  // O conteúdo foi escrito por esta mesma tela; o servidor o valida de novo ao salvar. As cópias
+  // feitas antes de existir a parte de autoria não a trazem.
+  const complete = { authors: [], advisors: [], ...content };
+  return { title, shared, content: complete as unknown as NotebookContent };
 }

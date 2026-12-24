@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Notebook } from "../api/notebooks";
 import { expandDisplayMath } from "../math/displayMath";
 import { latexToSvg } from "../math/latex";
+import { ANONYMOUS } from "../notebook/authorship";
 import { NotebookDocument } from "../notebook/pdf";
 import { drawable, loadFonts } from "./fonts";
 import { ReportDocument } from "./pdf";
@@ -42,7 +43,8 @@ async function textOf(document: ReactElement) {
     }
   }
   const raw = words.join(" ");
-  return { raw, text: compact(raw), right, source: buffer.toString("latin1") };
+  const { info } = await file.getMetadata();
+  return { raw, text: compact(raw), right, info, source: buffer.toString("latin1") };
 }
 
 const PIXEL =
@@ -94,6 +96,8 @@ describe("o texto sai no PDF como foi escrito", () => {
     const notebook = {
       title: "A difusividade α", author: { id: "s", name: "Nguyễn Ana" },
       content: {
+        authors: [],
+        advisors: [],
         sections: { introduction: "a difusividade α e o autovalor λ" },
         references: ["ŠOLÍN, P. **Partial Differential Equations**."],
         figures: [{ graph_id: "g", caption: "Quando t → ∞, u ≤ θ" }],
@@ -106,6 +110,43 @@ describe("o texto sai no PDF como foi escrito", () => {
     ]) {
       expect(text).toContain(compact(part));
     }
+  });
+
+  it("no caderno, a autoria completa ou nenhuma, também nas propriedades do arquivo", async () => {
+    const authors = [
+      { name: "Ana Lima", institution: "Escola A", email: "ana@example.com" },
+      { name: "Bruno Reis", institution: "Instituto B", email: "" },
+    ];
+    const advisors = [{ name: "Helena Duarte", institution: "Escola A", email: "" }];
+    const notebook = {
+      title: "Datação",
+      author: { id: "s", name: "Ana Lima" },
+      content: {
+        authors,
+        advisors,
+        sections: { introduction: "Texto." },
+        references: [],
+        figures: [],
+      },
+    } as unknown as Notebook;
+    const signed = await textOf(<NotebookDocument notebook={notebook} images={[]} />);
+    for (const part of [
+      "Ana Lima¹, Bruno Reis²",
+      "Orientação: Helena Duarte¹",
+      "¹ Escola A",
+      "² Instituto B",
+      "ana@example.com",
+    ]) {
+      expect(signed.text).toContain(compact(part));
+    }
+    expect(signed.info).toMatchObject({ Title: "Datação", Author: "Ana Lima; Bruno Reis" });
+
+    const blind = await textOf(
+      <NotebookDocument notebook={notebook} images={[]} byline={ANONYMOUS} />,
+    );
+    expect(blind.text).toContain("Texto.");
+    expect(blind.text).not.toMatch(/Lima|Escola|example/);
+    expect(JSON.stringify(blind.info)).not.toMatch(/Lima|Bruno/);
   });
 
   it("um nome com acentos fica todo na mesma fonte", async () => {

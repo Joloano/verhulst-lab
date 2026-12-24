@@ -7,6 +7,7 @@ import { unified } from "unified";
 import type { Notebook } from "../api/notebooks";
 import { expandDisplayMath } from "../math/displayMath";
 import { plainLatex } from "../math/plainLatex";
+import { type Byline, bylineOf, isNumbered, type Signature } from "./authorship";
 import { SECTIONS, sortReferences } from "./structure";
 
 const parser = unified().use(remarkParse).use(remarkMath);
@@ -110,7 +111,27 @@ export const markdownToLatex = (source: string): string =>
 
 export const figureName = (index: number) => `figura-${index + 1}.png`;
 
-export function notebookToLatex({ title, author, content }: Notebook): string {
+const mark = (number: number | null) => (number ? `\\textsuperscript{${number}}` : "");
+const names = (people: Signature[]) =>
+  people.map((person) => escapeLatex(person.name) + mark(person.mark)).join(", ");
+
+/** Conteúdo de `\author`. A caixa deixa uma lista longa de nomes quebrar em mais de uma linha. */
+function authorBlock(byline: Byline): string {
+  const { authors, advisors, institutions, emails } = byline;
+  const numbered = isNumbered(byline);
+  const details = [
+    ...institutions.map((name, i) => mark(numbered ? i + 1 : null) + escapeLatex(name)),
+    emails.map((email) => `\\texttt{${escapeLatex(email)}}`).join(", "),
+  ].filter(Boolean);
+  const people = [names(authors), advisors.length > 0 && `Orientação: ${names(advisors)}`];
+  const lines = people.filter(Boolean).join("\\\\\n");
+  if (details.length === 0 && advisors.length === 0) return lines;
+  const small = details.length > 0 ? `\\\\[4pt]\n\\small ${details.join("\\\\\n")}` : "";
+  return `\\parbox{0.9\\textwidth}{\\centering\n${lines}${small}}`;
+}
+
+export function notebookToLatex(notebook: Notebook, byline = bylineOf(notebook)): string {
+  const { title, content } = notebook;
   const { sections, references, figures } = content;
   const body = SECTIONS.filter(({ id }) => id !== "abstract" && id !== "keywords").flatMap(
     ({ id, title: name }) => {
@@ -128,10 +149,12 @@ export function notebookToLatex({ title, author, content }: Notebook): string {
   const abstract = sections.abstract?.trim();
   const keywords = sections.keywords?.trim();
   return [
+    "% Cada evento ou revista tem o próprio modelo. Para usá-lo, copie para ele o que está entre\n" +
+      "% \\begin{document} e \\end{document} e escreva o título e os autores nos campos de lá.",
     "\\documentclass[12pt,a4paper]{article}",
     "\\usepackage[utf8]{inputenc}\n\\usepackage[T1]{fontenc}\n\\usepackage[brazil]{babel}",
     "\\usepackage{amsmath,amssymb,graphicx,url}\n\\usepackage[top=3cm,left=3cm,right=2cm,bottom=2cm]{geometry}",
-    `\\title{${escapeLatex(title)}}\n\\author{${escapeLatex(author.name)}}\n\\date{}`,
+    `\\title{${escapeLatex(title)}}\n\\author{${authorBlock(byline)}}\n\\date{}`,
     "\\begin{document}\n\\maketitle",
     abstract && `\\begin{abstract}\n${markdownToLatex(abstract)}\n\\end{abstract}`,
     keywords && `\\noindent\\textbf{Palavras-chave:} ${markdownToLatex(keywords)}`,

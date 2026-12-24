@@ -363,7 +363,18 @@ class NotebookFigure(BaseModel):
     caption: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
 
 
+class Person(BaseModel):
+    """Quem assina ou orienta o trabalho. O caderno é salvo enquanto se escreve, até sem o nome."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
+    institution: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254)] = ""
+
+
 class NotebookContent(BaseModel):
+    # Em ordem. Vazio, o trabalho sai com o nome da conta.
+    authors: Annotated[list[Person], Field(max_length=12)] = []
+    advisors: Annotated[list[Person], Field(max_length=3)] = []
     sections: dict[NotebookSection, LongText] = {}
     references: Annotated[
         list[
