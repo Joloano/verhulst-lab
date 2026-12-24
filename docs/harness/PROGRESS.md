@@ -159,6 +159,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | Um envio aceita várias fotos | Quem resolve no papel tem mais de uma página, e com uma entrega por problema a segunda tomaria o lugar da primeira |
 | 2026-12-24 | Turma arquivada recusa mudanças, mas deixa excluir e redefinir a senha dos alunos | Um documento enviado por engano precisa sair a qualquer momento, e quem esquece a senha precisa de uma nova para consultar a turma |
 | 2026-12-24 | O rascunho do Estúdio fica no servidor, com a mesma gravação automática do caderno | Quem começa no laboratório continua em casa. Um só código cuida de rede ruim, de duas abas e da saída da conta |
+| 2026-12-24 | Os avisos por e-mail saem de um ciclo dentro da API, sem fila nem outro serviço | Quem instala tem um servidor só. O estado do banco diz o que falta avisar, e uma trava evita envio repetido |
+| 2026-12-24 | Os avisos começam ligados, vão só a alunos e não trazem conteúdo | Quem precisa deles é quem não abre o sistema. O e-mail pode ser lido por outra pessoa |
 
 ## Ainda não verificado
 

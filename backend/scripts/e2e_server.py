@@ -45,6 +45,9 @@ def serve(server_url: str) -> None:
             "STORAGE_DIR": storage,
             "EMAIL_BACKEND": "file",
             "EMAIL_DIR": str(outbox),
+            # Os avisos saem na hora, para os testes não esperarem.
+            "NOTICE_INTERVAL_SECONDS": "1",
+            "NOTICE_DELAY_MINUTES": "0",
             "PUBLIC_URL": os.environ.get("PUBLIC_URL", "http://localhost:4174"),
             "DATABASE_URL": server.set(database=DATABASE).render_as_string(hide_password=False),
         }

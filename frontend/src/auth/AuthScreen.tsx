@@ -130,7 +130,11 @@ export function AuthScreen({ notice }: { notice?: string | undefined }) {
             </Field>
             <Field
               label={role === "PROFESSOR" ? "E-mail" : "E-mail (opcional)"}
-              hint="Para recuperar o acesso, se precisar."
+              hint={
+                role === "PROFESSOR"
+                  ? "Para recuperar o acesso, se precisar."
+                  : "Para recuperar o acesso e receber avisos da turma."
+              }
             >
               <input
                 name="email"

@@ -10,6 +10,7 @@ from app.api.deps import AppSettings, Db, SessionUser, Storage
 from app.api.schemas import (
     AccountPatch,
     LoginIn,
+    NoticesIn,
     PasswordIn,
     PasswordProof,
     PasswordResetIn,
@@ -253,6 +254,13 @@ async def update_me(request: Request, payload: AccountPatch, user: SessionUser, 
         raise Invalid("Informe o e-mail.")
     user.name, user.registration, user.email = payload.name, registration, payload.email
     await commit_account(db, user.role)
+    return UserOut.model_validate(user)
+
+
+@router.put("/me/notices")
+async def choose_notices(payload: NoticesIn, user: SessionUser, db: Db) -> UserOut:
+    user.muted_notices = sorted(set(payload.muted))
+    await db.commit()
     return UserOut.model_validate(user)
 
 

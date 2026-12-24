@@ -11,7 +11,7 @@ import { Rounds } from "./Rounds";
 const professor = { id: "p", name: "Helena", role: "PROFESSOR" as const };
 const ana: User = {
   id: "a", name: "Ana", role: "STUDENT", email: null, registration: "20260001",
-  must_change_password: false, created_by_id: null,
+  must_change_password: false, created_by_id: null, muted_notices: [],
 };
 const classroom: Classroom = {
   id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", archived_at: null, professor,

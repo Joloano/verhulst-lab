@@ -8,7 +8,7 @@ import { ToastRegion } from "../ui/toast";
 import { Mural } from "./Mural";
 
 const person = (id: string, name: string, role: User["role"]): User => ({
-  id, name, role, email: null, registration: id, must_change_password: false, created_by_id: null,
+  id, name, role, email: null, registration: id, must_change_password: false, created_by_id: null, muted_notices: [],
 });
 const helena = person("p", "Helena", "PROFESSOR");
 const ana = person("a", "Ana", "STUDENT");

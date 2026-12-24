@@ -1,6 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -42,7 +43,8 @@ class Settings(BaseSettings):
     # Endereço público do sistema, usado nos links enviados por e-mail. Nunca vem do cabeçalho
     # Host, que quem faz o pedido controla.
     public_url: str = "http://localhost:5173"
-    # file grava as mensagens em disco, para desenvolvimento; none desliga a recuperação de senha.
+    # file grava as mensagens em disco, para desenvolvimento; none desliga a recuperação de senha e
+    # os avisos.
     email_backend: Literal["none", "file", "smtp"] = "file"
     email_dir: Path = Path("storage/emails")
     email_from: str = ""
@@ -52,6 +54,10 @@ class Settings(BaseSettings):
     smtp_password: SecretStr = SecretStr("")
     smtp_security: Literal["starttls", "tls", "none"] = "starttls"
     reset_link_minutes: int = 30
+    # Fuso das datas escritas nos e-mails. Nas telas, vale o de quem lê.
+    timezone: str = "America/Sao_Paulo"
+    notice_interval_seconds: float = 300
+    notice_delay_minutes: float = 10
 
     ocr_provider: Literal["mock", "gemini", "local_onnx"] = "mock"
     gemini_api_key: SecretStr | None = None
@@ -63,6 +69,14 @@ class Settings(BaseSettings):
             raise ValueError("OCR_PROVIDER=mock não pode ser usado em produção")
         if self.ocr_provider == "gemini" and not self.gemini_api_key:
             raise ValueError("OCR_PROVIDER=gemini exige GEMINI_API_KEY")
+        return self
+
+    @model_validator(mode="after")
+    def _check_timezone(self) -> Self:
+        try:
+            ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise ValueError("TIMEZONE precisa ser um fuso como America/Sao_Paulo") from error
         return self
 
     @model_validator(mode="after")

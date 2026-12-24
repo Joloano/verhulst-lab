@@ -48,6 +48,12 @@ const TEACH: Task = {
     "Prepare a aula, com roteiro e respostas, e abra para a turma. Depois, veja em Como a turma está pensando os erros mais comuns e as previsões, com nomes ocultos para projetar.",
 };
 
+const NOTICES: Task = {
+  title: "Receber avisos por e-mail",
+  steps:
+    "Em Minha conta, na aba Avisos, escolha o que quer receber: rodada nova, prazo perto do fim, dúvida respondida e devolutiva no caderno.",
+};
+
 const COMMON: readonly Task[] = [
   {
     title: "Transformar uma equação do PDF em gráfico",
@@ -100,7 +106,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function HelpDialog({ role, onClose }: { role: Role; onClose: () => void }) {
-  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ARCHIVE, ...COMMON] : [LEARN, ROUND_STUDENT, WRITE_PAPER, ASK, ...COMMON];
+  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ARCHIVE, ...COMMON] : [LEARN, ROUND_STUDENT, WRITE_PAPER, ASK, ...COMMON, NOTICES];
   return (
     <Dialog title="Como fazer" onClose={onClose}>
       <dl className="space-y-3 text-sm">

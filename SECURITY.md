@@ -39,7 +39,7 @@ Ao sair da conta, o sistema envia o que falta e só então apaga a cópia. Sem r
 
 - Em produção, os limites de tentativas ficam no PostgreSQL. Se ele não responder, cada processo passa a contar sozinho.
 - Os limites por IP dependem de o proxy com HTTPS informar o IP de quem acessa, como explica o README. Sem isso, todos contam como uma só pessoa.
-- O e-mail da conta não é confirmado no cadastro. Quem errar o próprio endereço pode entregar a recuperação a outra pessoa.
+- O e-mail da conta não é confirmado no cadastro. Quem errar o próprio endereço pode entregar a recuperação a outra pessoa. Ela também receberia os avisos, que trazem só o nome da turma e o da rodada.
 - O SIAPE e a matrícula são conferidos só no formato.
 - As aulas são formativas: a correção acontece no navegador, e um aluno pode ver as respostas no código. Não as use como avaliação.
 - As cópias de segurança não são cifradas: quem tem o arquivo lê os dados da turma. O README explica como guardá-las cifradas fora do servidor.

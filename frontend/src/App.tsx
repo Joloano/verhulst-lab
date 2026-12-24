@@ -51,7 +51,10 @@ const NAMES: readonly string[] = [
   "turma",
 ] satisfies Section[];
 const readHash = () => window.location.hash.slice(1);
-/** `#mural` ou, no Estúdio, também o que está aberto: `#estudio/exercicio/<id>`. */
+/**
+ * `#mural` ou, no Estúdio, também o que está aberto: `#estudio/exercicio/<id>`. Nas outras seções,
+ * um link de e-mail traz a turma: `#rodadas/<id>`.
+ */
 function parseHash(hash: string): { section: Section; path: string } {
   const [name = "", ...rest] = hash.split("/");
   return { section: NAMES.includes(name) ? (name as Section) : "aulas", path: rest.join("/") };
@@ -111,6 +114,14 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
     if (next) selectClassroom(next.id);
     reload();
   }
+
+  const linked = section === "estudio" ? "" : path;
+  useEffect(() => {
+    if (!linked || !classrooms) return;
+    if (classrooms.some((c) => c.id === linked)) selectClassroom(linked);
+    window.location.replace(`#${section}`);
+    // eslint-disable-next-line
+  }, [linked, classrooms]);
 
   const openInStudio = (source: StudioSource) => goTo("estudio", studioPath(source));
   /** A aba volta ao trabalho em andamento. */

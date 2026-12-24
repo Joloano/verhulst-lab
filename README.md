@@ -217,9 +217,16 @@ Para testar com um MinIO local, que já cria o bucket:
 docker compose --profile s3 up -d
 ```
 
-### Recuperação de senha
+### E-mail
 
-Para enviar o link por e-mail, defina `EMAIL_BACKEND=smtp`, `PUBLIC_URL` e os campos `SMTP_*`. Quem não tem e-mail na conta precisa de um link gerado por quem administra o servidor, que também usa `PUBLIC_URL`:
+Com `EMAIL_BACKEND=smtp`, `PUBLIC_URL` e os campos `SMTP_*`, o sistema envia:
+
+- o link de recuperação de senha;
+- aos alunos, avisos de rodada nova, da véspera de um prazo, de dúvida respondida e de devolutiva no caderno. Cada um escolhe quais quer em **Conta > Avisos**, e nenhum traz o conteúdo das mensagens. `TIMEZONE` define o fuso das datas.
+
+Os avisos saem a cada cinco minutos, um e-mail por aluno: confira o limite diário do seu provedor. Uma rodada em uma turma de 40 alunos são 40 mensagens.
+
+Sem e-mail na conta, ou com o envio desligado, a senha é recuperada por um link gerado por quem administra o servidor, que também usa `PUBLIC_URL`:
 
 ```powershell
 docker compose -f docker-compose.prod.yml --env-file .env.prod exec api python -m app.recovery_link MATRICULA
@@ -243,7 +250,8 @@ Os registros da API têm só os erros e os eventos de segurança, com um identif
 | `login.failed` | Senha errada ou conta que não existe. Muitos seguidos do mesmo `ip` podem ser alguém tentando adivinhar. |
 | `session.reuse_detected` | Um token de sessão copiado foi usado. A sessão foi encerrada. |
 | `password_reset.issued_by_admin` | Alguém com acesso ao servidor gerou um link de recuperação. |
-| `password_reset.send_failed` | O e-mail não saiu. Confira os campos `SMTP_*`. |
+| `password_reset.send_failed`, `notice.send_failed` | O e-mail não saiu. Confira os campos `SMTP_*`. Os avisos são tentados de novo sozinhos. |
+| `notice.refused` | O endereço de quem receberia um aviso não existe ou recusa mensagens. |
 | `submission.deleted` | Um envio foi excluído: `user_id` é de quem excluiu, e `author_id`, de quem enviou. |
 | `classroom.deleted` | Uma turma foi excluída, com tudo o que havia nela. |
 | `storage.delete_failed` | Um arquivo excluído ficou no servidor. Apague-o pela `key`. |

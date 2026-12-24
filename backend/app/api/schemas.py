@@ -20,6 +20,7 @@ from app.db.models import (
     Attachment,
     EquationKind,
     Exercise,
+    NoticeKind,
     Role,
     Submission,
     SubmissionKind,
@@ -128,6 +129,12 @@ class UserOut(Out):
     role: Role
     must_change_password: bool
     created_by_id: UUID | None
+    muted_notices: list[NoticeKind]
+
+
+class NoticesIn(BaseModel):
+    # Os avisos por e-mail que a pessoa não quer.
+    muted: list[NoticeKind]
 
 
 class StudentIn(BaseModel):

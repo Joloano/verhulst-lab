@@ -1,4 +1,4 @@
-import type { Role, User } from "./classrooms";
+import type { NoticeKind, Role, User } from "./classrooms";
 import { request, sendJson } from "./client";
 import { session, type Tokens } from "./session";
 
@@ -21,7 +21,8 @@ export interface Registration extends AccountData {
 
 export const fetchSignupRules = () => request<{ professor_code_required: boolean }>("/auth/signup");
 export const register = (body: Registration) => sendJson<Tokens>("/auth/register", body);
-export const fetchResetRules = () => request<{ available: boolean }>("/auth/password-reset");
+/** Se este sistema envia e-mails, usados na recuperação de senha e nos avisos. */
+export const fetchEmailRules = () => request<{ available: boolean }>("/auth/password-reset");
 export const requestPasswordReset = (login: string) =>
   sendJson<null>("/auth/password-reset", { login });
 export const confirmPasswordReset = (token: string, new_password: string) =>
@@ -51,6 +52,8 @@ export async function signOut(): Promise<void> {
 export const fetchMe = () => request<User>("/auth/me");
 export const updateAccount = (body: AccountData & { current_password: string }) =>
   sendJson<User>("/auth/me", body, "PATCH");
+export const chooseNotices = (muted: NoticeKind[]) =>
+  sendJson<User>("/auth/me/notices", { muted }, "PUT");
 export const changePassword = (body: { current_password: string; new_password: string }) =>
   sendJson<Tokens>("/auth/me/password", body);
 export const deleteAccount = (current_password: string) =>
