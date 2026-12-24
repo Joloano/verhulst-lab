@@ -50,6 +50,7 @@ const exercise: Exercise = {
 const equation = {
   equation_type: "ODE_1ST", dependent_var: "P", independent_var: "t", rhs_expression: "r * P",
   analytic_closed_form: null,
+  isolated_latex: null,
   detected_parameters: [{ name: "r", default: 0.5, min: 0, max: 3, step: 0.01 }],
 };
 

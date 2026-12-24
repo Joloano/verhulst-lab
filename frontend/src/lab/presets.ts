@@ -116,7 +116,7 @@ export const PRESETS: readonly Preset[] = [
     name: "Massa e mola, com atrito",
     note: "Sem atrito (b = 0), oscila para sempre; a partir de b = 2√(mk), deixa de oscilar.",
     latex: String.raw`m\frac{d^{2}x}{dt^{2}}+b\frac{dx}{dt}+kx=0`,
-    rhs: "-b*x_dot/m - k*x/m",
+    rhs: "(-b * x_dot - k * x) / m",
     meanings: { m: "massa", b: "atrito", k: "rigidez da mola" },
     overrides: { values: { m: 2, b: 2, k: 50 }, y0: 10, dt: 0.02, tMax: 6 },
   },
@@ -125,7 +125,7 @@ export const PRESETS: readonly Preset[] = [
     name: "Vibração forçada e ressonância",
     note: "Sem atrito, com w = √(k/m), a oscilação cresce sem limite.",
     latex: String.raw`m\frac{d^{2}x}{dt^{2}}+b\frac{dx}{dt}+kx=F\cos\left(wt\right)`,
-    rhs: "F*cos(t*w)/m - b*x_dot/m - k*x/m",
+    rhs: "(F * cos(w * t) - b * x_dot - k * x) / m",
     meanings: {
       m: "massa",
       b: "atrito",

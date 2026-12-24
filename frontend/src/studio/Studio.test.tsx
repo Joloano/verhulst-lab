@@ -31,7 +31,7 @@ const logistic: ParsedEquation = {
   dependent_var: "P",
   independent_var: "t",
   rhs_expression: "r * P * (1 - P / K)",
-  analytic_closed_form: "K / (1 + ((K - P0) / P0) * exp(-r * t))",
+  analytic_closed_form: "K / (1 + ((K - P0) / P0) * exp(-r * t))", isolated_latex: null,
   detected_parameters: [parameter("r", 0.5, 3), parameter("K", 100, 500)],
 };
 const fetchMock = vi.fn<typeof fetch>();
@@ -142,7 +142,7 @@ it("recupera o rascunho ao voltar e permite descartá-lo", async () => {
 });
 
 const explicit = (rhs: string): ParsedEquation => ({
-  ...logistic, equation_type: "EXPLICIT_FN", rhs_expression: rhs, analytic_closed_form: null,
+  ...logistic, equation_type: "EXPLICIT_FN", rhs_expression: rhs, analytic_closed_form: null, isolated_latex: null,
 });
 
 it("confere a solução do aluno, desenha a curva e reavalia ao mover um controle", async () => {

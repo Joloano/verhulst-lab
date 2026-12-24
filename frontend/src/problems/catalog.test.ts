@@ -22,6 +22,7 @@ function modelOf(problem: Problem): ParsedEquation {
     independent_var: t,
     rhs_expression: preset?.rhs ?? "",
     analytic_closed_form: null,
+    isolated_latex: null,
     detected_parameters: [],
   };
 }

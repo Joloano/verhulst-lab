@@ -15,6 +15,8 @@ export interface ParsedEquation {
   rhs_expression: string;
   analytic_closed_form: string | null;
   detected_parameters: ParameterSpec[];
+  /** A equação com a derivada isolada; nulo se ela já foi escrita assim. */
+  isolated_latex: string | null;
 }
 
 /** Como o servidor chama a primeira derivada nas equações de segunda ordem. */
