@@ -127,6 +127,13 @@
     color: var(--muted);
   }
 
+  /* No celular, o espaço é da fórmula. */
+  @media (width < 40rem) {
+    .math-field::part(menu-toggle) {
+      display: none;
+    }
+  }
+
   .prose-notes {
     font-size: 0.875rem;
     line-height: 1.6;

@@ -22,5 +22,38 @@ export interface ParsedEquation {
 /** Como o servidor chama a primeira derivada nas equações de segunda ordem. */
 export const rateName = (equation: ParsedEquation) => `${equation.dependent_var}_dot`;
 
+/** Parcela de um lado de uma conta. */
+export interface StepTerm {
+  /** `differential` é um dt fora de uma integral; `derivative`, o operador d/dt. */
+  kind: "value" | "integral" | "differential" | "derivative";
+  /** O próprio valor, o que se integra ou o que se deriva. */
+  expression: string;
+  /** Em relação a quê; nulo em um valor. */
+  variable: string | null;
+}
+
+export interface Relation {
+  left: StepTerm[];
+  right: StepTerm[];
+}
+
+/** Uma equação ou solução, ou uma relação entre dois lados. */
+export interface ParsedEquality {
+  equation: ParsedEquation | null;
+  relation: Relation | null;
+}
+
+/** Do que trata a equação que a pessoa resolve. */
+export type StepModel = Pick<ParsedEquation, "equation_type" | "dependent_var" | "independent_var">;
+
+/** Lê um passo da resolução de `model`. Uma cadeia, como `a = b = c`, são duas igualdades. */
+export const parseStep = (latex: string, model: StepModel) =>
+  sendJson<ParsedEquality[]>("/math/step", {
+    latex,
+    dependent: model.dependent_var,
+    independent: model.independent_var,
+    order: model.equation_type === "ODE_2ND" ? 2 : 1,
+  });
+
 export const parseEquation = (latex: string, signal?: AbortSignal) =>
   sendJson<ParsedEquation>("/math/parse", { latex }, "POST", signal);

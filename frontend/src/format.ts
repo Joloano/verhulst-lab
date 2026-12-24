@@ -1,5 +1,10 @@
 const plain = new Intl.NumberFormat("pt-BR", { maximumSignificantDigits: 5 });
 
+const list = new Intl.ListFormat("pt-BR", { type: "conjunction" });
+
+/** `A, B e C`. */
+export const formatList = (items: readonly (string | number)[]) => list.format(items.map(String));
+
 /** Número curto para leitura; usa notação científica nos extremos. */
 export function formatNumber(value: number): string {
   if (!Number.isFinite(value)) return "indefinido";

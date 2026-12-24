@@ -165,6 +165,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | O LaTeX sai na classe `article`, sem modelos de eventos ou revistas | O CNMAC publica uma classe por edição, e revistas de educação matemática pedem Word ou um arquivo sem nomes. O texto entre `\begin{document}` e `\end{document}` cabe em qualquer modelo, e dá para baixar sem identificação |
 | 2026-12-24 | A derivada é isolada sobre o texto que a pessoa escreveu, e não pelo SymPy | A tela mostra a passagem. O SymPy reordena as letras e divide cada parcela, e o aluno não reconheceria a própria equação |
 | 2026-12-24 | As contas são lidas em outro processo, com 5 s e 512 MB no máximo | O SymPy segura o interpretador, e uma conta longa atrasaria a API inteira. São até dois processos, com cerca de 90 MB ao todo, e cada pessoa ocupa um por vez. Custa menos de 1 ms a mais por conta |
+| 2026-12-24 | Um passo é conferido derivando os dois lados, contra o modelo e não contra o passo anterior | Derivar elimina as integrais e a constante, e não exige resolver nada. Comparar com o passo anterior aprovaria a continuação de um erro |
+| 2026-12-24 | Em calor e corda, só a fórmula dos coeficientes é conferida | Avaliado: é onde os alunos mais erram, e a integral numérica já está na tela. Conferir a série `u(x, t)` pediria ler somatórios, e a integral que define o coeficiente, integrais entre limites fixos |
 
 ## Ainda não verificado
 

@@ -1,14 +1,15 @@
-import { Check, CircleAlert, PenLine, Sigma, Trash2, Type, X } from "lucide-react";
+import { Check, CircleAlert, ListChecks, PenLine, Sigma, Trash2, Type, X } from "lucide-react";
 import { useState } from "react";
 
-import type { Verdict } from "../lab/attempt";
+import type { Verdict } from "../lab/verdict";
+import { formatList } from "../format";
 import { Markdown } from "../math/Markdown";
 import { MathField } from "../math/MathField";
 import { Button } from "../ui/Button";
 import { inputClass } from "../ui/form";
 import { HandwritingDialog } from "../writing/HandwritingDialog";
 import { newStep, parseSteps, serializeSteps, type Step } from "./steps";
-import type { AttemptCheck } from "./useAttempt";
+import type { StepCheck } from "./useStepCheck";
 
 const TONES = {
   correct: { icon: Check, className: "border-stable" },
@@ -17,33 +18,44 @@ const TONES = {
   unsupported: { icon: CircleAlert, className: "border-control" },
 } as const;
 
-function VerdictNote({ verdict }: { verdict: Verdict }) {
+function VerdictNote(props: { number: number; verdict: Verdict; isFull: boolean }) {
+  const { number, verdict, isFull } = props;
   const { icon: Icon, className } = TONES[verdict.status];
   return (
     <div className={`mt-2 border-l-4 bg-surface-muted px-3 py-2 text-sm ${className}`}>
       <p className="flex items-center gap-1.5 font-medium">
         <Icon size={16} aria-hidden="true" />
+        <span className="sr-only">Passo {number}: </span>
         {verdict.title}
       </p>
-      <p className="mt-0.5">{verdict.detail}</p>
-      {verdict.curve && (
+      {isFull && <p className="mt-0.5">{verdict.detail}</p>}
+      {isFull && verdict.curve && (
         <p className="mt-0.5 text-muted">Compare com a curva “Sua solução” no gráfico.</p>
       )}
     </div>
   );
 }
 
+/** O que dizer da resolução inteira: onde ela deixa de valer, ou que não deixa. */
+function summaryOf(numbers: ReadonlyMap<Verdict["status"], number[]>): string {
+  const [wrong] = numbers.get("wrong") ?? [];
+  if (wrong) return `O passo ${wrong} é o primeiro que deixa de valer. Comece por ele.`;
+  const unknown = numbers.get("unsupported") ?? [];
+  if (unknown.length === 0 && !numbers.has("partial")) return "Todos os passos conferem.";
+  const steps = `${unknown.length > 1 ? "os passos" : "o passo"} ${formatList(unknown)}`;
+  return `Nenhum erro encontrado.${unknown.length > 0 ? ` Não deu para conferir ${steps}.` : ""}`;
+}
+
 interface Props {
   /** Markdown com as contas entre `$$`. */
   value: string;
   onChange: (value: string) => void;
-  /** Sem isto, as contas não são conferidas, como nas equações parciais. */
-  attempt?: AttemptCheck;
-  /** Como a solução final começa, por exemplo `P(t)`. */
-  solutionName?: string;
+  attempt: StepCheck;
+  /** O que dá para conferir. */
+  hint: string;
 }
 
-export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
+export function StepsEditor({ value, onChange, attempt, hint }: Props) {
   const [steps, setSteps] = useState(() => parseSteps(value));
   const [emitted, setEmitted] = useState(value);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -69,14 +81,32 @@ export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
     setActiveId(step.id);
   }
 
+  const { verdicts, pending, focus } = attempt;
+  const accounts = steps.filter(({ kind, value: text }) => kind === "math" && text.trim());
+  const numbers = new Map<Verdict["status"], number[]>();
+  steps.forEach(({ id }, i) => {
+    const status = verdicts.get(id)?.status;
+    if (status) numbers.set(status, [...(numbers.get(status) ?? []), i + 1]);
+  });
+  const isAllChecked = accounts.length > 1 && accounts.every(({ id }) => verdicts.has(id));
+  const firstWrong = steps[(numbers.get("wrong")?.[0] ?? 0) - 1]?.id;
+
   function edit(id: number, text: string) {
-    if (attempt?.stepId === id) attempt.clear();
+    attempt.forget(id);
     commit(steps.map((step) => (step.id === id ? { ...step, value: text } : step)));
   }
 
   function remove(id: number) {
-    if (attempt?.stepId === id) attempt.clear();
+    attempt.forget(id);
     commit(steps.filter((step) => step.id !== id));
+  }
+
+  /** Conferidos todos, o que está certo e os erros que vêm depois do primeiro ficam em uma linha. */
+  function verdictNote(id: number, number: number) {
+    const verdict = verdicts.get(id);
+    if (!verdict) return null;
+    const isShort = verdict.status === "correct" || (verdict.status === "wrong" && id !== firstWrong);
+    return <VerdictNote number={number} verdict={verdict} isFull={id === focus || !isShort} />;
   }
 
   return (
@@ -90,56 +120,53 @@ export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
               </span>
               <div className="min-w-0 flex-1">
                 {kind === "math" ? (
-                  <>
-                    <MathField
-                      label={`Passo ${i + 1}, conta`}
-                      value={text}
-                      onChange={(next) => edit(id, next)}
-                      onEnter={() => add(newStep("math"))}
-                      autoFocus={id === activeId}
-                      palette={id === activeId}
-                    />
-                    {attempt && <div className="mt-1.5 flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        aria-label={`Conferir passo ${i + 1}`}
-                        disabled={!text.trim() || attempt.pending}
-                        onClick={() => attempt.check(id, text)}
-                      >
-                        <Check size={14} aria-hidden="true" />
-                        {attempt.pending && attempt.stepId === id ? "Conferindo…" : "Conferir"}
-                      </Button>
-                    </div>}
-                  </>
+                  <MathField
+                    label={`Passo ${i + 1}, conta`}
+                    value={text}
+                    onChange={(next) => edit(id, next)}
+                    onEnter={() => add(newStep("math"))}
+                    autoFocus={id === activeId}
+                    palette={id === activeId}
+                  />
                 ) : (
-                  <>
-                    <textarea
-                      aria-label={`Passo ${i + 1}, explicação`}
-                      rows={Math.max(2, text.split("\n").length)}
-                      value={text}
-                      autoFocus={id === activeId}
-                      onChange={(event) => edit(id, event.target.value)}
-                      placeholder="Explique o que você fez e por quê"
-                      className={inputClass}
-                    />
-                    {text.includes("$") && <Markdown source={text} />}
-                  </>
+                  <textarea
+                    aria-label={`Passo ${i + 1}, explicação`}
+                    rows={Math.max(2, text.split("\n").length)}
+                    value={text}
+                    autoFocus={id === activeId}
+                    onChange={(event) => edit(id, event.target.value)}
+                    placeholder="Explique o que você fez e por quê"
+                    className={inputClass}
+                  />
                 )}
-                <div aria-live="polite">
-                  {attempt?.stepId === id && attempt.verdict && (
-                    <VerdictNote verdict={attempt.verdict} />
+                <div className="mt-1.5 flex items-start gap-2">
+                  {kind === "math" ? (
+                    <Button
+                      size="sm"
+                      aria-label={`Conferir passo ${i + 1}`}
+                      disabled={!text.trim() || pending.has(id)}
+                      onClick={() => attempt.check([{ id, value: text }])}
+                    >
+                      <Check size={14} aria-hidden="true" />
+                      {pending.has(id) ? "Conferindo…" : "Conferir"}
+                    </Button>
+                  ) : (
+                    <div className="min-w-0 flex-1">
+                      {text.includes("$") && <Markdown source={text} />}
+                    </div>
                   )}
+                  <button
+                    type="button"
+                    aria-label={`Remover passo ${i + 1}`}
+                    title="Remover passo"
+                    onClick={() => remove(id)}
+                    className="ml-auto inline-flex size-8 shrink-0 items-center justify-center rounded text-muted hover:bg-surface-muted hover:text-danger pointer-coarse:size-11"
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                  </button>
                 </div>
+                <div aria-live="polite">{verdictNote(id, i + 1)}</div>
               </div>
-              <button
-                type="button"
-                aria-label={`Remover passo ${i + 1}`}
-                title="Remover passo"
-                onClick={() => remove(id)}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded text-muted hover:bg-surface-muted hover:text-danger pointer-coarse:size-11"
-              >
-                <Trash2 size={16} aria-hidden="true" />
-              </button>
             </li>
           ))}
         </ol>
@@ -157,11 +184,17 @@ export function StepsEditor({ value, onChange, attempt, solutionName }: Props) {
           <Type size={16} aria-hidden="true" />
           Explicar
         </Button>
+        {accounts.length > 1 && (
+          <Button disabled={pending.size > 0} onClick={() => attempt.check(accounts)}>
+            <ListChecks size={16} aria-hidden="true" />
+            Conferir todos os passos
+          </Button>
+        )}
       </div>
-      {solutionName && <p className="text-sm text-muted">
-        Quando chegar à solução, escreva {solutionName} = … e clique em Conferir: ela é testada na
-        equação e aparece no gráfico.
-      </p>}
+      <p role="status" className={isAllChecked ? "text-sm font-medium" : "sr-only"}>
+        {isAllChecked && summaryOf(numbers)}
+      </p>
+      <p className="text-sm text-muted">{hint}</p>
       {writing && (
         <HandwritingDialog
           purpose="step"

@@ -47,6 +47,19 @@ Todos os integradores devem ser funções puras, determinísticas e com proteç�
   Derivar a curva numericamente e comparar com `f(t, y)` em 200 pontos, com tolerância relativa de 1e-4. Se não bater, medir o **erro retroativo**: a menor mudança relativa nas constantes da equação (parâmetros e números escritos nela) que torna a curva uma solução exata, por mínimos quadrados. Até 1%, é arredondamento; acima disso, ou se nenhuma equação vizinha explica a curva, é erro.
   - O erro retroativo não depende do tamanho da curva: esquecer uma força pequena é erro, mesmo que mude a curva em menos de 1%.
   - Velocidade inicial: fórmula progressiva de segunda ordem, `(-3y(0) + 4y(h) - y(2h)) / 2h`, comparada na escala da maior velocidade do movimento.
+  - O passo da derivada numérica não é fixo (`refine`): ele diminui até duas estimativas seguidas concordarem o máximo possível, e a diferença entre elas é o erro esperado. Um passo fixo aprovaria qualquer curva em um decaimento de bilhões de anos. Um ponto só conta se a derivada ali é nítida o bastante para mostrar um erro.
+
+- **Conferência dos passos (`engine/relation.ts` e `lab/relation.ts`):**
+  Um passo é uma igualdade entre dois lados, e cada lado, uma soma de valores, integrais e diferenciais (`backend/app/services/step_parser.py`). Se ela vale para uma solução, os dois lados variam juntos com t. Derivar elimina a integral e a constante, então nada precisa ser resolvido:
+  - a variação de um valor `E(t, y)` é `E_t + E_y y'`; a de `∫ E dt` é `E`; a de `∫ E dy` é `E y'`;
+  - em cada ponto do gráfico, a igualdade das variações determina y', que é comparada com a do modelo com o mesmo erro retroativo da solução final;
+  - uma constante que soma desaparece. A que multiplica, como em `P/(K-P) = Ae^{rt}`, é a que iguala os dois lados naquele ponto (`solveConstant`);
+  - sem letra livre, a igualdade é sobre a solução que parte do valor inicial, e os lados são comparados ao longo dela;
+  - se nada além de u varia, como em `∫ g(u) du = G(u) + C`, basta derivar em u. É assim que uma primitiva é conferida;
+  - com uma variável só e sem integral, ou a igualdade vale sempre, ou é uma equação, como a dos equilíbrios;
+  - uma cadeia `a = b = c` são duas igualdades. A resposta é a da primeira com problema.
+  Cada passo é conferido contra o modelo, e não contra o anterior: o primeiro reprovado é onde a resolução deixa de valer. A tabela `lab/steps.fixture.json` tem passos certos e errados e é lida pelos testes dos dois lados.
+- **Coeficientes de Fourier (`lab/fourier.ts`):** a fórmula `b_n = …` é comparada com a integral numérica de f(x) nos doze primeiros harmônicos. A série `u(x, t)` e a integral que define o coeficiente não são conferidas.
 
 - **Validade da solução exata (`validUntil`, em `engine/verify.ts`):**
   A curva exata só aparece enquanto satisfaz a equação, conferida pela derivada em 400 pontos (tolerância relativa de 1e-3), e enquanto não salta contra o sentido em que vinha.

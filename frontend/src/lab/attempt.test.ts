@@ -12,7 +12,7 @@ const logistic = ode("r * P * (1 - P / K)");
 const inputs = { values: { r: 0.5, K: 100 }, y0: 10, tMax: 20 };
 const bounds = { tMin: 0, tMax: 20, yMin: 0, yMax: 120 };
 const judge = (written: ParsedEquation, equation = logistic, change = {}) =>
-  evaluateAttempt(equation, written, { ...inputs, ...change }, bounds);
+  evaluateAttempt(equation, [{ equation: written, relation: null }], { ...inputs, ...change }, bounds);
 
 describe("solução final", () => {
   it.each([
@@ -107,7 +107,12 @@ describe("arredondamento", () => {
   const verdict = (equation: ParsedEquation, rhs: string, values: Record<string, number>, change = {}) =>
     evaluateAttempt(
       equation,
-      { ...equation, equation_type: "EXPLICIT_FN", rhs_expression: rhs },
+      [
+        {
+          equation: { ...equation, equation_type: "EXPLICIT_FN", rhs_expression: rhs },
+          relation: null,
+        },
+      ],
       { ...inputs, values, ...change },
       bounds,
     );
@@ -152,9 +157,9 @@ describe("arredondamento", () => {
     expect(verdict(decay, "C * e^(-0.121 * t)", { k: Math.LN2 / 5.73 })).toMatchObject({
       status: "partial", title: "Solução geral correta, a menos de arredondamento",
     });
-    const near = evaluateAttempt(decay, ode("-0.121 * P"), { ...inputs, values: { k: 0.12097 } }, bounds);
+    const near = evaluateAttempt(decay, [{ equation: ode("-0.121 * P"), relation: null }], { ...inputs, values: { k: 0.12097 } }, bounds);
     expect(near.title).toBe("Equivale à equação do modelo, a menos de arredondamento");
-    const far = evaluateAttempt(decay, ode("-0.121 * P - 0.1"), { ...inputs, values: { k: 0.12097 } }, bounds);
+    const far = evaluateAttempt(decay, [{ equation: ode("-0.121 * P - 0.1"), relation: null }], { ...inputs, values: { k: 0.12097 } }, bounds);
     expect(far.status).toBe("wrong");
   });
 });

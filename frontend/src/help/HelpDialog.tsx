@@ -71,9 +71,9 @@ const COMMON: readonly Task[] = [
       "No Mural, abra a publicação e clique em Corrigir ou em Excluir. Em uma rodada, vale uma entrega por problema: até o prazo, corrija ou retire a sua na aba Rodadas. Depois, ela não muda mais.",
   },
   {
-    title: "Escrever à mão e conferir a solução",
+    title: "Escrever à mão e conferir os passos",
     steps:
-      "No Estúdio, clique em Escrever conta à mão, escreva com dedo, caneta ou mouse e confira a leitura. Ao chegar à solução, clique em Conferir: ela é testada na equação e aparece no gráfico.",
+      "No Estúdio, clique em Escrever conta à mão, escreva com dedo, caneta ou mouse e confira a leitura. Conferir testa uma conta contra a equação: a separação das variáveis, uma integral, uma relação como ln P = rt + C ou a solução, que também aparece no gráfico. Conferir todos os passos mostra onde a resolução deixa de valer.",
   },
   {
     title: "Reaproveitar um gráfico",

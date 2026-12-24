@@ -9,6 +9,8 @@ export interface Sample {
   v: number;
   /** Derivada mais alta, a que a equação determina. */
   slope: number;
+  /** Erro estimado de `slope`, quando ela vem de uma derivada numérica. */
+  noise?: number;
 }
 
 export interface Observation {
@@ -29,46 +31,89 @@ const RELATIVE = 1e-4;
 const AGREEMENT = 0.95;
 
 /** Metade uniforme e metade concentrada no início, onde soluções rápidas se decidem. */
-function instants(tMax: number, h: number): number[] {
-  const first = 2 * h;
+function instants(tMax: number): number[] {
+  const first = 1e-4 * tMax;
   const span = tMax - 2 * first;
   const spread = Array.from({ length: SAMPLES }, (_, i) => first + (span * i) / (SAMPLES - 1));
   const early = spread.map((_, i) => first + span * 10 ** (-4 * (1 - i / (SAMPLES - 1))));
   return [...spread, ...early].sort((a, b) => a - b);
 }
 
+interface Estimate {
+  value: number;
+  noise: number;
+}
+
+/** Erro relativo das contas, com folga. */
+const ROUNDING = 1e-15;
+const REFINEMENTS = 9;
+
+/**
+ * Derivada numérica com o passo que melhor a determina.
+ *
+ * Um passo grande perde a curva, e um pequeno vira arredondamento. O certo depende da escala do
+ * problema, que vai de microssegundos em um circuito a bilhões de anos em um decaimento: aqui, o
+ * passo diminui até duas estimativas seguidas concordarem o máximo possível.
+ */
+function refine(at: (h: number) => { value: number; size: number }, reach: number): Estimate {
+  let best: Estimate = { value: NaN, noise: Infinity };
+  let last = NaN;
+  for (let i = 0; i < REFINEMENTS; i += 1) {
+    const { value, size } = at(reach * 10 ** (-i / 2));
+    const noise = Math.max(Math.abs(value - last), size * ROUNDING);
+    if (noise < best.noise) best = { value, noise };
+    last = value;
+  }
+  return best;
+}
+
 /** Deriva a curva em vários instantes, até a ordem da equação. */
 export function observe(y: (t: number) => number, tMax: number, order: 1 | 2): Observation {
-  // Na segunda derivada, o passo maior evita que o arredondamento domine.
-  const h = order === 1 ? Math.min(1e-3, tMax * 1e-4) : Math.min(5e-3, tMax * 1e-3);
   const samples: Sample[] = [];
-  for (const t of instants(tMax, h)) {
-    const [a, b, c, d, e] = [y(t - 2 * h), y(t - h), y(t), y(t + h), y(t + 2 * h)];
-    if (!Number.isFinite(c)) return { samples, undefinedAt: t };
-    const v = (a - 8 * b + 8 * d - e) / (12 * h);
-    const slope = order === 1 ? v : (-a + 16 * b - 30 * c + 16 * d - e) / (12 * h * h);
-    samples.push({ t, y: c, v, slope });
+  for (const t of instants(tMax)) {
+    const middle = y(t);
+    if (!Number.isFinite(middle)) return { samples, undefinedAt: t };
+    const reach = Math.min(t / 2, tMax / 100);
+    const around = (h: number) => [y(t - 2 * h), y(t - h), y(t + h), y(t + 2 * h)] as const;
+    const first = refine((h) => {
+      const [a, b, d, e] = around(h);
+      return { value: (a - 8 * b + 8 * d - e) / (12 * h), size: Math.abs(middle) / h };
+    }, reach);
+    const highest =
+      order === 1
+        ? first
+        : refine((h) => {
+            const [a, b, d, e] = around(h);
+            const value = (-a + 16 * b - 30 * middle + 16 * d - e) / (12 * h * h);
+            return { value, size: (4 * Math.abs(middle)) / (h * h) };
+          }, reach);
+    samples.push({ t, y: middle, v: first.value, slope: highest.value, noise: highest.noise });
   }
   return { samples, undefinedAt: null };
 }
 
 /** Derivada em `t = 0`. Só olha para a frente: a função pode não existir antes. */
-export function initialRate(y: (t: number) => number, tMax: number): number {
-  const h = Math.min(1e-4, tMax * 1e-5);
-  return (-3 * y(0) + 4 * y(h) - y(2 * h)) / (2 * h);
-}
+export const initialRate = (y: (t: number) => number, tMax: number): number =>
+  refine(
+    (h) => ({
+      value: (-3 * y(0) + 4 * y(h) - y(2 * h)) / (2 * h),
+      size: Math.abs(y(0)) / h,
+    }),
+    tMax / 1000,
+  ).value;
 
-/** Já estacionada: qualquer curva concorda ali, então o ponto não prova nada. */
-const isResting = (size: number, y: number) => size <= 1e-6 * Math.max(1, Math.abs(y));
+/** Se a derivada é nítida o bastante para mostrar um erro. Em uma curva já parada, não é. */
+const isTelling = (size: number, noise = 0) => RELATIVE * size > noise;
 
 /** Compara, em cada ponto, a taxa observada com a que a equação pede. */
 export function compare({ samples, undefinedAt }: Observation, f: RhsFunction): Comparison {
   const failures: NonNullable<Comparison["mismatch"]>[] = [];
   let compared = 0;
-  for (const { t, y, v, slope } of samples) {
+  for (const { t, y, v, slope, noise } of samples) {
     const expected = f(t, y, v);
     const size = Math.abs(slope) + Math.abs(expected);
-    if (isResting(size, y)) continue;
+    // Um valor que não existe conta como erro.
+    if (Number.isFinite(size) && !isTelling(size, noise)) continue;
     compared += 1;
     if (!(Math.abs(slope - expected) <= RELATIVE * size)) failures.push({ t, slope, expected });
   }
@@ -153,13 +198,14 @@ export function sameRate(samples: readonly Sample[], f: RhsFunction): boolean {
   let compared = 0;
   for (const { t, y, v, slope } of samples) {
     const value = f(t, y, v);
-    if (!Number.isFinite(value) && !Number.isFinite(slope)) continue;
+    // Um lado pode não existir em alguns pontos: x'x'' = -4xx', isolada, divide por x'.
+    if (!Number.isFinite(value) || !Number.isFinite(slope)) continue;
     compared += 1;
     if (!(Math.abs(value - slope) <= 1e-6 * (Math.abs(value) + Math.abs(slope)) + 1e-9)) {
       return false;
     }
   }
-  return compared > 0;
+  return compared >= samples.length / 4;
 }
 
 /** Uma equação com os valores atuais das constantes. */
@@ -258,9 +304,9 @@ export function roundingOf(
   for (let turn = 0; turn < FIT_TURNS; turn += 1) {
     const expected = at(constants);
     // O erro é relativo em cada ponto, como na conferência.
-    const weights = points.map(({ y, slope }, i) => {
+    const weights = points.map(({ slope, noise }, i) => {
       const size = Math.abs(slope) + Math.abs(expected[i] ?? NaN);
-      return !Number.isFinite(size) || isResting(size, y) ? 0 : 1 / size;
+      return Number.isFinite(size) && isTelling(size, noise) ? 1 / size : 0;
     });
     const weigh = (list: number[]) =>
       list.map((value, i) => (weights[i] === 0 ? 0 : value * (weights[i] ?? 0)));

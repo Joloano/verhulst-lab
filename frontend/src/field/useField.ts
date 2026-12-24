@@ -22,14 +22,15 @@ export interface FieldResult {
   gridError: string | null;
 }
 
-function shapeOf(snapshot: FieldSnapshot): Profile | null {
+export function shapeOf(snapshot: FieldSnapshot): Profile | null {
   const { shape, height, length, peak } = snapshot;
   const top = peak * length;
   switch (shape) {
     case "constant":
       return () => height;
     case "half":
-      return (x) => (x < length / 2 ? height : 0);
+      // No degrau, a média dos dois lados: é o valor da série ali, e o que a integral espera.
+      return (x) => (height * (1 - Math.sign(x - length / 2))) / 2;
     case "peak":
       return (x) => (x < top ? (height * x) / top : (height * (length - x)) / (length - top));
     case "sine":
