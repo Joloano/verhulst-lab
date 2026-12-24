@@ -23,6 +23,8 @@ export interface Classroom {
   description: string;
   invite_code: string;
   professor: Author;
+  /** Desde quando está arquivada, só para leitura. */
+  archived_at: string | null;
 }
 
 export interface Attachment {
@@ -104,6 +106,14 @@ export const createClassroom = (body: { title: string; description: string }) =>
   sendJson<Classroom>("/classrooms", body);
 export const joinClassroom = (invite_code: string) =>
   sendJson<Classroom>("/classrooms/join", { invite_code });
+export const updateClassroom = (
+  id: string,
+  changes: { title?: string; description?: string; archived?: boolean },
+) => sendJson<Classroom>(`/classrooms/${id}`, changes, "PATCH");
+/** Apaga também o que os alunos publicaram; só os cadernos ficam. */
+export const deleteClassroom = (id: string) =>
+  request<void>(`/classrooms/${id}`, { method: "DELETE" });
+/** O código anterior deixa de funcionar. */
 export const rotateInviteCode = (id: string) =>
   request<Classroom>(`/classrooms/${id}/invite-code`, { method: "POST" });
 

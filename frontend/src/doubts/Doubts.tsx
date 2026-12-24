@@ -58,7 +58,7 @@ export function Doubts({ user, classroom, conversations, opening, onChanged }: P
         <h2 className="border-b border-border px-4 py-3 font-semibold">Dúvidas da turma</h2>
         {sorted.length === 0 && (
           <p className="p-4 text-sm text-muted">
-            Ainda não há alunos. Cadastre-os na aba Alunos ou envie o código da turma.
+            Ainda não há alunos. Cadastre-os na aba Turma ou envie o código da turma.
           </p>
         )}
         <ul>

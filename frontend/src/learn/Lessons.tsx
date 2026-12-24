@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { Classroom, User } from "../api/classrooms";
 import { fetchLessons, releaseLessons, type StepResponse } from "../api/lessons";
+import { useReadOnly } from "../classroom/readOnly";
 import { Button } from "../ui/Button";
 import { FormError } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
@@ -24,6 +25,7 @@ interface Props {
 /** Percurso guiado: do problema do lago à equação logística. */
 export function Lessons({ user, classroom, onOpenStudio }: Props) {
   const isTeacher = classroom.professor.id === user.id;
+  const readOnly = useReadOnly();
   const { data, error, loading, reload } = useResource(`lessons:${classroom.id}`, () =>
     fetchLessons(classroom.id),
   );
@@ -139,7 +141,7 @@ export function Lessons({ user, classroom, onOpenStudio }: Props) {
               </div>
               {isTeacher ? (
                 <div className="flex flex-wrap gap-2">
-                  {lesson.number === released + 1 && (
+                  {!readOnly && lesson.number === released + 1 && (
                     <Button
                       variant="primary"
                       disabled={action.pending}
@@ -149,7 +151,7 @@ export function Lessons({ user, classroom, onOpenStudio }: Props) {
                       Abrir para a turma
                     </Button>
                   )}
-                  {lesson.number === released && (
+                  {!readOnly && lesson.number === released && (
                     <Button disabled={action.pending} onClick={() => setPace(released - 1)}>
                       <Lock size={16} aria-hidden="true" />
                       Fechar

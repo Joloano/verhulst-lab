@@ -177,6 +177,13 @@ class ClassroomIn(BaseModel):
     description: LongText = ""
 
 
+class ClassroomPatch(BaseModel):
+    title: Title | None = None
+    description: LongText | None = None
+    # Arquivada, a turma fica só para leitura.
+    archived: bool | None = None
+
+
 class JoinIn(BaseModel):
     invite_code: Annotated[
         str, StringConstraints(strip_whitespace=True, to_upper=True, max_length=12)
@@ -189,6 +196,7 @@ class ClassroomOut(Out):
     description: str
     invite_code: str
     professor: AuthorOut
+    archived_at: datetime | None
 
 
 class RoundIn(BaseModel):

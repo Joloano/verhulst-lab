@@ -7,7 +7,7 @@ import type { Classroom } from "../api/classrooms";
 import { Students } from "./Students";
 
 const classroom: Classroom = {
-  id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M",
+  id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", archived_at: null,
   professor: { id: "p", name: "Helena", role: "PROFESSOR" },
 };
 const managed: Student = {

@@ -11,12 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     Attachment,
+    Classroom,
     Exercise,
     OwnerType,
     SavedGraph,
     Submission,
     Visibility,
 )
+from app.services.notebooks import unused_files
 
 
 async def delete_submissions(db: AsyncSession, chosen: ColumnElement[bool]) -> list[str]:
@@ -68,6 +70,19 @@ async def delete_exercise(db: AsyncSession, exercise: Exercise) -> list[str]:
     keys = list(files)
     await db.delete(exercise)
     return keys
+
+
+async def delete_classrooms(db: AsyncSession, chosen: ColumnElement[bool]) -> list[str]:
+    """Apaga turmas com tudo o que há nelas, menos os cadernos, que são de quem os escreve."""
+    ids = (await db.scalars(select(Classroom.id).where(chosen))).all()
+    files = await db.scalars(select(Attachment.storage_key).where(Attachment.classroom_id.in_(ids)))
+    snapshots = await db.scalars(
+        select(SavedGraph.snapshot_storage_key).where(SavedGraph.classroom_id.in_(ids))
+    )
+    keys, images = list(files), list(snapshots)
+    await db.execute(delete(Classroom).where(Classroom.id.in_(ids)))
+    # Um caderno pode usar um gráfico da turma como figura, e então o arquivo fica.
+    return keys + await unused_files(db, images)
 
 
 async def _make_private(db: AsyncSession, chosen: ColumnElement[bool]) -> None:

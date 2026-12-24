@@ -10,6 +10,7 @@ import {
   type Notebook,
   type NotebookRef,
 } from "../api/notebooks";
+import { useReadOnly } from "../classroom/readOnly";
 import { formatDate } from "../mural/format";
 import { Button } from "../ui/Button";
 import { FormError, inputClass } from "../ui/form";
@@ -27,6 +28,8 @@ interface Props {
 /** Cadernos de pesquisa: do problema resolvido ao trabalho escrito. */
 export function Notebooks({ user, classroom }: Props) {
   const reviewed = classroom?.professor.id === user.id ? classroom : null;
+  // Em uma turma arquivada, o caderno novo nasce sem turma.
+  const home = useReadOnly() ? null : classroom;
   const mine = useResource("notebooks:mine", listMyNotebooks);
   const shared = useResource(reviewed && `notebooks:${reviewed.id}`, () =>
     listSharedNotebooks(reviewed?.id ?? ""),
@@ -37,7 +40,7 @@ export function Notebooks({ user, classroom }: Props) {
   function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const title = String(new FormData(event.currentTarget).get("title") ?? "");
-    void action.run(async () => setOpen(await createNotebook(title, classroom?.id ?? null)));
+    void action.run(async () => setOpen(await createNotebook(title, home?.id ?? null)));
   }
 
   if (open) {

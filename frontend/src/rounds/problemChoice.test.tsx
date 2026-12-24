@@ -11,7 +11,7 @@ const ana: User = {
   must_change_password: false, created_by_id: null,
 };
 const classroom: Classroom = {
-  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", professor,
+  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", archived_at: null, professor,
 };
 const problem = (id: string, title: string, is_open: boolean): Exercise => ({
   type: "EXERCISE", id, classroom_id: "c", author: professor, title, statement_md: "",

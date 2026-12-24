@@ -14,7 +14,7 @@ const helena = person("p", "Helena", "PROFESSOR");
 const ana = person("a", "Ana", "STUDENT");
 const bruno = person("b", "Bruno", "STUDENT");
 const classroom: Classroom = {
-  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", professor: helena,
+  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", archived_at: null, professor: helena,
 };
 const DEADLINE = "2099-01-10T12:00:00Z";
 const exercise: Exercise = {

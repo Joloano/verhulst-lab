@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { User } from "../api/classrooms";
 import { markRead, type Message, sendMessage } from "../api/conversations";
+import { useReadOnly } from "../classroom/readOnly";
 import { Markdown } from "../math/Markdown";
 import { formatDate } from "../mural/format";
 import { Button } from "../ui/Button";
@@ -64,6 +65,7 @@ export function ConversationView(props: Props) {
   const [round, setRound] = useState(0);
   const { pending, error: failure, run } = useAction();
   const earlier = useAction();
+  const readOnly = useReadOnly();
   const log = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   /** Primeira mensagem da tela e a posição dela, logo antes de entrarem as anteriores. */
@@ -153,9 +155,11 @@ export function ConversationView(props: Props) {
         )}
         {messages.length === 0 ? (
           <p className="text-sm text-muted">
-            {user.id === studentId
-              ? "Escreva a sua dúvida abaixo. Só você e o professor veem esta conversa."
-              : "Nenhuma mensagem ainda. Só você e o aluno veem esta conversa."}
+            {readOnly
+              ? "Nenhuma mensagem nesta conversa."
+              : user.id === studentId
+                ? "Escreva a sua dúvida abaixo. Só você e o professor veem esta conversa."
+                : "Nenhuma mensagem ainda. Só você e o aluno veem esta conversa."}
           </p>
         ) : (
           <ul className="space-y-3">
@@ -171,20 +175,22 @@ export function ConversationView(props: Props) {
         )}
         <div ref={end} />
       </div>
-      <div className="space-y-2 border-t border-border p-3">
-        <RichText
-          key={round}
-          label="Mensagem"
-          initial={round === 0 ? opening : ""}
-          onChange={setBody}
-          compact
-        />
-        <FormError message={failure ?? error} />
-        <Button variant="primary" disabled={pending || !body.trim()} onClick={send}>
-          <Send size={16} aria-hidden="true" />
-          {pending ? "Enviando…" : "Enviar"}
-        </Button>
-      </div>
+      {!readOnly && (
+        <div className="space-y-2 border-t border-border p-3">
+          <RichText
+            key={round}
+            label="Mensagem"
+            initial={round === 0 ? opening : ""}
+            onChange={setBody}
+            compact
+          />
+          <FormError message={failure ?? error} />
+          <Button variant="primary" disabled={pending || !body.trim()} onClick={send}>
+            <Send size={16} aria-hidden="true" />
+            {pending ? "Enviando…" : "Enviar"}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

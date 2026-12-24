@@ -15,7 +15,7 @@ vi.mock("../documents/DocumentViewer", () => ({
 const ana: User = { id: "a", name: "Ana", role: "STUDENT", email: "a@example.com", registration: "20260001", must_change_password: false, created_by_id: null  };
 const bruno = { id: "b", name: "Bruno", role: "STUDENT" as const };
 const classroom: Classroom = {
-  id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", professor: bruno,
+  id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", archived_at: null, professor: bruno,
 };
 const base: SavedGraph = {
   id: "g1", classroom_id: "c", author: ana, exercise_id: "e", exercise_title: "Lista 1",

@@ -10,7 +10,7 @@
 
 ## 2. Schema PostgreSQL (Resumo Canônico)
 - `users (id UUID PK, name, registration VARCHAR(20) UNIQUE NULL, email UNIQUE NULL, password_hash, role ENUM('PROFESSOR','STUDENT'), created_by_id FK->users NULL, must_change_password, token_version, deleted_at NULL, created_at)`. `registration` é o SIAPE (7 dígitos) do professor ou a matrícula do aluno.
-- `classrooms (id UUID PK, title, description, invite_code VARCHAR(12) UNIQUE, professor_id FK->users, created_at)`
+- `classrooms (id UUID PK, title, description, invite_code VARCHAR(12) UNIQUE, professor_id FK->users, archived_at NULL, created_at)`
 - `classroom_members (classroom_id FK, user_id FK, joined_at, PK(classroom_id, user_id))`
 - `rounds (id UUID PK, classroom_id FK, title, focus, deadline, meeting_at NULL, meeting_place, created_at)`
 - `exercises (id UUID PK, classroom_id FK, author_id FK, round_id FK NULL, title, statement_md, canonical_latex, default_params JSONB, shares_model, created_at)`
@@ -31,12 +31,17 @@ Regras de uma entrega por problema:
 - Com ela encerrada, a entrega não muda mais (`locked`, 409 no `PUT`). Uma nova versão vai para o mural como outro envio.
 - A lista da rodada mostra uma por aluno em cada problema: a última dentro do prazo ou, sem nenhuma, a última. Quem publica depois de ver as soluções dos colegas não troca a que chegou a tempo.
 
+Turma arquivada:
+- Fica só para leitura: `member_classroom` recusa (409) todo `POST`, `PUT` e `PATCH`, e por isso uma rota nova já nasce recusando. Quem precisa de exceção pede `even_archived`: marcar mensagens como lidas, reabrir a turma e cuidar das contas dos alunos.
+- Excluir continua possível, para tirar um documento enviado por engano. O caderno é da pessoa e continua mudando.
+
 Fotos e PDFs recebidos (`app/services/uploads.py`):
 - Dois arquivos são tratados por vez. Os demais esperam sem ser lidos: o corpo do pedido fica em `/tmp`.
 - A foto perde os metadados na mesma imagem aberta, sem cópia. Um JPEG acima de 25 megapixels é guardado na metade da resolução.
 - O leitor local de equações lê uma por vez.
 
 Regras de exclusão (`app/services/removal.py`):
+- Excluir a turma apaga tudo o que há nela, menos os cadernos e as imagens que eles usam. Das contas que o professor criou, saem as que ficaram sem turma e sem nada feito.
 - Excluir não revela nada: o que a turma não via continua sem ver. Os gráficos recortados de um envio privado ou em sigilo ficam com `private`. Excluir um problema de rodada aberta torna privadas as soluções dele, porque o professor pode publicá-lo de novo.
 - Um envio leva junto o arquivo e os comentários. Um exercício não leva as soluções: elas perdem só o vínculo.
 - `attachments` não tem chave estrangeira para o dono: quem apaga o dono apaga também as linhas dela.
@@ -60,6 +65,7 @@ Auth & Turmas:
 - Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)
 - Alunos, só para o professor dono: `GET`/`POST /classrooms/{id}/students`, `PATCH`/`DELETE /classrooms/{id}/students/{student_id}`, `POST .../reset-password`
 - `POST /classrooms` (somente PROFESSOR), `POST /classrooms/join` (via `invite_code`), `GET /classrooms`, `GET /classrooms/{id}`
+- Só o professor dono: `PATCH /classrooms/{id}` (nome, descrição e `archived`), `POST /classrooms/{id}/invite-code` (troca o convite; o anterior deixa de funcionar) e `DELETE /classrooms/{id}`
 
 Regras das contas:
 - O professor só edita ou redefine a senha de contas que ele criou (`created_by_id`). Como qualquer pessoa pode se cadastrar como professor, sem isso daria para tomar a conta de um aluno.

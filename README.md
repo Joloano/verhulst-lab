@@ -245,6 +245,7 @@ Os registros da API têm só os erros e os eventos de segurança, com um identif
 | `password_reset.issued_by_admin` | Alguém com acesso ao servidor gerou um link de recuperação. |
 | `password_reset.send_failed` | O e-mail não saiu. Confira os campos `SMTP_*`. |
 | `submission.deleted` | Um envio foi excluído: `user_id` é de quem excluiu, e `author_id`, de quem enviou. |
+| `classroom.deleted` | Uma turma foi excluída, com tudo o que havia nela. |
 | `storage.delete_failed` | Um arquivo excluído ficou no servidor. Apague-o pela `key`. |
 | `database.unavailable` | O banco não respondeu. Veja os registros do serviço `db`. |
 

@@ -1,9 +1,10 @@
+import { Archive } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { AccountDialog } from "./account/AccountDialog";
 import { FirstAccess } from "./account/FirstAccess";
 import { fetchMe } from "./api/account";
-import { listClassrooms, type User } from "./api/classrooms";
+import { type Classroom, listClassrooms, type User } from "./api/classrooms";
 import { listConversations } from "./api/conversations";
 import { refreshSession } from "./api/client";
 import { session } from "./api/session";
@@ -11,8 +12,11 @@ import { AuthScreen } from "./auth/AuthScreen";
 import { ResetPassword } from "./auth/ResetPassword";
 import { useResetToken } from "./auth/resetLink";
 import { ClassroomDialog } from "./classroom/ClassroomDialog";
+import { ClassroomSettings } from "./classroom/ClassroomSettings";
+import { ReadOnly } from "./classroom/readOnly";
 import { type Section, TopBar } from "./classroom/TopBar";
 import { HelpDialog } from "./help/HelpDialog";
+import { formatDay } from "./mural/format";
 import { Students } from "./students/Students";
 import { studioPath, type StudioSource } from "./studio/source";
 import { Workbench } from "./studio/Workbench";
@@ -35,13 +39,25 @@ function subscribeHash(notify: () => void) {
   window.addEventListener("hashchange", notify);
   return () => window.removeEventListener("hashchange", notify);
 }
-const NAMES: readonly string[] = ["rodadas", "mural", "estudio", "graficos", "duvidas", "caderno", "alunos"] satisfies Section[];
+const NAMES: readonly string[] = [
+  "rodadas",
+  "mural",
+  "estudio",
+  "graficos",
+  "duvidas",
+  "caderno",
+  "turma",
+] satisfies Section[];
 const readHash = () => window.location.hash.slice(1);
 /** `#mural` ou, no Estúdio, também o que está aberto: `#estudio/exercicio/<id>`. */
 function parseHash(hash: string): { section: Section; path: string } {
   const [name = "", ...rest] = hash.split("/");
   return { section: NAMES.includes(name) ? (name as Section) : "aulas", path: rest.join("/") };
 }
+/** Sem escolha feita, abre a mais recente em uso; arquivada, só se não houver outra. */
+const firstOf = (classrooms: Classroom[]) =>
+  classrooms.find((c) => !c.archived_at) ?? classrooms[0] ?? null;
+
 const goTo = (section: Section, path = "") => {
   window.location.hash = path ? `${section}/${path}` : section;
 };
@@ -55,10 +71,10 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
   const [accountOpen, setAccountOpen] = useState(false);
   const [homeVersion, setHomeVersion] = useState(0);
   const [feedVersion, setFeedVersion] = useState(0);
-  const classroom = classrooms?.find((c) => c.id === activeId) ?? classrooms?.[0] ?? null;
-  // A aba Alunos só existe nas turmas do próprio professor.
+  const classroom = classrooms?.find((c) => c.id === activeId) ?? firstOf(classrooms ?? []);
+  // A aba Turma só existe nas turmas do próprio professor.
   const isOwner = classroom?.professor.id === user.id;
-  const section = requested === "alunos" && classroom && !isOwner ? "aulas" : requested;
+  const section = requested === "turma" && classroom && !isOwner ? "aulas" : requested;
   const doubts = useResource(classroom && `conversations:${classroom.id}`, () =>
     listConversations(classroom?.id ?? ""),
   );
@@ -80,6 +96,12 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
     // O exercício aberto é da outra turma.
     setWork(null);
     if (section === "estudio") goTo("estudio");
+  }
+
+  function leaveDeleted(id: string) {
+    const next = firstOf((classrooms ?? []).filter((c) => c.id !== id));
+    if (next) selectClassroom(next.id);
+    reload();
   }
 
   const openInStudio = (source: StudioSource) => goTo("estudio", studioPath(source));
@@ -104,116 +126,134 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
         onHelp={() => setHelping(true)}
         onAccount={() => setAccountOpen(true)}
       />
+      {classroom?.archived_at && section !== "caderno" && (
+        <aside
+          aria-label="Situação da turma"
+          className="flex items-center gap-2 border-b border-border bg-surface px-4 py-2 text-sm"
+        >
+          <Archive size={16} aria-hidden="true" className="shrink-0 text-accent" />
+          Turma arquivada em {formatDay(classroom.archived_at)}, só para leitura.
+        </aside>
+      )}
       {/* `relative` contém os textos ocultos, que senão fariam a página inteira rolar. */}
       <main className="relative min-h-0 lg:flex-1 lg:overflow-y-auto">
-        {/* Depois de aberto, continua montado para não perder a resolução ao ver o mural. */}
-        {work !== null && classrooms && (
-          <div hidden={section !== "estudio"} className="lg:h-full">
-            <Part key={work}>
-              <Workbench
-                path={work}
-                user={user}
-                classroom={classroom ?? undefined}
-                onOpen={openInStudio}
-                onClassroom={(id) => {
-                  showClassroom(id);
-                  // Turma em que a pessoa entrou por outra aba.
-                  if (!classrooms.some((c) => c.id === id)) reload();
-                }}
-                onGraphSaved={() => {
-                  notify("Gráfico salvo na biblioteca da turma.");
-                  goTo("graficos");
-                }}
-                onSent={({ edited_at }) => {
-                  setFeedVersion((n) => n + 1);
-                  notify(edited_at ? "Correção salva." : "Solução publicada no mural.");
-                  setWork(null);
-                  goTo("mural");
-                }}
-              />
+        <ReadOnly value={Boolean(classroom?.archived_at)}>
+          {/* Depois de aberto, continua montado para não perder a resolução ao ver o mural. */}
+          {work !== null && classrooms && (
+            <div hidden={section !== "estudio"} className="lg:h-full">
+              <Part key={work}>
+                <Workbench
+                  path={work}
+                  user={user}
+                  classroom={classroom ?? undefined}
+                  onOpen={openInStudio}
+                  onClassroom={(id) => {
+                    showClassroom(id);
+                    // Turma em que a pessoa entrou por outra aba.
+                    if (!classrooms.some((c) => c.id === id)) reload();
+                  }}
+                  onGraphSaved={() => {
+                    notify("Gráfico salvo na biblioteca da turma.");
+                    goTo("graficos");
+                  }}
+                  onSent={({ edited_at }) => {
+                    setFeedVersion((n) => n + 1);
+                    notify(edited_at ? "Correção salva." : "Solução publicada no mural.");
+                    setWork(null);
+                    goTo("mural");
+                  }}
+                />
+              </Part>
+            </div>
+          )}
+          {loading && <Loading label="Carregando turmas…" />}
+          {error && (section !== "estudio" || !classrooms) && (
+            <LoadError message={error} onRetry={reload} />
+          )}
+          {section !== "estudio" && (
+            <Part key={section}>
+              {classrooms?.length === 0 && section !== "caderno" && (
+                <div className="m-4 max-w-md space-y-3 border border-border bg-surface p-6 text-sm">
+                  <h2 className="text-lg font-semibold">Comece por uma turma</h2>
+                  <p>
+                    {user.role === "PROFESSOR"
+                      ? "Crie a turma e envie o código de convite aos alunos."
+                      : "Peça ao professor o código de convite e entre na turma."}
+                  </p>
+                  <Button variant="primary" onClick={() => setAdding(true)}>
+                    {user.role === "PROFESSOR" ? "Criar turma" : "Entrar com código"}
+                  </Button>
+                </div>
+              )}
+              {classroom && isOwner && section === "turma" && (
+                <div key={classroom.id} className="max-w-6xl space-y-3 p-3 lg:space-y-4 lg:p-4">
+                  <ClassroomSettings
+                    classroom={classroom}
+                    onChanged={reload}
+                    onDeleted={() => leaveDeleted(classroom.id)}
+                  />
+                  <Students classroom={classroom} />
+                </div>
+              )}
+              {classroom && section === "graficos" && (
+                <Library
+                  key={classroom.id}
+                  user={user}
+                  classroom={classroom}
+                  onOpenInStudio={openInStudio}
+                />
+              )}
+              {classroom && section === "aulas" && (
+                <Lessons
+                  key={`${classroom.id}:${homeVersion}`}
+                  user={user}
+                  classroom={classroom}
+                  onOpenStudio={() => showSection("estudio")}
+                />
+              )}
+              {classroom && section === "duvidas" && doubts.data && (
+                <Doubts
+                  key={`${classroom.id}:${question?.key ?? 0}`}
+                  user={user}
+                  classroom={classroom}
+                  conversations={doubts.data}
+                  {...(question ? { opening: question.text } : {})}
+                  onChanged={doubts.reload}
+                />
+              )}
+              {classroom && section === "duvidas" && !doubts.data && doubts.error && (
+                <LoadError message={doubts.error} onRetry={doubts.reload} />
+              )}
+              {/* O caderno é da pessoa: abre até para quem não está em nenhuma turma. */}
+              {classrooms && section === "caderno" && (
+                <Notebooks key={classroom?.id} user={user} classroom={classroom} />
+              )}
+              {classroom && section === "rodadas" && (
+                <Rounds
+                  key={classroom.id}
+                  user={user}
+                  classroom={classroom}
+                  onOpenInStudio={openInStudio}
+                />
+              )}
+              {classroom && section === "mural" && (
+                <Mural
+                  key={`${classroom.id}:${feedVersion}`}
+                  user={user}
+                  classroom={classroom}
+                  onOpenInStudio={openInStudio}
+                  onAsk={(title) => {
+                    setQuestion((last) => ({
+                      text: `Sobre o exercício **${title.replace(/[\\`*_[\]<>$]/g, "\\$&")}**:`,
+                      key: (last?.key ?? 0) + 1,
+                    }));
+                    goTo("duvidas");
+                  }}
+                />
+              )}
             </Part>
-          </div>
-        )}
-        {loading && <Loading label="Carregando turmas…" />}
-        {error && (section !== "estudio" || !classrooms) && (
-          <LoadError message={error} onRetry={reload} />
-        )}
-        {section !== "estudio" && (
-          <Part key={section}>
-            {classrooms?.length === 0 && section !== "caderno" && (
-              <div className="m-4 max-w-md space-y-3 border border-border bg-surface p-6 text-sm">
-                <h2 className="text-lg font-semibold">Comece por uma turma</h2>
-                <p>
-                  {user.role === "PROFESSOR"
-                    ? "Crie a turma e envie o código de convite aos alunos."
-                    : "Peça ao professor o código de convite e entre na turma."}
-                </p>
-                <Button variant="primary" onClick={() => setAdding(true)}>
-                  {user.role === "PROFESSOR" ? "Criar turma" : "Entrar com código"}
-                </Button>
-              </div>
-            )}
-            {classroom && isOwner && section === "alunos" && (
-              <Students key={classroom.id} classroom={classroom} />
-            )}
-            {classroom && section === "graficos" && (
-              <Library
-                key={classroom.id}
-                user={user}
-                classroom={classroom}
-                onOpenInStudio={openInStudio}
-              />
-            )}
-            {classroom && section === "aulas" && (
-              <Lessons
-                key={`${classroom.id}:${homeVersion}`}
-                user={user}
-                classroom={classroom}
-                onOpenStudio={() => showSection("estudio")}
-              />
-            )}
-            {classroom && section === "duvidas" && doubts.data && (
-              <Doubts
-                key={`${classroom.id}:${question?.key ?? 0}`}
-                user={user}
-                classroom={classroom}
-                conversations={doubts.data}
-                {...(question ? { opening: question.text } : {})}
-                onChanged={doubts.reload}
-              />
-            )}
-            {classroom && section === "duvidas" && !doubts.data && doubts.error && (
-              <LoadError message={doubts.error} onRetry={doubts.reload} />
-            )}
-            {/* O caderno é da pessoa: abre até para quem não está em nenhuma turma. */}
-            {classrooms && section === "caderno" && (
-              <Notebooks key={classroom?.id} user={user} classroom={classroom} />
-            )}
-            {classroom && section === "rodadas" && (
-              <Rounds
-                key={classroom.id}
-                user={user}
-                classroom={classroom}
-                onOpenInStudio={openInStudio}
-              />
-            )}
-            {classroom && section === "mural" && (
-              <Mural
-                key={`${classroom.id}:${feedVersion}`}
-                user={user}
-                classroom={classroom}
-                onOpenInStudio={openInStudio}
-                onAsk={(title) => {
-                  setQuestion((last) => ({
-                    text: `Sobre o exercício **${title.replace(/[\\`*_[\]<>$]/g, "\\$&")}**:`,
-                    key: (last?.key ?? 0) + 1,
-                  }));
-                  goTo("duvidas");
-                }}
-              />
-            )}
-          </Part>
-        )}
+          )}
+        </ReadOnly>
       </main>
       <ToastRegion />
       {helping && <HelpDialog role={user.role} onClose={() => setHelping(false)} />}

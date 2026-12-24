@@ -303,7 +303,7 @@ test("contas digitadas no teclado chegam formatadas à turma", async () => {
 test("professor cadastra um aluno, que entra com a matrícula e troca a senha", async ({
   browser,
 }) => {
-  await professor.getByRole("tab", { name: "Alunos" }).click();
+  await professor.getByRole("tab", { name: "Turma", exact: true }).click();
   await expect(professor.getByRole("button", { name: "Novo aluno" })).toBeVisible();
   // Ana se cadastrou sozinha: o professor não altera a conta dela.
   const ana = professor.getByRole("listitem").filter({ hasText: "Ana" });
@@ -331,7 +331,7 @@ test("professor cadastra um aluno, que entra com a matrícula e troca a senha", 
   await page.getByRole("button", { name: "Trocar senha" }).click();
   await page.getByRole("tab", { name: "Mural" }).click();
   await expect(page.getByRole("button", { name: /Lista 1.*Exercício/ })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "Alunos" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Turma", exact: true })).toHaveCount(0);
 
   await professor.getByRole("button", { name: "Editar Davi Souza" }).click();
   await dialog.getByLabel("Nome").fill("Davi S. Lima");
@@ -355,7 +355,7 @@ test("professor atualiza o próprio SIAPE e entra com o novo", async () => {
   await expect(professor.getByText("Dados atualizados.")).toBeVisible();
   await professor.getByRole("button", { name: "Sair" }).click();
   await signIn(professor, "7654321", PASSWORD);
-  await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
+  await expect(professor.getByRole("tab", { name: "Turma", exact: true })).toBeVisible();
 });
 
 test("professor esquece a senha e escolhe outra pelo link do e-mail", async ({ browser }) => {
@@ -386,7 +386,7 @@ test("professor esquece a senha e escolhe outra pelo link do e-mail", async ({ b
 
   await professor.reload();
   await signIn(professor, "7654321", "outra-senha-boa");
-  await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
+  await expect(professor.getByRole("tab", { name: "Turma", exact: true })).toBeVisible();
 });
 
 test("aluno aprende com o erro na aula, e o professor vê o que a turma pensou", async () => {
@@ -838,7 +838,7 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
 });
 
 test("quem sai da turma continua com o próprio caderno, inclusive as figuras", async () => {
-  await professor.getByRole("tab", { name: "Alunos" }).click();
+  await professor.getByRole("tab", { name: "Turma", exact: true }).click();
   await professor.getByRole("button", { name: "Remover Ana" }).click();
   const dialog = professor.getByRole("dialog");
   await expect(dialog.getByText(/os cadernos de pesquisa continuam com quem os escreveu/)).toBeVisible();
@@ -864,23 +864,23 @@ test("quem sai da turma continua com o próprio caderno, inclusive as figuras", 
 });
 
 test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
-  // Nome comprido e a aba Alunos: o caso mais largo.
+  // Nome comprido e a aba Turma: o caso mais largo.
   await professor.getByRole("button", { name: "Nova turma" }).click();
   const dialog = professor.getByRole("dialog");
   await dialog.getByLabel("Nome da turma").fill("Equações Diferenciais Ordinárias, turma da noite");
   await dialog.getByRole("button", { name: "Criar turma" }).click();
-  await expect(professor.getByRole("tab", { name: "Alunos" })).toBeVisible();
+  await expect(professor.getByRole("tab", { name: "Turma", exact: true })).toBeVisible();
   for (const width of [1024, 1280, 1599, 1600]) {
     await professor.setViewportSize({ width, height: 768 });
     expect((await professor.getByRole("banner").boundingBox())?.height).toBeLessThanOrEqual(52);
-    for (const name of ["Aulas", "Rodadas", /Gráficos$/, "Caderno", /^Dúvidas/, "Alunos"]) {
+    for (const name of ["Aulas", "Rodadas", /Gráficos$/, "Caderno", /^Dúvidas/, /^Turma$/]) {
       await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
     }
     await expect(professor.getByRole("button", { name: "Sair" })).toBeInViewport({ ratio: 1 });
   }
   // No celular, todas as abas ficam à vista, sem precisar arrastar.
   await professor.setViewportSize({ width: 375, height: 800 });
-  for (const name of ["Aulas", /^Dúvidas/, "Alunos"]) {
+  for (const name of ["Aulas", /^Dúvidas/, /^Turma$/]) {
     await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
   }
   await expectAccessible(professor);
@@ -908,6 +908,57 @@ test("se o arquivo de uma aba não chega, a página recarrega uma vez e depois e
   await page.getByRole("button", { name: "Recarregar a página" }).click();
   await expect(page.getByText(/Nenhum gráfico salvo/)).toBeVisible();
   await page.close();
+});
+
+test("no fim do semestre, a turma é arquivada e, depois, excluída", async () => {
+  await professor.setViewportSize({ width: 1280, height: 800 });
+  await professor.getByRole("tab", { name: "Turma", exact: true }).click();
+  const own = professor.getByRole("region", { name: "Dados da turma" });
+  const code = own.getByText(/^EDO-/);
+  const leaked = await code.innerText();
+  await own.getByRole("button", { name: "Trocar código" }).click();
+  await expect(professor.getByText(/O novo código é EDO-/)).toBeVisible();
+  await expect(code).not.toHaveText(leaked);
+
+  await student.getByRole("button", { name: "Entrar em turma" }).click();
+  const joining = student.getByRole("dialog");
+  await joining.getByLabel("Código de convite").fill(leaked);
+  await joining.getByRole("button", { name: "Entrar na turma" }).click();
+  await expect(joining.getByText("Código de convite não encontrado.")).toBeVisible();
+  await joining.getByLabel("Código de convite").fill(await code.innerText());
+  await joining.getByRole("button", { name: "Entrar na turma" }).click();
+  await expect(joining).toHaveCount(0);
+
+  const dialog = professor.getByRole("dialog");
+  await own.getByRole("button", { name: "Editar nome e descrição" }).click();
+  await dialog.getByLabel("Nome da turma").fill("EDO à noite");
+  await dialog.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(professor.getByRole("combobox", { name: "Turma" })).toHaveAttribute("title", "EDO à noite");
+  await expectAccessible(professor);
+  await own.getByRole("button", { name: "Arquivar" }).click();
+  await dialog.getByRole("button", { name: "Arquivar turma" }).click();
+  await expect(professor.getByText(/Turma arquivada em .*, só para leitura/)).toBeVisible();
+
+  // Em nenhuma aba o aluno encontra o que o servidor recusaria.
+  await student.reload();
+  await expect(student.getByRole("combobox", { name: "Turma" })).toHaveAttribute("title", "EDO à noite");
+  const writes = /^(Enviar|Publicar|Salvar|Resolver|Corrigir|Comentar|Tirar)/;
+  for (const name of ["Aulas", "Rodadas", "Mural", "Estúdio", /Gráficos$/, /^Dúvidas/]) {
+    await student.getByRole("tab", { name }).click();
+    await expect(student.getByText(/Turma arquivada em/)).toBeVisible();
+    await expect(student.getByText(/^(Carregando|Abrindo)/)).toHaveCount(0);
+    await expect(student.getByRole("button", { name: writes })).toHaveCount(0);
+    await expectAccessible(student);
+  }
+
+  await own.getByRole("button", { name: "Excluir turma" }).click();
+  await expect(dialog.getByText("Não dá para desfazer.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Excluir turma" }).click();
+  await expect(professor.getByText("Turma excluída.")).toBeVisible();
+  await expect(professor.getByRole("combobox", { name: "Turma" })).toHaveAttribute("title", "EDO I");
+  await student.reload();
+  await expect(student.getByRole("tab", { name: "Caderno" })).toBeVisible();
+  await expect(student.getByRole("option", { name: "EDO à noite" })).toHaveCount(0);
 });
 
 test("os fluxos rodam sob a política de segurança, e a sessão fica fora do JavaScript", async () => {

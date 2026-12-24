@@ -14,7 +14,7 @@ const ana: User = {
   must_change_password: false, created_by_id: null,
 };
 const classroom: Classroom = {
-  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", professor,
+  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", archived_at: null, professor,
 };
 const DEADLINE = "2099-01-10T12:00:00Z";
 const round = { id: "r", title: "Rodada 1", deadline: DEADLINE, is_open: true };

@@ -103,7 +103,7 @@ it("não inventa significado para parâmetros de outra equação", async () => {
 it("recupera o rascunho ao voltar e permite descartá-lo", async () => {
   const user: User = { id: "u", name: "Ana", role: "STUDENT", email: "a@example.com", registration: "20260001", must_change_password: false, created_by_id: null  };
   const classroom: Classroom = {
-    id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M",
+    id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", archived_at: null,
     professor: { id: "p", name: "Helena", role: "PROFESSOR" },
   };
   const first = render(<Studio user={user} classroom={classroom} />);

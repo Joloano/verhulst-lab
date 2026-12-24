@@ -1,4 +1,8 @@
-"""Cadastro de alunos, feito pelo professor dono da turma."""
+"""Cadastro de alunos, feito pelo professor dono da turma.
+
+Em uma turma arquivada, as contas que ele criou continuam aos cuidados dele: quem esquece a senha
+precisa de uma nova para consultar o que fez.
+"""
 
 import asyncio
 from uuid import UUID, uuid4
@@ -77,7 +81,7 @@ async def create(
 async def update(
     classroom_id: UUID, student_id: UUID, payload: StudentPatch, user: CurrentUser, db: Db
 ) -> StudentOut:
-    classroom = await owned_classroom(db, user, classroom_id)
+    classroom = await owned_classroom(db, user, classroom_id, even_archived=True)
     student = await classroom_student(db, classroom, student_id)
     check_managed(user, student)
     if payload.name is not None:
@@ -94,7 +98,7 @@ async def update(
 async def reset_password(
     classroom_id: UUID, student_id: UUID, user: CurrentUser, db: Db
 ) -> TemporaryPasswordOut:
-    classroom = await owned_classroom(db, user, classroom_id)
+    classroom = await owned_classroom(db, user, classroom_id, even_archived=True)
     student = await classroom_student(db, classroom, student_id)
     check_managed(user, student)
     password = temporary_password()

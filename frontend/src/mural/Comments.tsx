@@ -7,6 +7,7 @@ import {
   listComments,
   type User,
 } from "../api/classrooms";
+import { useReadOnly } from "../classroom/readOnly";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { FormError, inputClass } from "../ui/form";
@@ -26,6 +27,7 @@ export function Comments({ submissionId, user, moderates }: Props) {
   const { data, error, loading, reload } = useResource(submissionId, () =>
     listComments(submissionId),
   );
+  const readOnly = useReadOnly();
   const [added, setAdded] = useState<Comment[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Comment | null>(null);
@@ -50,7 +52,7 @@ export function Comments({ submissionId, user, moderates }: Props) {
   return (
     <section aria-label="Comentários" className="border-t border-border px-4 py-3">
       <h3 className="mb-2 text-sm font-medium">Comentários</h3>
-      {comments.length === 0 && <p className="text-sm text-muted">Nenhum comentário ainda.</p>}
+      {comments.length === 0 && <p className="text-sm text-muted">Nenhum comentário.</p>}
       <ul className="space-y-3">
         {comments.map((comment) => (
           <li key={comment.id} className="flex items-start gap-3 text-sm">
@@ -68,21 +70,23 @@ export function Comments({ submissionId, user, moderates }: Props) {
           </li>
         ))}
       </ul>
-      <form onSubmit={submit} className="mt-3 space-y-2">
-        <textarea
-          aria-label="Novo comentário"
-          rows={2}
-          required
-          maxLength={4000}
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          className={inputClass}
-        />
-        <FormError message={action.error} />
-        <Button type="submit" disabled={action.pending || !body.trim()}>
-          Comentar
-        </Button>
-      </form>
+      {!readOnly && (
+        <form onSubmit={submit} className="mt-3 space-y-2">
+          <textarea
+            aria-label="Novo comentário"
+            rows={2}
+            required
+            maxLength={4000}
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            className={inputClass}
+          />
+          <FormError message={action.error} />
+          <Button type="submit" disabled={action.pending || !body.trim()}>
+            Comentar
+          </Button>
+        </form>
+      )}
       {deleting && (
         <ConfirmDialog
           title="Excluir comentário"

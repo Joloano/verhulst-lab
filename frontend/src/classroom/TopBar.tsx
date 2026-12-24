@@ -7,7 +7,7 @@ import { Brand } from "../ui/Brand";
 import { Tabs } from "../ui/Tabs";
 import { InviteCode } from "./InviteCode";
 
-export type Section = "aulas" | "rodadas" | "duvidas" | "caderno" | "mural" | "estudio" | "graficos" | "alunos";
+export type Section = "aulas" | "rodadas" | "duvidas" | "caderno" | "mural" | "estudio" | "graficos" | "turma";
 
 // Entre 1024 e 1600 px (`lg:max-bar`), textos mais curtos mantêm a barra em uma linha.
 const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
@@ -24,7 +24,7 @@ const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
     ),
   },
 ];
-const STUDENTS = { id: "alunos", label: "Alunos" } as const;
+const OWN = { id: "turma", label: "Turma" } as const;
 
 function DoubtsLabel({ unread }: { unread: number }) {
   return (
@@ -67,7 +67,16 @@ export function TopBar(props: Props) {
     { id: "caderno" as const, label: "Caderno" },
     { id: "duvidas" as const, label: <DoubtsLabel unread={props.unread} /> },
   ];
-  const sections = classroom?.professor.id === user.id ? [...common, STUDENTS] : common;
+  const sections = classroom?.professor.id === user.id ? [...common, OWN] : common;
+  const options = (archived: boolean) =>
+    classrooms
+      .filter(({ archived_at }) => Boolean(archived_at) === archived)
+      .map(({ id, title }) => (
+        <option key={id} value={id}>
+          {title}
+        </option>
+      ));
+  const archived = options(true);
   return (
     <header className="z-10 flex min-h-12 flex-wrap lg:sticky lg:top-0 items-center gap-x-4 lg:max-bar:gap-x-2 border-b-4 border-wood-dark bg-wood px-4 text-chalk on-dark">
       <h1 className="flex h-12 items-center">
@@ -85,17 +94,15 @@ export function TopBar(props: Props) {
           <>
             <select
               aria-label="Turma"
+              title={classroom.title}
               value={classroom.id}
               onChange={(event) => onClassroom(event.target.value)}
               className="h-8 max-w-52 lg:max-bar:max-w-28 min-w-0 flex-1 truncate rounded border border-transparent bg-surface px-2 text-sm font-medium text-text"
             >
-              {classrooms.map(({ id, title }) => (
-                <option key={id} value={id}>
-                  {title}
-                </option>
-              ))}
+              {options(false)}
+              {archived.length > 0 && <optgroup label="Arquivadas">{archived}</optgroup>}
             </select>
-            <InviteCode code={classroom.invite_code} />
+            {!classroom.archived_at && <InviteCode code={classroom.invite_code} />}
           </>
         )}
         <button type="button" title={addLabel} onClick={onAddClassroom} className={`${barButton} relative`}>
