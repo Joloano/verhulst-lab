@@ -3,6 +3,7 @@ import { Document, Image, Page, pdf, StyleSheet, Text, View } from "@react-pdf/r
 import type { Notebook } from "../api/notebooks";
 import { BOLD, loadFonts, SANS } from "../export/fonts";
 import { PdfMarkdown, TextLine } from "../export/PdfMarkdown";
+import { type Byline, bylineOf, bylineText } from "./authorship";
 import { SECTIONS, sortReferences } from "./structure";
 
 const CM = 28.35;
@@ -22,19 +23,37 @@ const styles = StyleSheet.create({
   number: { position: "absolute", top: 1.8 * CM, right: 2 * CM, fontSize: 9 },
 });
 
-export function NotebookDocument({ notebook, images }: { notebook: Notebook; images: string[] }) {
-  const { title, author, content } = notebook;
+interface Props {
+  notebook: Notebook;
+  images: string[];
+  byline?: Byline;
+}
+
+export function NotebookDocument({ notebook, images, byline = bylineOf(notebook) }: Props) {
+  const { title, content } = notebook;
+  // Também nos dados do arquivo: sem identificação, o nome não pode aparecer nas propriedades.
+  const author = byline.authors.map(({ name }) => name).join("; ");
+  const [names, ...details] = bylineText(byline);
   let number = 0;
   return (
-    <Document title={title} author={author.name} language="pt-BR">
+    <Document title={title} {...(author ? { author } : {})} language="pt-BR">
       <Page size="A4" style={styles.page}>
         <Text style={styles.number} fixed render={({ pageNumber }) => String(pageNumber)} />
         <TextLine fontSize={14} style={{ ...centered, fontFamily: BOLD, marginBottom: 8 }}>
           {title}
         </TextLine>
-        <TextLine fontSize={11} style={{ ...centered, marginBottom: 18 }}>
-          {author.name}
-        </TextLine>
+        <View style={{ marginBottom: 18 }}>
+          {names && (
+            <TextLine fontSize={11} style={centered}>
+              {names}
+            </TextLine>
+          )}
+          {details.map((line) => (
+            <TextLine key={line} fontSize={9.5} style={centered}>
+              {line}
+            </TextLine>
+          ))}
+        </View>
         {SECTIONS.map(({ id, title: name }) => {
           const text = content.sections[id]?.trim();
           const figures = id === "results" ? content.figures : [];
@@ -76,7 +95,14 @@ export function NotebookDocument({ notebook, images }: { notebook: Notebook; ima
   );
 }
 
-export async function notebookToPdf(notebook: Notebook, images: string[]): Promise<Blob> {
+export async function notebookToPdf(
+  notebook: Notebook,
+  images: string[],
+  byline?: Byline,
+): Promise<Blob> {
   await loadFonts();
-  return pdf(<NotebookDocument notebook={notebook} images={images} />).toBlob();
+  const document = (
+    <NotebookDocument notebook={notebook} images={images} {...(byline ? { byline } : {})} />
+  );
+  return pdf(document).toBlob();
 }

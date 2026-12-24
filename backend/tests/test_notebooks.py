@@ -59,8 +59,13 @@ async def test_notebook_is_private_until_shared(classroom: ClassroomFixture) -> 
     ana, helena = classroom.student, classroom.professor
     index = f"/classrooms/{classroom.id}/notebooks"
     notebook = await start(classroom, ana)
+    assert (notebook["content"]["authors"], notebook["content"]["advisors"]) == ([], [])
     path = f"/notebooks/{notebook['id']}"
+    ana_lima = {"name": "Ana Lima", "institution": "Escola A", "email": "ana@example.com"}
     content = {
+        # Em branco, uma linha que o autor acabou de acrescentar.
+        "authors": [ana_lima, {"name": "", "institution": "Escola A", "email": ""}],
+        "advisors": [{"name": "Helena", "institution": "", "email": ""}],
         "sections": {"introduction": "Segundo Zill (2016), $N'=-kN$."},
         "references": ["ZILL, D. G. **Equações diferenciais**. 2016."],
         "figures": [],
@@ -138,6 +143,9 @@ async def test_content_is_validated_and_author_can_delete(classroom: ClassroomFi
         {"sections": {"inventada": "x"}},
         {"references": [""]},
         {"figures": [{"graph_id": "x"}]},
+        {"authors": [{"name": "a"}] * 13},
+        {"advisors": [{"name": "a"}] * 4},
+        {"authors": [{"name": "a" * 121}]},
     ):
         assert (await save(classroom.student, notebook, content=content)).status_code == 422
     path = f"/notebooks/{notebook['id']}"

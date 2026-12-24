@@ -33,7 +33,7 @@ const ROUND_STUDENT: Task = {
 const WRITE_PAPER: Task = {
   title: "Escrever um trabalho",
   steps:
-    "Na aba Caderno, comece um trabalho e siga o roteiro de cada parte. Em Desenvolvimento, traga uma solução que você publicou; em Referências, use a bibliografia do projeto. Baixe em PDF ou LaTeX.",
+    "Na aba Caderno, comece um trabalho e siga o roteiro de cada parte. Em Desenvolvimento, traga uma solução que você publicou; em Referências, use a bibliografia do projeto; em Autoria, registre coautores e orientação. Baixe em PDF ou LaTeX.",
 };
 
 const ROUND_TEACHER: Task = {

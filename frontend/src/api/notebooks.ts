@@ -16,7 +16,17 @@ export interface NotebookFigure {
   caption: string;
 }
 
+/** Quem assina ou orienta o trabalho. */
+export interface Person {
+  name: string;
+  institution: string;
+  email: string;
+}
+
 export interface NotebookContent {
+  /** Em ordem. Vazio, o trabalho sai com o nome da conta. */
+  authors: Person[];
+  advisors: Person[];
   sections: Partial<Record<SectionId, string>>;
   /** Referências completas, com o título em destaque entre `**`. */
   references: string[];

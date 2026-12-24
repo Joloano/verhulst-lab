@@ -31,6 +31,8 @@ const notebook: Notebook = {
   updated_at: "2026-12-23T12:00:00Z",
   feedback_at: null, feedback_unread: false, changed_since_feedback: false,
   content: {
+    authors: [],
+    advisors: [],
     sections: { abstract: "Um resumo.", introduction: "Segundo Zill, $N'=-kN$ vale 100%." },
     references: [zill, boyce],
     figures: [{ graph_id: "g", caption: "Meia-vida" }],

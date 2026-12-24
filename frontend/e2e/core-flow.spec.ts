@@ -775,6 +775,12 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
   await student.getByLabel("Título do novo trabalho").fill("Datação por carbono-14");
   await student.getByRole("button", { name: "Começar um trabalho" }).click();
   const parts = student.getByRole("navigation", { name: "Partes do trabalho" });
+  await parts.getByRole("button", { name: "Autoria" }).click();
+  await expect(student.getByLabel("Nome do autor 1")).toHaveValue("Ana");
+  await student.getByLabel("Instituição do autor 1").fill("Escola A");
+  await student.getByRole("button", { name: "Acrescentar orientador" }).click();
+  await student.getByLabel("Nome do orientador 1").fill("Helena");
+  await expectAccessible(student);
   await parts.getByRole("button", { name: "Desenvolvimento" }).click();
   await student.getByRole("button", { name: "Trazer uma solução minha" }).click();
   await student.getByRole("button", { name: /^Trazer Datar|^Trazer Quando este animal/ }).click();
@@ -851,7 +857,9 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
     student.waitForEvent("download"),
     student.getByRole("button", { name: "Baixar LaTeX" }).click(),
   ]);
-  expect(readFileSync(await tex.path(), "utf8")).toContain("\\section{Desenvolvimento}");
+  const source = readFileSync(await tex.path(), "utf8");
+  expect(source).toContain("\\section{Desenvolvimento}");
+  expect(source).toContain("Orientação: Helena");
 
   await professor.getByRole("tab", { name: "Caderno" }).click();
   await professor.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();

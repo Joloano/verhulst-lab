@@ -23,7 +23,9 @@ const original: Notebook = {
   id: "n", title: "Datação", author: user, classroom: { id: "c", title: "EDO I" }, shared: false,
   feedback: "", updated_at: "v0", figure_titles: {},
   feedback_at: null, feedback_unread: false, changed_since_feedback: false,
-  content: { sections: { introduction: "Começo." }, references: [], figures: [] },
+  content: {
+    authors: [], advisors: [], sections: { introduction: "Começo." }, references: [], figures: [],
+  },
 };
 
 /** Servidor de mentira: guarda os cadernos e confere a versão, como o de verdade. */
@@ -72,7 +74,7 @@ beforeEach(() => {
       if (sent.classroom_id && !classrooms.includes(sent.classroom_id)) {
         return Response.json({ detail: "Você não participa desta turma." }, { status: 403 });
       }
-      const content = { sections: {}, references: [], figures: [] };
+      const content = { authors: [], advisors: [], sections: {}, references: [], figures: [] };
       const classroom = sent.classroom_id ? original.classroom : null;
       return Response.json(write("novo", { title: sent.title, content, classroom }), { status: 201 });
     }
