@@ -39,7 +39,7 @@ dev = [
   "pytest-xdist>=3.6",
   "boto3>=1.35",
   "boto3-stubs[s3]>=1.35",
-  "moto[s3]>=5",
+  "moto[s3]>=5.2.7",
   "reportlab>=4.2",
   # PostgreSQL 16 embutido para os testes; dispensável com TEST_DATABASE_URL.
   "pgserver>=0.1.4; python_version < '3.13'",
