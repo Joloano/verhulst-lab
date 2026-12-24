@@ -4,6 +4,7 @@
 **/.venv
 **/.env*
 **/storage
+backups
 **/test-results
 .git
 .claude

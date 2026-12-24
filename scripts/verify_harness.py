@@ -22,7 +22,9 @@ FORBIDDEN_PATTERNS = [
 
 
 def run(cmd: list[str], cwd: Path) -> bool:
-    print(f"\n>>> [{' '.join(cmd)}] (cwd={cwd.relative_to(ROOT) if cwd != ROOT else '.'})", flush=True)
+    print(
+        f"\n>>> [{' '.join(cmd)}] (cwd={cwd.relative_to(ROOT) if cwd != ROOT else '.'})", flush=True
+    )
     result = subprocess.run(cmd, cwd=cwd)
     return result.returncode == 0
 

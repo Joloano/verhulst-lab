@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Monta as imagens de produção, sobe o sistema do zero e confere o que só elas têm.
+"""Monta as imagens de produção e confere a instalação, a cópia, a restauração e a atualização.
 
-Precisa só do Docker. Usa um projeto à parte, com porta e segredos próprios, e o apaga no fim: os
-dados e os contêineres de um sistema já instalado nesta máquina não são tocados.
+Precisa só do Docker e do Git. Usa um projeto à parte, com porta e segredos próprios, e o apaga no
+fim: os dados e os contêineres de um sistema já instalado nesta máquina não são tocados.
 """
 
 from __future__ import annotations
@@ -10,8 +10,10 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -23,7 +25,8 @@ from email.message import Message
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parent.parent
+from production import IN_STORAGE, REVISION, ROOT, Compose, Failure, git, version
+
 PROJECT = "verhulst-teste"
 PROFESSOR_CODE = "codigo-da-escola-de-teste"
 PASSWORD = "senha-de-teste-1"
@@ -32,14 +35,20 @@ SHEET = ROOT / "frontend/e2e/fixtures/lista-1.pdf"
 EQUATION = ROOT / "frontend/e2e/fixtures/equacao.png"
 
 
-class Failure(Exception):
-    pass
+Script = subprocess.CompletedProcess[str]
 
 
-def check(what: str, ok: object) -> None:
+def check(what: str, ok: object, script: Script | None = None) -> None:
     print(f"  {'ok   ' if ok else 'FALHA'} {what}", flush=True)
     if not ok:
-        raise Failure(what)
+        raise Failure(f"{what}\n{script.stdout}\n{script.stderr}" if script else what)
+
+
+def run(command: list[str], folder: Path) -> Script:
+    environment = {**os.environ, "PYTHONUTF8": "1"}
+    return subprocess.run(
+        command, cwd=folder, capture_output=True, encoding="utf-8", env=environment
+    )
 
 
 @dataclass
@@ -53,10 +62,10 @@ class Reply:
         return json.loads(self.body)
 
 
-class Installation:
-    """Um servidor com o sistema: o Compose de produção, com projeto e segredos próprios."""
+class Installation(Compose):
+    """Um servidor com o sistema: o Compose de produção, com segredos próprios."""
 
-    def __init__(self, folder: Path, *, local_ocr: bool) -> None:
+    def __init__(self, folder: Path, *, local_ocr: bool = False) -> None:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.port: int = probe.getsockname()[1]
@@ -75,19 +84,30 @@ class Installation:
             f"PUBLIC_URL=https://localhost\nWEB_PORT={self.port}\n{reader}",
             "utf-8",
         )
-
-    def compose(self, *arguments: str, quiet: bool = True) -> str:
-        files = ("-p", PROJECT, "-f", str(ROOT / "docker-compose.prod.yml"))
-        command = ["docker", "compose", *files, "--env-file", str(self.settings), *arguments]
-        result = subprocess.run(command, capture_output=quiet, text=True, encoding="utf-8")
-        if result.returncode != 0:
-            if quiet:
-                print(result.stdout, result.stderr, sep="\n", file=sys.stderr)
-            raise Failure(f"docker compose {' '.join(arguments)}")
-        return result.stdout or ""
+        super().__init__(self.settings)
 
     def remove(self) -> None:
-        self.compose("down", "--volumes", "--remove-orphans")
+        self.run("down", "--volumes", "--remove-orphans")
+
+    def script(self, name: str, *arguments: str) -> Script:
+        """Roda um dos scripts como quem administra este servidor."""
+        script = str(ROOT / "scripts" / name)
+        return run([sys.executable, script, "--env-file", str(self.settings), *arguments], ROOT)
+
+    def sign_in(self) -> str:
+        reply = self.post("/auth/login", {"login": "1234567", "password": PASSWORD})
+        return str(reply.data["access_token"]) if reply.status == 200 else ""
+
+    def exercises(self) -> list[str]:
+        token = self.sign_in()
+        classroom = self.get("/api/v1/classrooms", token).data[0]["id"]
+        feed = self.get(f"/api/v1/classrooms/{classroom}/feed", token).data["items"]
+        return sorted(item["title"] for item in feed)
+
+    def publish(self, title: str, token: str) -> Reply:
+        classroom = self.get("/api/v1/classrooms", token).data[0]["id"]
+        path = f"/classrooms/{classroom}/exercises"
+        return self.upload(path, "file", SHEET, token, title=title)
 
     def request(
         self,
@@ -133,7 +153,7 @@ class Installation:
 
 
 def check_database(site: Installation) -> None:
-    current = site.compose("exec", "-T", "api", "alembic", "current")
+    current = site.run("exec", "-T", "api", "alembic", "current")
     check("as migrações rodaram em um banco vazio", "(head)" in current)
 
 
@@ -145,7 +165,7 @@ def check_page(site: Installation) -> None:
     script = re.search(rb'src="(/assets/index-[^"]+\.js)"', page.body)
     check("o programa da página existe", script and site.get(script[1].decode()).status == 200)
 
-    names = site.compose("exec", "-T", "web", "ls", "/usr/share/nginx/html/assets").split()
+    names = site.run("exec", "-T", "web", "ls", "/usr/share/nginx/html/assets").split()
     modules = [name for name in names if name.endswith(".mjs")]
     check("o leitor de PDF está na imagem", modules)
     for name in modules:
@@ -158,8 +178,8 @@ def check_page(site: Installation) -> None:
     )
 
 
-def check_api(site: Installation) -> str:
-    """Devolve a sessão do professor, para o que vier depois."""
+def check_api(site: Installation) -> tuple[str, str]:
+    """Devolve a sessão do professor e o endereço do PDF que ele publicou."""
     check("/health responde pelo nginx", site.get("/health").data == {"status": "ok"})
     person = {
         "name": "Helena Duarte",
@@ -174,15 +194,13 @@ def check_api(site: Installation) -> str:
     account = site.post("/auth/register", {**person, "professor_code": PROFESSOR_CODE})
     check("o professor se cadastra", account.status == 201)
     token = str(account.data["access_token"])
-    classroom = site.post("/classrooms", {"title": "EDO I"}, token).data["id"]
-
-    exercises = f"/classrooms/{classroom}/exercises"
-    exercise = site.upload(exercises, "file", SHEET, token, title="Lista 1")
+    site.post("/classrooms", {"title": "EDO I"}, token)
+    exercise = site.publish("Lista 1", token)
     check("um exercício é publicado com um PDF", exercise.status == 201)
     file = f"/api/v1/attachments/{exercise.data['attachments'][0]['id']}/file"
     check("o PDF volta igual", site.get(file, token).body == SHEET.read_bytes())
     check("o PDF só abre com a sessão", site.get(file).status == 401)
-    return token
+    return token, file
 
 
 def check_local_reader(site: Installation, token: str) -> None:
@@ -194,32 +212,121 @@ def check_local_reader(site: Installation, token: str) -> None:
     check(f"o leitor local entende a equação: {parsed or reading.data}", expected)
 
 
+def check_backup(site: Installation, folder: Path) -> Path:
+    made = [site.script("backup.py", "--folder", str(folder), "--keep", "1") for _ in range(2)]
+    copies = list(folder.iterdir())
+    worked = [copy.returncode for copy in made] == [0, 0]
+    check("duas cópias são feitas com o sistema no ar", worked, made[1])
+    check("a mais antiga é apagada", len(copies) == 1 and copies[0].name in made[1].stdout)
+    check("a data está no nome", re.match(r"verhulst-\d{4}-\d\d-\d\d-\d{6}", copies[0].name))
+
+    refused = site.script("restore.py", str(copies[0]))
+    check(
+        "restaurar por cima de um sistema exige --replace", "--replace" in refused.stderr, refused
+    )
+    damaged = folder / "danificada.zip"
+    content = bytearray(copies[0].read_bytes())
+    content[len(content) // 2] ^= 1
+    damaged.write_bytes(content)
+    refused = site.script("restore.py", str(damaged), "--replace")
+    check("uma cópia danificada é recusada", "Nada foi alterado" in refused.stderr, refused)
+    check("o sistema continuou no ar", site.get("/health").status == 200)
+    return copies[0]
+
+
+def check_restore(site: Installation, copy: Path, file: str) -> None:
+    restored = site.script("restore.py", str(copy))
+    check("a cópia volta em uma máquina limpa", restored.returncode == 0, restored)
+    token = site.sign_in()
+    check("o professor entra com a mesma senha", token)
+    check("o PDF volta igual", site.get(file, token).body == SHEET.read_bytes())
+    check("novos arquivos são aceitos", site.publish("Lista 2", token).status == 201)
+
+
+def release(origin: Path, revision: str, change: str) -> None:
+    """Publica uma versão com uma mudança no banco."""
+    (origin / "backend/alembic/versions/teste.py").write_text(
+        f"from alembic import op\n\nrevision = 'teste'\ndown_revision = '{revision}'\n\n\n"
+        f"def upgrade() -> None:\n    op.execute({change!r})\n",
+        "utf-8",
+    )
+    author = ("-c", "user.name=teste", "-c", "user.email=teste@example.com")
+    git("add", "--all", folder=origin)
+    git(*author, "-c", "commit.gpgsign=false", "commit", "--message", "teste", folder=origin)
+
+
+def check_update(site: Installation, folder: Path, file: str) -> None:
+    origin, server = folder / "origem", folder / "servidor"
+    git("clone", str(ROOT), str(origin))
+    git("checkout", "-B", "main", folder=origin)
+    git("clone", str(origin), str(server))
+    shutil.copy(site.settings, server / ".env.prod")
+    update = [sys.executable, "scripts/update.py"]
+    current, revision = version(server), site.sql(REVISION)
+
+    release(origin, revision, "SELECT defeito")
+    failed = run(update, server)
+    refused = "atual continua no ar" in failed.stderr
+    check("uma mudança com defeito no banco é recusada", refused, failed)
+    check("o sistema não parou", site.exercises() == ["Lista 1", "Lista 2"])
+    check("o código voltou à versão no ar", version(server) == current)
+
+    release(origin, revision, "DELETE FROM exercises")
+    updated = run(update, server)
+    check("a versão seguinte entra no ar", updated.returncode == 0, updated)
+    check("ela apaga o que não devia", site.exercises() == [])
+    site.publish("Lista 3", site.sign_in())
+
+    for line in updated.stdout.splitlines():
+        if line.startswith("  "):
+            program, *arguments = line.split()
+            run([sys.executable if "python" in program else program, *arguments], server)
+    check("os comandos mostrados voltam à anterior", version(server) == current)
+    check("os dados são os da cópia", site.exercises() == ["Lista 1", "Lista 2"])
+    files = site.run(*IN_STORAGE, "find . -type f").split()
+    check("nenhum arquivo sobra nem falta", len(files) == 2)
+    check("o PDF continua igual", site.get(file, site.sign_in()).body == SHEET.read_bytes())
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0] if __doc__ else None)
-    parser.add_argument("--no-build", action="store_true", help="usa as imagens já montadas")
-    parser.add_argument("--local-ocr", action="store_true", help="testa também o leitor local")
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n")[0])
+    parser.add_argument(
+        "--local-ocr", action="store_true", help="testa só a instalação com o leitor local"
+    )
     options = parser.parse_args()
 
-    with tempfile.TemporaryDirectory(prefix="verhulst-teste-") as folder:
-        site = Installation(Path(folder), local_ocr=options.local_ocr)
+    # Vale também para os scripts chamados daqui.
+    os.environ["COMPOSE_PROJECT_NAME"] = PROJECT
+    with tempfile.TemporaryDirectory(prefix="verhulst-teste-") as name:
+        folder = Path(name)
+        site = Installation(folder, local_ocr=options.local_ocr)
         try:
             # O que uma execução interrompida deixou atrapalharia esta.
             site.remove()
-            if not options.no_build:
-                site.compose("build", quiet=False)
+            site.run("build", quiet=False)
             print("Instalação do zero", flush=True)
-            site.compose("up", "--detach", "--wait")
+            site.run("up", "--detach", "--wait")
             check_database(site)
             check_page(site)
-            token = check_api(site)
+            token, file = check_api(site)
             if options.local_ocr:
                 check_local_reader(site, token)
+            else:
+                print("Cópia de segurança", flush=True)
+                copy = check_backup(site, folder / "copias")
+                print("Restauração em outra máquina", flush=True)
+                site.remove()
+                site = Installation(folder)
+                check_restore(site, copy, file)
+                print("Atualização", flush=True)
+                check_update(site, folder, file)
         except Failure as failure:
-            print(f"\nPRODUÇÃO: FALHOU em “{failure}”\n", file=sys.stderr)
-            print(site.compose("logs", "--tail", "60"), file=sys.stderr)
+            print(f"\nPRODUÇÃO: FALHOU. {failure}\n", file=sys.stderr)
+            print(site.run("logs", "--tail", "60"), file=sys.stderr)
             return 1
         finally:
             site.remove()
+            run(["docker", "image", "rm", f"{PROJECT}-api", f"{PROJECT}-web"], ROOT)
     print("\nPRODUÇÃO: tudo certo")
     return 0
 

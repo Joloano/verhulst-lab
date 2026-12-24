@@ -19,8 +19,10 @@ RUN case ",${EXTRAS}," in *,local-ocr,*) \
 COPY backend/alembic.ini ./
 COPY backend/alembic ./alembic
 
-# Sem privilégios: uma falha na aplicação não dá controle do contêiner.
-RUN useradd --system --uid 10001 verhulst && install -d -o verhulst /srv/storage
+# Sem privilégios: uma falha na aplicação não dá controle do contêiner. O chmod vale para quando o
+# servidor baixa o código sem permitir que outros usuários o leiam.
+RUN useradd --system --uid 10001 verhulst && install -d -o verhulst /srv/storage \
+  && chmod -R a+rX /srv/backend
 USER verhulst
 
 EXPOSE 8000

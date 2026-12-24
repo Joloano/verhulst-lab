@@ -26,6 +26,10 @@
 - `notebook_images (notebook_id FK, graph_id, title, storage_key, PK(notebook_id, graph_id))`: gráfico usado como figura. Aponta para o mesmo arquivo do gráfico, que só é apagado quando nem gráfico nem figura o usam (`unused_files`, em `services/notebooks.py`)
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
 
+Regras de que a cópia de segurança (`scripts/backup.py`) depende:
+- O arquivo é gravado antes do registro dele no banco. A cópia leva o banco e depois os arquivos, e com essa ordem nenhum registro fica sem arquivo.
+- Tabelas com dados temporários, como sessões e links de recuperação, ficam fora da cópia. Ao criar outra, inclua-a em `TEMPORARY`.
+
 Constraint crítica em `saved_graphs`: quando `source_attachment_id IS NOT NULL`, validar `crop_rect` contendo `x, y, w, h` floats com `0 <= x <= 1`, `0 <= y <= 1`, `0 < w <= 1`, `0 < h <= 1`.
 
 ## 3. Endpoints REST (`/api/v1`)
