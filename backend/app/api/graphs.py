@@ -1,4 +1,3 @@
-import asyncio
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -35,7 +34,8 @@ from app.services.access import (
     visible_graphs,
     visible_submissions,
 )
-from app.services.math_parser import MathParseError, parse_equation
+from app.services.math_parser import MathParseError
+from app.services.math_process import read_latex
 from app.services.notebooks import unused_files
 from app.services.storage import delete_files
 from app.services.uploads import validate_upload
@@ -96,7 +96,7 @@ async def save_graph(
     params, view_config = json_object(params_json), json_object(view_config_json)
     try:
         # Tipo e expressão vêm do parser do servidor, não do cliente.
-        parsed = await asyncio.to_thread(parse_equation, confirmed_latex)
+        parsed = await read_latex(confirmed_latex, user.id)
     except MathParseError as error:
         raise Invalid(str(error)) from error
     await request.app.state.upload_limiter.check(str(user.id))

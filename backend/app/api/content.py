@@ -1,6 +1,5 @@
 """Exercícios, envios, comentários e anexos."""
 
-import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -50,7 +49,8 @@ from app.services.access import (
 )
 from app.services.attachments import attachments_by_owner, commit_with_files
 from app.services.feed import comment_counts
-from app.services.math_parser import MathParseError, parse_equation
+from app.services.math_parser import MathParseError
+from app.services.math_process import read_latex
 from app.services.removal import (
     delete_exercise,
     delete_submission_files,
@@ -64,11 +64,11 @@ router = APIRouter(tags=["content"])
 MAX_PHOTOS = 10
 
 
-async def check_latex(latex: str | None) -> None:
+async def check_latex(latex: str | None, user: User) -> None:
     if latex is None:
         return
     try:
-        await asyncio.to_thread(parse_equation, latex)
+        await read_latex(latex, user.id)
     except MathParseError as error:
         raise Invalid(str(error)) from error
 
@@ -92,7 +92,7 @@ async def create_exercise(
     await owned_classroom(db, user, classroom_id)
     await check_round_in_classroom(db, round_id, classroom_id)
     params = json_object(default_params)
-    await check_latex(canonical_latex)
+    await check_latex(canonical_latex, user)
     if file:
         await request.app.state.upload_limiter.check(str(user.id))
     files = [await validate_upload(file, settings.max_upload_mb)] if file else []
@@ -134,7 +134,7 @@ async def update_exercise(
     exercise = await readable_exercise(db, user, exercise_id)
     await owned_classroom(db, user, exercise.classroom_id)
     changes = payload.model_dump(exclude_unset=True)
-    await check_latex(changes.get("canonical_latex"))
+    await check_latex(changes.get("canonical_latex"), user)
     await check_round_in_classroom(db, changes.get("round_id"), exercise.classroom_id)
     for field, value in changes.items():
         # Só a equação e a rodada podem ser removidas; nos demais, null significa "não mudar".
@@ -171,9 +171,9 @@ class SubmissionForm:
     # Um PDF ou várias fotos, na ordem das páginas.
     file: Annotated[list[UploadFile] | None, File()] = None
 
-    async def fields(self) -> dict[str, Any]:
+    async def fields(self, user: User) -> dict[str, Any]:
         params = json_object(self.params_json)
-        await check_latex(self.equation_latex)
+        await check_latex(self.equation_latex, user)
         # Calor e corda não têm equação ordinária: o estudo vai inteiro nos parâmetros.
         has_study = self.equation_latex is not None or isinstance(params.get("field"), dict)
         if self.kind == SubmissionKind.INTERACTIVE and not has_study:
@@ -218,7 +218,7 @@ async def create_submission(
 ) -> SubmissionOut:
     classroom = await member_classroom(db, user, classroom_id)
     exercise = await check_exercise_in_classroom(db, exercise_id, classroom_id)
-    fields = await form.fields()
+    fields = await form.fields(user)
     files = await form.files(request, user, settings.max_upload_mb)
     if form.kind != SubmissionKind.INTERACTIVE and not files:
         raise Invalid("Anexe o arquivo da solução.")
@@ -257,7 +257,7 @@ async def correct_submission(
         raise Forbidden("Só quem enviou pode corrigir.")
     if submission.locked:
         raise Conflict("O prazo terminou, e a entrega não muda mais.")
-    fields = await form.fields()
+    fields = await form.fields(user)
     files = await form.files(request, user, settings.max_upload_mb)
     current = (await attachments_by_owner(db, [submission_id])).get(submission_id, [])
     keeps = not files and form.kind == submission.kind
