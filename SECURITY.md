@@ -33,6 +33,7 @@ Informe o que é possível fazer, os passos para reproduzir e a versão testada.
 - O SIAPE e a matrícula são conferidos só no formato.
 - As aulas são formativas: a correção acontece no navegador, e um aluno pode ver as respostas no código. Não as use como avaliação.
 - As cópias de segurança não são cifradas: quem tem o arquivo lê os dados da turma. O README explica como guardá-las cifradas fora do servidor.
+- Restaurar uma cópia traz de volta as contas encerradas e as senhas trocadas depois dela.
 - PDFs não passam por antivírus. Eles são exibidos por um leitor que não executa scripts.
 - Com `OCR_PROVIDER=gemini`, os recortes são enviados ao Google. Avise a turma.
 

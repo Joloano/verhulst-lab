@@ -34,9 +34,10 @@ def main() -> None:
         compose.run("run", "--rm", "-T", "migrate")
     except BaseException as error:
         # O código e as imagens voltam a ser os do sistema que está no ar.
-        git("checkout", old)
-        with suppress(Failure):
-            compose.run("build")
+        if version() != old:
+            git("checkout", old)
+            with suppress(Failure):
+                compose.run("build")
         if isinstance(error, Failure):
             raise Failure(f"A versão atual continua no ar.\n{error}") from error
         raise
@@ -50,6 +51,8 @@ def main() -> None:
         back = f"{python} scripts/restore.py {copy.relative_to(ROOT)} --replace"
         lost = "O que foi feito depois da cópia se perde."
     way_back = f"Para voltar à anterior:\n\n  git checkout {old}\n  {back}\n\n{lost}"
+    if version() == old:
+        way_back = "Não havia uma versão mais nova."
     try:
         compose.run("up", "--detach", "--wait")
     except Failure as error:
