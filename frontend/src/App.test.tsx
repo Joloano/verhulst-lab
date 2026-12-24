@@ -71,6 +71,7 @@ beforeEach(() => {
   session.set(null);
   routes = {
     "GET /classrooms/c/lessons": () => Response.json({ released: 1, responses: [] }),
+    "GET /notebooks": () => Response.json([{ feedback_unread: true }, { feedback_unread: false }]),
     "GET /auth/me": () => Response.json(student),
     "GET /auth/signup": () => Response.json({ professor_code_required: true }),
     "GET /classrooms": () => Response.json([classroom]),
@@ -106,6 +107,13 @@ it("entra com e-mail e senha e mostra o mural da turma", async () => {
   expect(await screen.findByRole("button", { name: /Lista 1/ })).toBeInTheDocument();
   expect(screen.getByText("EDO-7K2M")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Novo exercício" })).not.toBeInTheDocument();
+});
+
+it("a barra conta as mensagens e as devolutivas que a pessoa não abriu", async () => {
+  signIn();
+  render(<App />);
+  expect(await screen.findByRole("tab", { name: "Dúvidas 2 novas" })).toBeInTheDocument();
+  expect(await screen.findByRole("tab", { name: "Caderno 1 nova devolutiva" })).toBeInTheDocument();
 });
 
 it("a falha de uma aba não derruba a barra nem as outras abas", async () => {

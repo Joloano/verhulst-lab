@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Classroom, Submission, User } from "../api/classrooms";
-import type { Notebook, NotebookRef } from "../api/notebooks";
+import { listMyNotebooks, type Notebook, type NotebookRef } from "../api/notebooks";
+import { useResource } from "../ui/hooks";
 import { markdownToDoc } from "../writing/richMarkdown";
 import { draftFromSubmission } from "./fromSubmission";
 import { escapeLatex, markdownToLatex, notebookToLatex } from "./latex";
@@ -28,6 +29,7 @@ const notebook: Notebook = {
   id: "n", title: "Datação & decaimento", author: user, shared: false, feedback: "",
   classroom: { id: "c", title: "EDO I" }, figure_titles: { g: "Meia-vida" },
   updated_at: "2026-12-23T12:00:00Z",
+  feedback_at: null, feedback_unread: false, changed_since_feedback: false,
   content: {
     sections: { abstract: "Um resumo.", introduction: "Segundo Zill, $N'=-kN$ vale 100%." },
     references: [zill, boyce],
@@ -112,24 +114,39 @@ it("leva ao LaTeX letras gregas, símbolos e acentos somados como comandos", () 
 describe("lista de cadernos", () => {
   const ref = (change: Partial<NotebookRef>): NotebookRef => ({ ...notebook, ...change });
   let created: unknown;
+  let ofAna: NotebookRef[];
+  /** O que a turma compartilhou com a professora. */
+  let ofClass: NotebookRef[];
+
+  /** A barra carrega os cadernos da pessoa e os passa à lista. */
+  function List({ user: person, classroom }: { user: User; classroom: Classroom | null }) {
+    const mine = useResource("notebooks:mine", listMyNotebooks);
+    return <Notebooks user={person} classroom={classroom} mine={mine} />;
+  }
 
   beforeEach(() => {
     created = null;
+    ofAna = [ref({ title: "Fóssil", classroom: null }), ref({ id: "m", title: "Lago", shared: true })];
+    ofClass = [ref({ id: "x", title: "Da Ana", shared: true })];
     vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
+      if (input.endsWith("/feedback/read")) {
+        ofAna = ofAna.map((item) => ({ ...item, feedback_unread: false }));
+        return new Response(null, { status: 204 });
+      }
+      if (/\/notebooks\/\w+$/.test(input)) {
+        const item = ofAna.find(({ id }) => input.endsWith(`/${id}`));
+        return Response.json({ ...notebook, ...item, feedback: "Cite Zill." });
+      }
       if (init.method === "POST") {
         created = JSON.parse(String(init.body));
         return Response.json({ ...notebook, title: "Novo", classroom: null }, { status: 201 });
       }
-      return Response.json(
-        input.endsWith("/classrooms/c/notebooks")
-          ? [ref({ id: "x", title: "Da Ana", shared: true })]
-          : [ref({ title: "Fóssil", classroom: null }), ref({ id: "m", title: "Lago", shared: true })],
-      );
+      return Response.json(input.endsWith("/classrooms/c/notebooks") ? ofClass : ofAna);
     });
   });
 
   it("abre e começa cadernos sem estar em nenhuma turma", async () => {
-    render(<Notebooks user={user} classroom={null} />);
+    render(<List user={user} classroom={null} />);
     const mine = screen.getByRole("region", { name: "Seus trabalhos" });
     expect(await within(mine).findByText(/^Sem turma, alterado em/)).toBeInTheDocument();
     expect(within(mine).getByText(/^EDO I, .*compartilhado com o professor$/)).toBeInTheDocument();
@@ -145,10 +162,42 @@ describe("lista de cadernos", () => {
   it("separa os trabalhos do professor dos que a turma compartilhou", async () => {
     const helena = { ...user, id: "p", role: "PROFESSOR" } as User;
     const classroom = { id: "c", title: "EDO I", professor: helena } as unknown as Classroom;
-    render(<Notebooks user={helena} classroom={classroom} />);
+    render(<List user={helena} classroom={classroom} />);
     const shared = screen.getByRole("region", { name: "Compartilhados com você em EDO I" });
     expect(await within(shared).findByText(/^De Ana, alterado em/)).toBeInTheDocument();
     expect(within(shared).queryByText("Lago")).not.toBeInTheDocument();
+  });
+
+  it("aponta a devolutiva nova até o autor abri-la", async () => {
+    const given = { feedback_at: "2026-12-23T13:00:00Z", feedback_unread: true };
+    ofAna = [ref({ title: "Fóssil", shared: true, ...given }), ref({ id: "m", title: "Lago" })];
+    render(<List user={user} classroom={null} />);
+    expect(await screen.findByText("Nova devolutiva")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Abrir Fóssil" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Devolutiva do professor\s*Nova$/ }));
+    expect(await screen.findByText("Cite Zill.")).toBeInTheDocument();
+    const read = { name: /^Devolutiva do professor\s*Preenchida$/ };
+    expect(await screen.findByRole("button", read)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cadernos" }));
+    await screen.findByRole("button", { name: "Abrir Fóssil" });
+    expect(screen.queryByText("Nova devolutiva")).not.toBeInTheDocument();
+  });
+
+  it("mostra ao professor o que mudou desde a devolutiva dele", async () => {
+    const given = { shared: true, feedback_at: "2026-12-23T13:00:00Z" };
+    ofClass = [
+      ref({ id: "x", title: "Sem retorno", shared: true }),
+      ref({ id: "y", title: "Reescrito", ...given, changed_since_feedback: true }),
+      ref({ id: "z", title: "Em dia", ...given }),
+    ];
+    const helena = { ...user, id: "p", role: "PROFESSOR" } as User;
+    const classroom = { id: "c", title: "EDO I", professor: helena } as unknown as Classroom;
+    render(<List user={helena} classroom={classroom} />);
+    const row = async (title: string) =>
+      (await screen.findByRole("button", { name: `Abrir ${title}` })).closest("li");
+    expect(await row("Sem retorno")).toHaveTextContent("Sem devolutiva");
+    expect(await row("Reescrito")).toHaveTextContent("Mudou depois da sua devolutiva");
+    expect(await row("Em dia")).not.toHaveTextContent(/devolutiva/i);
   });
 });
 

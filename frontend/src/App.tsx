@@ -6,6 +6,7 @@ import { FirstAccess } from "./account/FirstAccess";
 import { beforeSignOut, fetchMe } from "./api/account";
 import { type Classroom, listClassrooms, type User } from "./api/classrooms";
 import { listConversations } from "./api/conversations";
+import { listMyNotebooks } from "./api/notebooks";
 import { refreshSession } from "./api/client";
 import { session } from "./api/session";
 import { AuthScreen } from "./auth/AuthScreen";
@@ -79,7 +80,11 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
   const doubts = useResource(classroom && `conversations:${classroom.id}`, () =>
     listConversations(classroom?.id ?? ""),
   );
-  usePolling(doubts.reload, 30_000);
+  const notebooks = useResource("notebooks:mine", listMyNotebooks);
+  usePolling(() => {
+    doubts.reload();
+    notebooks.reload();
+  }, 30_000);
   // O computador pode ser o do laboratório: nenhum rascunho deve ficar só nele.
   useEffect(() => beforeSignOut(() => sendLeftovers(user.id)), [user.id]);
   const unread = doubts.data?.reduce((total, c) => total + c.unread, 0) ?? 0;
@@ -119,6 +124,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
         classroom={classroom}
         section={section}
         unread={unread}
+        feedbacks={notebooks.data?.filter((n) => n.feedback_unread).length ?? 0}
         onSection={(next) => {
           setQuestion(null);
           showSection(next);
@@ -229,7 +235,7 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
               )}
               {/* O caderno é da pessoa: abre até para quem não está em nenhuma turma. */}
               {classrooms && section === "caderno" && (
-                <Notebooks key={classroom?.id} user={user} classroom={classroom} />
+                <Notebooks key={classroom?.id} user={user} classroom={classroom} mine={notebooks} />
               )}
               {classroom && section === "rodadas" && (
                 <Rounds

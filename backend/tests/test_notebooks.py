@@ -85,6 +85,44 @@ async def test_notebook_is_private_until_shared(classroom: ClassroomFixture) -> 
     assert (await ana.get(path)).json()["feedback"] == feedback["feedback"]
 
 
+async def test_feedback_is_new_until_the_author_opens_it(classroom: ClassroomFixture) -> None:
+    ana, helena = classroom.student, classroom.professor
+    notebook = (await save(ana, await start(classroom, ana), shared=True)).json()
+    path = f"/notebooks/{notebook['id']}"
+
+    async def signs(who: Account, index: str) -> tuple[bool, bool, bool]:
+        [item] = (await who.get(index)).json()
+        return (
+            item["feedback_at"] is not None,
+            item["feedback_unread"],
+            item["changed_since_feedback"],
+        )
+
+    async def give(text: str) -> None:
+        response = await helena.http.put(f"/api/v1{path}/feedback", json={"feedback": text})
+        assert response.status_code == 200
+
+    shared = f"/classrooms/{classroom.id}/notebooks"
+    assert await signs(ana, "/notebooks") == (False, False, False)
+    await give("Explique a meia-vida antes.")
+    assert await signs(ana, "/notebooks") == (True, True, False)
+    # O professor não a marca como lida no lugar do autor.
+    assert (await helena.post(f"{path}/feedback/read")).status_code == 403
+    assert (await ana.post(f"{path}/feedback/read")).status_code == 204
+    assert await signs(ana, "/notebooks") == (True, False, False)
+
+    changed = await save(ana, notebook, title="Datação, segunda versão")
+    assert changed.status_code == 200
+    assert await signs(helena, shared) == (True, False, True)
+    # Enviar o mesmo texto de novo não é outra devolutiva.
+    await give("Explique a meia-vida antes.")
+    assert await signs(helena, shared) == (True, False, True)
+    await give("Agora sim.")
+    assert await signs(ana, "/notebooks") == (True, True, False)
+    await give("")
+    assert await signs(ana, "/notebooks") == (False, False, False)
+
+
 async def test_an_older_tab_does_not_overwrite_newer_text(classroom: ClassroomFixture) -> None:
     old = await start(classroom, classroom.student)
     assert (await save(classroom.student, old, title="Novo")).status_code == 200

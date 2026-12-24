@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Response
 from sqlalchemy import Select, select
+from sqlalchemy.orm import defer, lazyload
 
 from app.api.deps import CurrentUser, Db, Storage
 from app.api.schemas import (
@@ -40,6 +41,9 @@ def _out(notebook: Notebook) -> NotebookOut:
         classroom=ClassroomRef.model_validate(classroom) if classroom else None,
         shared=notebook.shared,
         updated_at=notebook.updated_at,
+        feedback_at=notebook.feedback_at,
+        feedback_unread=notebook.feedback_unread,
+        changed_since_feedback=notebook.changed_since_feedback,
         content=NotebookContent.model_validate(notebook.content),
         figure_titles={image.graph_id: image.title for image in notebook.images},
         feedback=notebook.feedback,
@@ -47,7 +51,12 @@ def _out(notebook: Notebook) -> NotebookOut:
 
 
 async def _list(db: Db, query: Select[Notebook]) -> list[NotebookRef]:
-    ordered = query.order_by(Notebook.updated_at.desc(), Notebook.id)
+    ordered = query.order_by(Notebook.updated_at.desc(), Notebook.id).options(
+        # A barra consulta a lista a cada 30 segundos: o texto dos cadernos fica de fora.
+        defer(Notebook.content),
+        defer(Notebook.feedback),
+        lazyload(Notebook.images),
+    )
     return [NotebookRef.model_validate(notebook) for notebook in await db.scalars(ordered)]
 
 
@@ -132,9 +141,19 @@ async def give_feedback(
     notebook = await readable_notebook(db, user, notebook_id, lock=True)
     if not is_reviewer(notebook, user):
         raise Forbidden("Só o professor da turma escreve a devolutiva.")
-    notebook.feedback = payload.feedback
-    await db.commit()
+    if payload.feedback != notebook.feedback:
+        notebook.feedback = payload.feedback
+        notebook.feedback_at = datetime.now(UTC) if payload.feedback else None
+        await db.commit()
     return _out(notebook)
+
+
+@router.post("/notebooks/{notebook_id}/feedback/read", status_code=204)
+async def read_feedback(notebook_id: UUID, user: CurrentUser, db: Db) -> None:
+    """O autor abriu a devolutiva."""
+    notebook = await own_notebook(db, user, notebook_id)
+    notebook.feedback_seen_at = datetime.now(UTC)
+    await db.commit()
 
 
 @router.delete("/notebooks/{notebook_id}", status_code=204)

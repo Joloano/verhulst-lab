@@ -845,10 +845,25 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
   await professor.getByRole("button", { name: "Enviar devolutiva" }).click();
   await expect(professor.getByText("Devolutiva enviada.")).toBeVisible();
   await expectAccessible(professor);
+  // A barra avisa a autora, mesmo em outra aba, até ela abrir.
   await student.getByRole("button", { name: "Cadernos" }).click();
+  await student.getByRole("tab", { name: "Mural" }).click();
+  await student.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await student.getByRole("tab", { name: "Caderno 1 nova devolutiva" }).click();
+  await expect(student.getByText("Nova devolutiva", { exact: true })).toBeVisible();
+  await expectAccessible(student);
   await student.getByRole("button", { name: "Abrir Datação por carbono-14" }).click();
   await student.getByRole("button", { name: /Devolutiva do professor/ }).click();
   await expect(student.getByText("Cite Zill no referencial.")).toBeVisible();
+  await expect(student.getByRole("tab", { name: "Caderno", exact: true })).toBeVisible();
+  // Ela muda o texto, e o professor vê que há o que reler.
+  await parts.getByRole("button", { name: "Introdução" }).click();
+  await introduction.click();
+  await student.keyboard.type("Segundo Zill. ");
+  await expect(student.getByText("Salvando…")).toBeVisible();
+  await expect(student.getByText("Salvo", { exact: true })).toBeVisible();
+  await professor.getByRole("button", { name: "Cadernos" }).click();
+  await expect(professor.getByText("Mudou depois da sua devolutiva")).toBeVisible();
 });
 
 test("quem sai da turma continua com o próprio caderno, inclusive as figuras", async () => {

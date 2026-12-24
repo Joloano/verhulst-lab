@@ -398,6 +398,9 @@ class Notebook(Identified, Base):
     # O professor só lê depois que o autor compartilha.
     shared: Mapped[bool] = mapped_column(default=False, server_default=false())
     feedback: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Quando o professor escreveu a devolutiva e quando o autor a abriu.
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    feedback_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
@@ -407,3 +410,12 @@ class Notebook(Identified, Base):
     images: Mapped[list[NotebookImage]] = relationship(
         lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    @property
+    def feedback_unread(self) -> bool:
+        seen = self.feedback_seen_at
+        return self.feedback_at is not None and (seen is None or seen < self.feedback_at)
+
+    @property
+    def changed_since_feedback(self) -> bool:
+        return self.feedback_at is not None and self.updated_at > self.feedback_at

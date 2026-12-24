@@ -26,14 +26,15 @@ const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
 ];
 const OWN = { id: "turma", label: "Turma" } as const;
 
-function DoubtsLabel({ unread }: { unread: number }) {
+/** Aba com o número do que a pessoa ainda não abriu, dito por extenso a quem usa leitor de tela. */
+function CountedLabel(props: { label: string; count: number; one: string; many: string }) {
+  const { label, count, one, many } = props;
   return (
     <>
-      Dúvidas{" "}
-      {unread > 0 && (
+      {label}{" "}
+      {count > 0 && (
         <span className="num rounded-full bg-chalk-yellow px-1.5 py-0.5 text-xs font-medium text-wood-dark">
-          {unread > 99 ? "99+" : unread}
-          <span className="sr-only">{unread === 1 ? " nova" : " novas"}</span>
+          {count > 99 ? "99+" : count} <span className="sr-only">{count === 1 ? one : many}</span>
         </span>
       )}
     </>
@@ -47,6 +48,8 @@ interface Props {
   section: Section;
   /** Mensagens não lidas no espaço de dúvidas. */
   unread: number;
+  /** Devolutivas de caderno que a pessoa ainda não abriu. */
+  feedbacks: number;
   onSection: (section: Section) => void;
   onClassroom: (id: string) => void;
   onAddClassroom: () => void;
@@ -64,8 +67,21 @@ export function TopBar(props: Props) {
   const addLabel = user.role === "PROFESSOR" ? "Nova turma" : "Entrar em turma";
   const common = [
     ...SECTIONS,
-    { id: "caderno" as const, label: "Caderno" },
-    { id: "duvidas" as const, label: <DoubtsLabel unread={props.unread} /> },
+    {
+      id: "caderno" as const,
+      label: (
+        <CountedLabel
+          label="Caderno"
+          count={props.feedbacks}
+          one="nova devolutiva"
+          many="novas devolutivas"
+        />
+      ),
+    },
+    {
+      id: "duvidas" as const,
+      label: <CountedLabel label="Dúvidas" count={props.unread} one="nova" many="novas" />,
+    },
   ];
   const sections = classroom?.professor.id === user.id ? [...common, OWN] : common;
   const options = (archived: boolean) =>

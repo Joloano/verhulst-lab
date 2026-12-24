@@ -22,6 +22,7 @@ const user = { id: "s", name: "Ana", role: "STUDENT" } as User;
 const original: Notebook = {
   id: "n", title: "Datação", author: user, classroom: { id: "c", title: "EDO I" }, shared: false,
   feedback: "", updated_at: "v0", figure_titles: {},
+  feedback_at: null, feedback_unread: false, changed_since_feedback: false,
   content: { sections: { introduction: "Começo." }, references: [], figures: [] },
 };
 

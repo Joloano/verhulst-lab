@@ -5,7 +5,6 @@ import type { Classroom, User } from "../api/classrooms";
 import {
   createNotebook,
   fetchNotebook,
-  listMyNotebooks,
   listSharedNotebooks,
   type Notebook,
   type NotebookRef,
@@ -14,7 +13,7 @@ import { useReadOnly } from "../classroom/readOnly";
 import { formatDate } from "../mural/format";
 import { Button } from "../ui/Button";
 import { FormError, inputClass } from "../ui/form";
-import { useAction, useResource } from "../ui/hooks";
+import { type Resource, useAction, useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { NotebookEditor } from "./NotebookEditor";
 import { copyKeys } from "./work";
@@ -23,14 +22,15 @@ interface Props {
   user: User;
   /** Turma à vista, ou nenhuma: os cadernos são de quem os escreve. */
   classroom: Classroom | null;
+  /** Os cadernos da própria pessoa, que a barra também acompanha. */
+  mine: Resource<NotebookRef[]>;
 }
 
 /** Cadernos de pesquisa: do problema resolvido ao trabalho escrito. */
-export function Notebooks({ user, classroom }: Props) {
+export function Notebooks({ user, classroom, mine }: Props) {
   const reviewed = classroom?.professor.id === user.id ? classroom : null;
   // Em uma turma arquivada, o caderno novo nasce sem turma.
   const home = useReadOnly() ? null : classroom;
-  const mine = useResource("notebooks:mine", listMyNotebooks);
   const shared = useResource(reviewed && `notebooks:${reviewed.id}`, () =>
     listSharedNotebooks(reviewed?.id ?? ""),
   );
@@ -49,6 +49,8 @@ export function Notebooks({ user, classroom }: Props) {
         key={open.id}
         user={user}
         initial={open}
+        hasNewFeedback={mine.data?.find(({ id }) => id === open.id)?.feedback_unread ?? false}
+        onFeedbackRead={mine.reload}
         onOpen={setOpen}
         onBack={() => {
           setOpen(null);
@@ -120,6 +122,11 @@ function NotebookRow(props: {
   onOpen: () => void;
 }) {
   const { item, isMine, isWaiting, disabled, onOpen } = props;
+  const sign = isMine
+    ? item.feedback_unread && "Nova devolutiva"
+    : item.feedback_at === null
+      ? "Sem devolutiva"
+      : item.changed_since_feedback && "Mudou depois da sua devolutiva";
   const details = isMine
     ? [
         item.classroom?.title ?? "Sem turma",
@@ -133,6 +140,7 @@ function NotebookRow(props: {
       <span className="min-w-0 flex-1">
         <span className="block font-medium">{item.title}</span>
         <span className="text-xs text-muted">{details.filter(Boolean).join(", ")}</span>
+        {sign && <span className="block text-sm font-medium text-accent">{sign}</span>}
         {isWaiting && (
           <span className="block text-xs text-danger">
             Há mudanças não salvas, guardadas neste navegador
@@ -140,7 +148,7 @@ function NotebookRow(props: {
         )}
       </span>
       <Button disabled={disabled} onClick={onOpen}>
-        Abrir<span className="sr-only"> {item.title}</span>
+        Abrir <span className="sr-only">{item.title}</span>
       </Button>
     </li>
   );
