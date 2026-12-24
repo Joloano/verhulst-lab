@@ -1,6 +1,7 @@
 import type { Data, Layout } from "plotly.js-basic-dist-min";
 
 import type { ParsedEquation } from "../api/math";
+import type { FieldBounds } from "../engine/directionField";
 import type { Trajectory } from "../engine/integrators";
 import type { Equilibrium } from "../engine/phase";
 import { formatNumber } from "../format";
@@ -62,6 +63,45 @@ export function withAttempt(figure: Figure, curve: Trajectory): Figure {
   const line = { color: COLORS.attempt, width: 7 };
   const trace: Data = { type: "scatter", mode: "lines", name: "Sua solução", ...thin(curve), line };
   return { ...figure, data: [trace, ...figure.data] };
+}
+
+/** A parte do gráfico em que uma população seria negativa, com a frase longe da curva. */
+function belowZero(
+  { yMin, tMin, tMax }: FieldBounds,
+  extinction: number,
+): Pick<Layout, "shapes" | "annotations"> {
+  const isLeft = extinction > (tMin + tMax) / 2;
+  const side = isLeft ? "left" : "right";
+  return {
+    shapes: [
+      {
+        type: "rect",
+        layer: "below",
+        xref: "paper",
+        x0: 0,
+        x1: 1,
+        y0: yMin,
+        y1: 0,
+        fillcolor: COLORS.invalid,
+        line: { width: 0 },
+      },
+    ],
+    annotations: [
+      {
+        x: isLeft ? tMin : tMax,
+        y: yMin / 2,
+        text: "Abaixo de zero, o modelo<br>não vale para uma população",
+        align: side,
+        showarrow: false,
+        xanchor: side,
+        yanchor: "middle",
+        xshift: isLeft ? 6 : -6,
+        yshift: 0,
+        // As setas do campo passam por trás da frase.
+        bgcolor: COLORS.invalid,
+      },
+    ],
+  };
 }
 
 function evolution(
@@ -418,6 +458,9 @@ export function buildFigure(
       ...baseLayout(t, `${y}(${t})`, [tMin, tMax], [yMin, yMax], revision),
       // Uma leitura só compara as curvas no mesmo instante.
       hovermode: "x unified",
+      ...(sim.kind === "ode" && sim.extinction !== null
+        ? belowZero(sim.bounds, sim.extinction)
+        : {}),
     },
   };
 }

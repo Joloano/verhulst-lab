@@ -40,7 +40,7 @@ export function Tabs<T extends string>({
           onClick={() => onChange(option.id)}
           className={`border-b-2 border-transparent text-sm whitespace-nowrap -outline-offset-2 aria-selected:font-medium ${
             inverse
-              ? "h-12 px-3 max-sm:h-10 text-chalk max-sm:px-1.5 lg:max-bar:px-2 hover:bg-wood-dark aria-selected:border-chalk-yellow aria-selected:text-chalk-yellow"
+              ? "h-12 px-3 max-sm:h-10 text-chalk max-md:px-2 max-sm:px-1.5 lg:max-bar:px-2 hover:bg-wood-dark aria-selected:border-chalk-yellow aria-selected:text-chalk-yellow"
               : "h-10 px-3 text-muted hover:text-text aria-selected:border-accent aria-selected:text-text"
           }`}
         >

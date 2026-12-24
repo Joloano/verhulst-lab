@@ -6,7 +6,7 @@ export function Brand({ size = 20, compact = false }: { size?: number; compact?:
         <path d="M1 3.5H19" stroke="currentColor" strokeDasharray="2 2" opacity="0.7" />
         <path d="M1 17C8.5 17 8 5 19 5" stroke="currentColor" strokeWidth="2.2" />
       </svg>
-      <span className={compact ? "lg:max-bar:sr-only" : ""}>Verhulst Lab</span>
+      <span className={compact ? "max-sm:sr-only lg:max-bar:sr-only" : ""}>Verhulst Lab</span>
     </span>
   );
 }

@@ -13,6 +13,8 @@ export const COLORS = {
   second: "#C2591A",
   stable: "#1F7A4D",
   unstable: "#B42318",
+  /** Parte do gráfico em que o modelo não vale. */
+  invalid: "#EBEDE9",
 } as const;
 
 /** Do instante mais cedo ao mais tarde: um só tom, do claro ao escuro, legível também em cinza. */

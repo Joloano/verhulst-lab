@@ -27,7 +27,7 @@ type Step = (f: RhsFunction, t: number, y: number, dt: number) => number;
 
 const eulerStep: Step = (f, t, y, dt) => y + dt * f(t, y);
 
-const rk4Step: Step = (f, t, y, dt) => {
+export const rk4Step: Step = (f, t, y, dt) => {
   const half = dt / 2;
   const k1 = f(t, y);
   const k2 = f(t + half, y + half * k1);
@@ -63,6 +63,28 @@ function integrate(step: Step, { f, y0, dt, tMax, t0 = 0 }: InitialValueProblem)
 
 export const integrateEuler = (problem: InitialValueProblem) => integrate(eulerStep, problem);
 export const integrateRk4 = (problem: InitialValueProblem) => integrate(rk4Step, problem);
+
+/**
+ * Quando a curva, que começa positiva, chega a zero; `null` se não chega. `between` dá o valor em
+ * um instante entre o ponto `from` e o seguinte.
+ */
+export function timeOfZero(
+  { t, y }: Trajectory,
+  between: (time: number, from: { t: number; y: number }) => number,
+): number | null {
+  const next = y.findIndex((value) => value < 0);
+  const [start, value, end] = [t[next - 1], y[next - 1], t[next]];
+  if (!((y[0] ?? 0) > 0) || start === undefined || value === undefined || end === undefined) {
+    return null;
+  }
+  let [low, high] = [start, end];
+  while (high - low > 1e-9 * high) {
+    const middle = (low + high) / 2;
+    if (between(middle, { t: start, y: value }) < 0) high = middle;
+    else low = middle;
+  }
+  return high;
+}
 
 /** Amostra uma função explícita ou uma solução analítica na malha de `dt`. */
 export function sampleFunction(

@@ -90,6 +90,28 @@ describe("plano de fase", () => {
   });
 });
 
+it("sombreia uma faixa por baixo da curva e escreve a frase em duas linhas", () => {
+  const layout = {
+    // Passa da área visível, que começa em zero.
+    shapes: [{ y0: -30, y1: 50, fillcolor: "gray" }],
+    annotations: [{
+      x: 10, y: 25, text: "uma<br>duas", xanchor: "right", yanchor: "middle", xshift: -6, yshift: 0,
+      bgcolor: "gray",
+    }],
+  };
+  const calls = record({ ...figure, layout } as unknown as Figure);
+  const band = calls.findIndex(([name, ...at]) => name === "fillRect" && at[1] === 86);
+  expect(calls[band]).toEqual(["fillRect", 60, 86, 100, 50]);
+  expect(band).toBeLessThan(calls.findIndex(([name]) => name === "clip"));
+  const after = calls.slice(calls.findIndex(([name]) => name === "restore"));
+  // Centrada em y = 25, que fica em 111 na tela.
+  expect(after.filter(([name]) => name === "fillRect")).toEqual([["fillRect", 122, 94, 32, 34]]);
+  expect(after.filter(([name]) => name === "fillText")).toEqual([
+    ["fillText", "uma", 153, 110],
+    ["fillText", "duas", 153, 127],
+  ]);
+});
+
 it("sem canvas, deixa o desenho para o Plotly", () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   expect(drawPreview(document.createElement("canvas"), figure, area)).toBe(false);

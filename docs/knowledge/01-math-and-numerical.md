@@ -52,6 +52,7 @@ Todos os integradores devem ser funções puras, determinísticas e com proteç�
   - Equilíbrios: método de Newton a partir de uma grade de 14 por 14 no plano visível. Fora dele nada é procurado, e o diagnóstico diz "no gráfico".
   - Tipo: traço T e determinante D da linearização. `D < 0`, sela; `T = 0`, centro; `T² < 4D`, foco; senão, nó. O sinal de T dá a estabilidade. Com D nulo, a linearização não decide, como na epidemia, em que todo ponto com I = 0 é equilíbrio.
   - Em um sistema linear, o plano é centrado na origem, os controles passam por zero e os autovalores aparecem.
+- **População que acaba (`extinction`, em `lab/simulation.ts`):** se P ou N, as letras de população, parte de um valor positivo e fica negativa, a conta segue, mas o modelo não vale mais. O instante sai da solução exata ou de um RK4 em passos curtos, e não do `dt` da pessoa: com um passo grande, só o erro já deixaria P negativa. Dali em diante, a distância entre os métodos não é medida. Outras grandezas podem mesmo ser negativas.
 - **Dependência do tempo (`lab/simulation.ts`):** linha de fase, setas, equilíbrios e solução exata só existem sem t. Um degrau conta sempre como dependência: ele pode ligar e desligar entre dois instantes de uma amostra.
 - **Calor e corda (`engine/pde.ts`):** série de Fourier, com coeficientes pela regra de Simpson, e diferenças finitas explícitas. A razão da malha é αΔt/Δx² no calor, estável até 1/2, e cΔt/Δx na corda, estável até 1. Passar do limite é permitido: ver a conta explodir ensina por que ele existe.
 - **Campo de direções:**

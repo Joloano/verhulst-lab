@@ -12,6 +12,7 @@ Regras visuais estritas:
 
 ### Usabilidade (Nielsen e Krug)
 - Toda ação concluída gera confirmação (`notify`); erro aparece junto do campo ou botão.
+- Fechar um diálogo devolve o foco ao botão que o abriu (`ui/Dialog.tsx`).
 - Parâmetro de modelo conhecido mostra o significado. Em equação própria, não: `a` pode ser qualquer coisa.
 - O Estúdio guarda rascunho de todo trabalho, por pessoa e turma, e permite começar de novo e restaurar valores.
 - Cada aba é baixada ao ser aberta (`lazyPage`) e contém a própria falha (`Part`, em `ui/parts.tsx`): a barra e as outras abas continuam. Se o arquivo não chega, como depois de uma atualização do sistema, a página recarrega sozinha uma vez, desde que o servidor responda; depois, a tela explica. Campos de um formulário nunca recarregam a página, que apagaria o que a pessoa digitou.
@@ -20,7 +21,7 @@ Regras visuais estritas:
 - A Ajuda responde por tarefa ("Resolver e publicar"), não por tela.
 
 ## 2. Estrutura de Navegação e Telas
-- **Barra superior fixa (`48px`, `classroom/TopBar.tsx`):** seletor de turma, com o código `EDO-XXXX` copiável, e as abas `Aulas`, `Rodadas`, `Mural`, `Estúdio`, `Biblioteca de Gráficos`, `Caderno` e `Dúvidas`; o professor dono da turma tem também `Turma`. `Caderno` e `Dúvidas` mostram quantas novidades há. Uma linha a partir de 1024 px; abaixo de 1600 px, os rótulos são encurtados; abaixo de 1280 px, Ajuda, Minha conta e Nova turma mostram só o ícone, com o nome ao passar o mouse.
+- **Barra superior fixa (`48px`, `classroom/TopBar.tsx`):** seletor de turma, com o código `EDO-XXXX` copiável, e as abas `Aulas`, `Rodadas`, `Mural`, `Estúdio`, `Biblioteca de Gráficos`, `Caderno` e `Dúvidas`; o professor dono da turma tem também `Turma`. `Caderno` e `Dúvidas` mostram quantas novidades há. Uma linha a partir de 1024 px; abaixo de 1600 px, os rótulos são encurtados; abaixo de 1280 px, Ajuda, Minha conta e Nova turma mostram só o ícone, com o nome ao passar o mouse. Abaixo de 1024 px, onde não há mouse, a primeira linha tem a marca, a turma e `Mais` (`classroom/MoreDialog.tsx`), que abre por extenso o código e as outras ações; as abas ficam embaixo, todas à vista.
 - **Aulas:** é a tela inicial, com os percursos em abas e uma etapa por vez (Knowledge 04).
 - **Mural da turma:** layout mestre-detalhe ou lista cronológica limpa com filtros imediatos (`Todos`, `Exercícios`, `Soluções PDF/Foto`, `Interativas`). Cada anexo PDF/Foto tem ação direta `Abrir e recortar equação`.
 - **Rodadas:** problemas com prazo; as soluções abrem juntas. Encerrar antes da hora sempre pede confirmação (`rounds/CloseRoundDialog.tsx`), seja pelo botão ou por um prazo que o servidor recusou por já ter passado. Todo envio que não parte de um exercício (foto, PDF, Estúdio livre ou gráfico) pergunta de qual problema é, enquanto houver rodada aberta (`rounds/problemChoice.tsx`): solto, ele ficaria visível à turma. A apresentação (`rounds/Presentation.tsx`) mostra problema, teoria, um passo por vez e o gráfico, com as setas do teclado; foto e PDF enviados aparecem uma página por vez, inteira ou ampliada (`documents/FittedPage.tsx`).
@@ -47,7 +48,7 @@ Regras visuais estritas:
   - Calor em barra e corda vibrante (`field/`, `engine/pde.ts`): animação, série de Fourier com N termos e malha explícita, que pode ultrapassar o limite de estabilidade de propósito. O estudo fica em `params_json.field`. Um gráfico parado não mostra o movimento: o que vai para a biblioteca, o PNG e o PDF é a figura com o início e três instantes sobrepostos (`field/report.ts`), sugeridos ou escolhidos na aba "Instantes sobrepostos".
   - Conferência (`lab/attempt.ts`): testa a solução final na equação e na condição inicial, com os valores atuais, e desenha "Sua solução" em `#7A4FA3`. Diferença de até 1% nas constantes é aceita como arredondamento, com aviso próprio. Integrais e formas implícitas são conferidas em `lab/relation.ts`.
   - Arraste dos controles: `lab/preview.ts` desenha em canvas e o Plotly refaz ao parar. Mudou a aparência em `lab/figure.ts`? Atualize os dois.
-  - Direita: abas de visualização (`Evolução P(t)` | `Linha de Fase` | `Campo de Direções`; em segunda ordem e em sistemas, `Evolução` | `Plano de Fase`), toggles de curvas (`Analítica`, `RK4`, `Euler`), tabela compacta de diagnóstico (equilíbrios, inflexão, erro máximo Euler vs RK4).
+  - Direita: abas de visualização (`Evolução P(t)` | `Linha de Fase` | `Campo de Direções`; em segunda ordem e em sistemas, `Evolução` | `Plano de Fase`), toggles de curvas (`Analítica`, `RK4`, `Euler`), tabela compacta de diagnóstico (equilíbrios, inflexão, erro máximo Euler vs RK4). Quando a população acaba, a tabela diz quando, e a parte negativa do gráfico, que ocupa pouco, fica cinza, com uma frase.
   - Ações no topo (`studio/ReportActions.tsx`), as mesmas em calor e corda:
     - `Baixar PNG`: cartão-resumo, com equação, parâmetros e gráfico, em 2x.
     - `Baixar PDF`: enunciado, passos e gráfico, por `@react-pdf/renderer`.

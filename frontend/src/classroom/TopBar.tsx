@@ -1,11 +1,12 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
-import { CircleHelp, CircleUser, LogOut, Plus } from "lucide-react";
+import { CircleHelp, CircleUser, LogOut, Menu, Plus } from "lucide-react";
 import type { Classroom, User } from "../api/classrooms";
 import { signOut } from "../api/account";
 import { Brand } from "../ui/Brand";
 import { Tabs } from "../ui/Tabs";
 import { InviteCode } from "./InviteCode";
+import { MoreDialog } from "./MoreDialog";
 
 export type Section = "aulas" | "rodadas" | "duvidas" | "caderno" | "mural" | "estudio" | "graficos" | "turma";
 
@@ -19,7 +20,7 @@ const SECTIONS: readonly { id: Section; label: ReactNode }[] = [
     id: "graficos",
     label: (
       <>
-        <span className="max-sm:hidden lg:max-bar:hidden">Biblioteca de </span>Gráficos
+        <span className="max-md:hidden lg:max-bar:hidden">Biblioteca de </span>Gráficos
       </>
     ),
   },
@@ -93,70 +94,101 @@ export function TopBar(props: Props) {
         </option>
       ));
   const archived = options(true);
+  const code = classroom && !classroom.archived_at ? classroom.invite_code : null;
+  const [showsMore, setShowsMore] = useState(false);
   return (
-    <header className="z-10 flex min-h-12 flex-wrap lg:sticky lg:top-0 items-center gap-x-4 lg:max-bar:gap-x-2 border-b-4 border-wood-dark bg-wood px-4 text-chalk on-dark">
-      <h1 className="flex h-12 items-center">
-        <a
-          href="#aulas"
-          onClick={props.onHome}
-          title="Ir para a página inicial"
-          className="inline-flex h-8 items-center rounded pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-chalk-yellow"
-        >
-          <Brand compact />
-        </a>
-      </h1>
-      <div className="order-1 flex h-12 w-full min-w-0 items-center gap-2 sm:w-auto lg:order-none">
-        {classroom && (
-          <>
+    <>
+      <header className="z-10 flex min-h-12 flex-wrap lg:sticky lg:top-0 items-center gap-x-4 max-bar:gap-x-2 border-b-4 border-wood-dark bg-wood px-4 max-sm:px-2 text-chalk on-dark">
+        <h1 className="flex h-12 items-center">
+          <a
+            href="#aulas"
+            onClick={props.onHome}
+            title="Ir para a página inicial"
+            className="inline-flex h-8 items-center justify-center rounded pointer-coarse:min-h-11 pointer-coarse:min-w-11 hover:text-chalk-yellow"
+          >
+            <Brand compact />
+          </a>
+        </h1>
+        {/* Abaixo de 1024 px, só a turma: o código e as outras ações ficam em Mais. */}
+        <div className="flex h-12 min-w-0 items-center gap-2 max-lg:flex-1">
+          {classroom && (
             <select
               aria-label="Turma"
               title={classroom.title}
               value={classroom.id}
               onChange={(event) => onClassroom(event.target.value)}
-              className="h-8 max-w-52 lg:max-bar:max-w-28 min-w-0 flex-1 truncate rounded border border-transparent bg-surface px-2 text-sm font-medium text-text"
+              className="h-8 sm:max-w-52 lg:max-bar:max-w-28 min-w-0 flex-1 truncate rounded border border-transparent bg-surface px-2 text-sm font-medium text-text pointer-coarse:min-h-11"
             >
               {options(false)}
               {archived.length > 0 && <optgroup label="Arquivadas">{archived}</optgroup>}
             </select>
-            {!classroom.archived_at && <InviteCode code={classroom.invite_code} />}
-          </>
-        )}
-        <button type="button" title={addLabel} onClick={onAddClassroom} className={`${barButton} relative`}>
-          <Plus size={16} aria-hidden="true" />
-          <span className="lg:max-xl:sr-only">{addLabel}</span>
-        </button>
-      </div>
-      <div className="order-2 min-w-0 lg:order-none">
-        <Tabs inverse label="Seções" options={sections} value={section} onChange={onSection} />
-      </div>
-      <div className="ml-auto flex h-12 items-center gap-1 lg:order-last">
-        <button
-          type="button"
-          title="Ajuda"
-          onClick={props.onHelp}
-          className={`${barButton} relative`}
-        >
-          <CircleHelp size={16} aria-hidden="true" />
-          <span className="lg:max-xl:sr-only">Ajuda</span>
-        </button>
-        <button
-          type="button"
-          onClick={props.onAccount}
-          className={barButton}
-          title={`Minha conta: ${user.name}`}
-          aria-label="Minha conta"
-        >
-          <CircleUser size={16} aria-hidden="true" />
-          <span>
-            <span className="max-sm:hidden lg:max-bar:hidden">Minha conta</span>
-            <span className="sm:max-xl:hidden bar:hidden">Conta</span>
-          </span>
-        </button>
-        <button type="button" onClick={() => void signOut()} className={barButton}>
-          <LogOut size={16} aria-hidden="true" />
-          Sair
-        </button>
-      </div>
-    </header>
+          )}
+          <div className={`contents ${classroom ? "max-lg:hidden" : ""}`}>
+            {code && <InviteCode code={code} />}
+            <button
+              type="button"
+              title={addLabel}
+              onClick={onAddClassroom}
+              className={`${barButton} relative`}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span className="lg:max-xl:sr-only">{addLabel}</span>
+            </button>
+          </div>
+        </div>
+        <div className="min-w-0 max-lg:order-1 max-lg:w-full">
+          <Tabs inverse label="Seções" options={sections} value={section} onChange={onSection} />
+        </div>
+        <div className="ml-auto flex h-12 items-center gap-1 lg:order-last">
+          <div className="contents max-lg:hidden">
+            <button
+              type="button"
+              title="Ajuda"
+              onClick={props.onHelp}
+              className={`${barButton} relative`}
+            >
+              <CircleHelp size={16} aria-hidden="true" />
+              <span className="lg:max-xl:sr-only">Ajuda</span>
+            </button>
+            <button
+              type="button"
+              onClick={props.onAccount}
+              className={barButton}
+              title={`Minha conta: ${user.name}`}
+              aria-label="Minha conta"
+            >
+              <CircleUser size={16} aria-hidden="true" />
+              <span>
+                <span className="max-bar:hidden">Minha conta</span>
+                <span className="max-xl:hidden bar:hidden">Conta</span>
+              </span>
+            </button>
+            <button type="button" onClick={() => void signOut()} className={barButton}>
+              <LogOut size={16} aria-hidden="true" />
+              Sair
+            </button>
+          </div>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setShowsMore(true)}
+            className={`${barButton} lg:hidden`}
+          >
+            <Menu size={16} aria-hidden="true" />
+            Mais
+          </button>
+        </div>
+      </header>
+      {showsMore && (
+        <MoreDialog
+          code={code}
+          addLabel={addLabel}
+          onAddClassroom={onAddClassroom}
+          onAccount={props.onAccount}
+          onHelp={props.onHelp}
+          onClose={() => setShowsMore(false)}
+        />
+      )}
+    </>
   );
 }
