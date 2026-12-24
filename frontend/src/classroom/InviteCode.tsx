@@ -1,7 +1,13 @@
 import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
-export function InviteCode({ code }: { code: string }) {
+interface Props {
+  code: string;
+  /** Sobre uma folha branca, e não sobre a barra. */
+  onSheet?: boolean;
+}
+
+export function InviteCode({ code, onSheet = false }: Props) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -21,7 +27,11 @@ export function InviteCode({ code }: { code: string }) {
       onClick={() => void copy()}
       aria-label={`Copiar código da turma ${code}`}
       title="Copiar o código para convidar alunos"
-      className="num inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded border border-chalk/60 px-2 text-xs text-chalk hover:bg-wood-dark"
+      className={`num inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded border ${
+        onSheet
+          ? "h-9 border-control px-3 text-sm hover:bg-surface-muted pointer-coarse:min-h-11"
+          : "h-8 border-chalk/60 px-2 text-xs text-chalk hover:bg-wood-dark"
+      }`}
     >
       <span className="select-text">{code}</span>
       <Icon size={13} aria-hidden="true" />

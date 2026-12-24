@@ -1080,12 +1080,36 @@ test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
     }
     await expect(professor.getByRole("button", { name: "Sair" })).toBeInViewport({ ratio: 1 });
   }
-  // No celular, todas as abas ficam à vista, sem precisar arrastar.
-  await professor.setViewportSize({ width: 375, height: 800 });
-  for (const name of ["Aulas", /^Dúvidas/, /^Turma$/]) {
-    await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
+  // Abaixo disso, a turma em uma linha e, na outra, todas as abas, sem precisar arrastar.
+  for (const [width, height] of [
+    [1023, 100],
+    [640, 100],
+    [375, 132],
+  ] as const) {
+    await professor.setViewportSize({ width, height: 800 });
+    expect((await professor.getByRole("banner").boundingBox())?.height).toBeLessThanOrEqual(height);
+    for (const name of ["Aulas", /^Dúvidas/, /^Turma$/]) {
+      await expect(professor.getByRole("tab", { name })).toBeInViewport({ ratio: 1 });
+    }
   }
   await expectAccessible(professor);
+});
+
+test("no celular, Mais abre o que não cabe na barra, e o foco volta para ele", async () => {
+  await professor.setViewportSize({ width: 375, height: 800 });
+  await expect(professor.getByRole("button", { name: "Minha conta" })).toBeHidden();
+  const more = professor.getByRole("button", { name: "Mais" });
+  await more.click();
+  const options = professor.getByRole("dialog", { name: "Mais opções" });
+  await expect(options.getByText(/^EDO-/)).toBeVisible();
+  await expect(options.getByRole("button", { name: "Sair" })).toBeVisible();
+  await expectAccessible(professor);
+  await options.getByRole("button", { name: "Minha conta" }).click();
+  await expect(professor.getByRole("dialog", { name: "Minha conta" })).toBeVisible();
+  await expect(options).toBeHidden();
+  await professor.keyboard.press("Escape");
+  await expect(professor.getByRole("dialog")).toHaveCount(0);
+  await expect(more).toBeFocused();
 });
 
 test("se o arquivo de uma aba não chega, a página recarrega uma vez e depois explica", async () => {

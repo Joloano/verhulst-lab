@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 
 interface Props {
   title: string;
@@ -8,14 +8,20 @@ interface Props {
   children: ReactNode;
 }
 
-/** Diálogo modal nativo: prende o foco e fecha com Esc. Monte-o só enquanto aberto. */
+/**
+ * Diálogo modal nativo: prende o foco, fecha com Esc e devolve o foco a quem o abriu. Monte-o só
+ * enquanto aberto.
+ */
 export function Dialog({ title, onClose, size = "normal", children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
-  useEffect(() => {
+  // Antes de sair da página, e não depois: só um diálogo fechado ali dentro devolve o foco.
+  useLayoutEffect(() => {
     const element = dialog.current;
-    if (element && !element.open) element.showModal();
+    if (!element) return;
+    if (!element.open) element.showModal();
+    return () => element.close();
   }, []);
 
   return (
