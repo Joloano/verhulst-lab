@@ -31,6 +31,12 @@ export interface NotebookRef {
   classroom: { id: string; title: string } | null;
   shared: boolean;
   updated_at: string;
+  /** Nulo enquanto o professor não escreveu. */
+  feedback_at: string | null;
+  /** O autor ainda não abriu a devolutiva. */
+  feedback_unread: boolean;
+  /** O autor gravou depois da devolutiva. */
+  changed_since_feedback: boolean;
 }
 
 export interface Notebook extends NotebookRef {
@@ -66,6 +72,8 @@ export const saveNotebook = (
 };
 export const sendFeedback = (id: string, feedback: string) =>
   sendJson<Notebook>(`/notebooks/${id}/feedback`, { feedback }, "PUT");
+export const markFeedbackRead = (id: string) =>
+  request<void>(`/notebooks/${id}/feedback/read`, { method: "POST" });
 export const deleteNotebook = (id: string) =>
   request<void>(`/notebooks/${id}`, { method: "DELETE" });
 /** Imagem de uma figura, guardada pelo caderno mesmo que o gráfico seja excluído. */

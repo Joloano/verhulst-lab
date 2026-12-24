@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { errorMessage } from "../api/client";
 
-interface Resource<T> {
+export interface Resource<T> {
   data: T | null;
   error: string | null;
   loading: boolean;

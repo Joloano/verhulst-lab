@@ -400,6 +400,12 @@ class NotebookRef(Out):
     classroom: ClassroomRef | None
     shared: bool
     updated_at: datetime
+    # Nulo enquanto o professor não escreveu.
+    feedback_at: datetime | None
+    # O autor ainda não abriu a devolutiva.
+    feedback_unread: bool
+    # O autor gravou depois da devolutiva.
+    changed_since_feedback: bool
 
 
 class NotebookOut(NotebookRef):

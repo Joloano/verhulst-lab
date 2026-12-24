@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, Copy, FileCode, FileDown, Import, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import type { User } from "../api/classrooms";
 import { ApiError } from "../api/client";
@@ -8,7 +8,9 @@ import {
   createNotebook,
   deleteNotebook,
   fetchFigure,
+  fetchNotebook,
   listMySubmissions,
+  markFeedbackRead,
   type Notebook,
   type NotebookContent,
   saveNotebook,
@@ -49,12 +51,16 @@ function toDataUrl(blob: Blob): Promise<string> {
 interface Props {
   user: User;
   initial: Notebook;
+  /** O professor escreveu, e o autor ainda não abriu. */
+  hasNewFeedback?: boolean;
+  onFeedbackRead?: () => void;
   onBack: () => void;
   /** Continua em outro caderno, criado a partir deste. */
   onOpen: (notebook: Notebook) => void;
 }
 
-export function NotebookEditor({ user, initial, onBack, onOpen }: Props) {
+export function NotebookEditor(props: Props) {
+  const { user, initial, hasNewFeedback = false, onFeedbackRead, onBack, onOpen } = props;
   const isAuthor = initial.author.id === user.id;
   const autosave = useAutosave(user.id, initial);
   const { work, change, state, pending: unsaved, flush } = autosave;
@@ -231,7 +237,13 @@ export function NotebookEditor({ user, initial, onBack, onOpen }: Props) {
                   className="flex w-full items-center gap-2 border-l-4 border-transparent px-3 py-2 text-left text-sm -outline-offset-2 hover:bg-surface-muted aria-[current=true]:border-accent aria-[current=true]:bg-surface-muted aria-[current=true]:font-medium"
                 >
                   <span className="flex-1">{title}</span>
-                  {filled && <Check size={14} aria-label="Preenchida" className="text-accent" />}
+                  {id === "feedback" && hasNewFeedback ? (
+                    <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-surface">
+                      Nova
+                    </span>
+                  ) : (
+                    filled && <Check size={14} aria-label="Preenchida" className="text-accent" />
+                  )}
                 </button>
               </li>
             ))}
@@ -282,8 +294,15 @@ export function NotebookEditor({ user, initial, onBack, onOpen }: Props) {
             <References content={content} uncited={pending} onChange={isAuthor ? edit : null} />
           )}
           {tab === "feedback" && (
-            // Quem lê e não é o autor só pode ser o professor.
-            <Feedback notebook={notebook} canWrite={!isAuthor} />
+            <>
+              <h2 className="text-lg font-semibold">Devolutiva do professor</h2>
+              {/* Quem lê e não é o autor só pode ser o professor. */}
+              {isAuthor ? (
+                <ReceivedFeedback notebook={notebook} onRead={onFeedbackRead} />
+              ) : (
+                <FeedbackForm notebook={notebook} />
+              )}
+            </>
           )}
         </section>
       </div>
@@ -544,46 +563,60 @@ function References(props: PartProps & { uncited: string[] }) {
   );
 }
 
-function Feedback({ notebook, canWrite }: { notebook: Notebook; canWrite: boolean }) {
+function FeedbackForm({ notebook }: { notebook: Notebook }) {
   const [text, setText] = useState(notebook.feedback);
   const { pending, error, run } = useAction();
   return (
     <>
-      <h2 className="text-lg font-semibold">Devolutiva do professor</h2>
-      {canWrite ? (
-        <>
-          <textarea
-            aria-label="Devolutiva"
-            rows={8}
-            maxLength={4000}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="O que já está bom? O que falta para o leitor entender?"
-            className={inputClass}
-          />
-          <FormError message={error} />
-          <Button
-            variant="primary"
-            disabled={pending}
-            onClick={() =>
-              void run(async () => {
-                await sendFeedback(notebook.id, text);
-                notify("Devolutiva enviada.");
-              })
-            }
-          >
-            {pending ? "Enviando…" : "Enviar devolutiva"}
-          </Button>
-        </>
-      ) : (
-        <p className="text-sm whitespace-pre-wrap">
-          {notebook.feedback ||
-            (notebook.shared
-              ? "O professor ainda não escreveu."
-              : "Deixe o professor ler o caderno para receber uma devolutiva.")}
-        </p>
-      )}
+      <textarea
+        aria-label="Devolutiva"
+        rows={8}
+        maxLength={4000}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="O que já está bom? O que falta para o leitor entender?"
+        className={inputClass}
+      />
+      <FormError message={error} />
+      <Button
+        variant="primary"
+        disabled={pending}
+        onClick={() =>
+          void run(async () => {
+            await sendFeedback(notebook.id, text);
+            notify("Devolutiva enviada.");
+          })
+        }
+      >
+        {pending ? "Enviando…" : "Enviar devolutiva"}
+      </Button>
     </>
+  );
+}
+
+/** Busca o texto de novo: o professor pode ter escrito com o caderno já aberto. */
+function ReceivedFeedback(props: { notebook: Notebook; onRead: (() => void) | undefined }) {
+  const { notebook, onRead } = props;
+  const { data, error, reload } = useResource(`feedback:${notebook.id}`, () =>
+    fetchNotebook(notebook.id),
+  );
+  const isNew = data?.feedback_unread ?? false;
+  const { id } = notebook;
+  useEffect(() => {
+    // Se falhar, continua como nova e é marcada na próxima vez.
+    if (isNew) markFeedbackRead(id).then(onRead, () => undefined);
+    // eslint-disable-next-line
+  }, [isNew, id]);
+
+  if (error && !data) return <LoadError message={error} onRetry={reload} />;
+  if (!data) return <Loading />;
+  return (
+    <p className="text-sm whitespace-pre-wrap">
+      {data.feedback ||
+        (notebook.shared
+          ? "O professor ainda não escreveu."
+          : "Deixe o professor ler o caderno para receber uma devolutiva.")}
+    </p>
   );
 }
 
