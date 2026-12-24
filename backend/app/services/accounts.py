@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, or_, select
+from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,12 +20,15 @@ from app.db.models import (
     Message,
     Notebook,
     NotebookImage,
+    OwnerType,
     Role,
     SavedGraph,
     Submission,
     User,
+    Visibility,
 )
 from app.services.notebooks import unused_files
+from app.services.removal import delete_submissions
 from app.services.sessions import close_all_sessions
 
 SIAPE = re.compile(r"\d{7}")
@@ -158,7 +161,8 @@ async def remove_student(
 async def close_account(db: AsyncSession, user: User) -> list[str]:
     """Encerra a conta e devolve as chaves de arquivos a apagar do storage.
 
-    As publicações em turmas de outros professores permanecem, sem identificar a pessoa.
+    O que a turma via, em turmas de outros professores, permanece sem identificar a pessoa. O que
+    era só dela é apagado.
     """
     owned = select(Classroom.id).where(Classroom.professor_id == user.id)
     has_students = await db.scalar(
@@ -170,16 +174,31 @@ async def close_account(db: AsyncSession, user: User) -> list[str]:
     )
     if has_students:
         raise Conflict("Suas turmas ainda têm alunos. Remova-os antes de excluir a conta.")
-    files = await db.scalars(
+    private_work = Submission.visibility == Visibility.PRIVATE
+    keys = await delete_submissions(db, (Submission.author_id == user.id) & private_work)
+    keys += await db.scalars(
         select(Attachment.storage_key).where(Attachment.classroom_id.in_(owned))
     )
+    private_graphs = (SavedGraph.author_id == user.id) & SavedGraph.private
     snapshots = await db.scalars(
-        select(SavedGraph.snapshot_storage_key).where(SavedGraph.classroom_id.in_(owned))
+        select(SavedGraph.snapshot_storage_key).where(
+            SavedGraph.classroom_id.in_(owned) | private_graphs
+        )
     )
     figures = await db.scalars(
         select(NotebookImage.storage_key).join(Notebook).where(Notebook.author_id == user.id)
     )
-    keys, images = list(files), {*snapshots, *figures}
+    images = {*snapshots, *figures}
+    await db.execute(delete(SavedGraph).where(private_graphs))
+    await db.execute(delete(ActivityResponse).where(ActivityResponse.user_id == user.id))
+    # O nome do arquivo costuma ter o da pessoa. A extensão é a que o sistema deu ao guardá-lo.
+    sent = select(Submission.id).where(Submission.author_id == user.id)
+    extension = func.substring(Attachment.storage_key, r"\.\w+$")
+    await db.execute(
+        update(Attachment)
+        .where(Attachment.owner_type == OwnerType.SUBMISSION, Attachment.owner_id.in_(sent))
+        .values(original_filename=func.concat("solucao", extension))
+    )
     # Os cadernos dos alunos ficam com eles, sem a turma; só os do próprio dono são apagados.
     await db.execute(delete(Classroom).where(Classroom.professor_id == user.id))
     await db.execute(delete(ClassroomMember).where(ClassroomMember.user_id == user.id))

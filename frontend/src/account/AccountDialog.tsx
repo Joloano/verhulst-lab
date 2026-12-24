@@ -120,13 +120,13 @@ function DeleteForm({ user }: { user: User }) {
       <p>
         {user.role === "PROFESSOR"
           ? "Suas turmas serão excluídas com tudo o que há nelas, menos os cadernos de pesquisa dos alunos, que continuam com eles. Turmas com alunos impedem a exclusão: remova-os antes."
-          : "Você sai de todas as turmas. O que já publicou continua no mural, sem o seu nome."}{" "}
+          : "Você sai de todas as turmas. O que a turma já via continua no mural, sem o seu nome. Se ele aparece dentro de uma publicação, exclua-a antes no Mural."}{" "}
         <strong>Não dá para desfazer.</strong>
       </p>
       <p>
-        Os <strong>seus cadernos de pesquisa</strong>
-        {user.role === "STUDENT" && " e as suas dúvidas"} são apagados. Antes, baixe em PDF ou LaTeX
-        o que quiser guardar.
+        São apagados os <strong>seus cadernos de pesquisa</strong>
+        {user.role === "STUDENT" && ", as dúvidas, as respostas das aulas"} e os envios privados.
+        Antes, baixe em PDF ou LaTeX o que quiser guardar.
       </p>
       <Field label="Senha atual">{passwordInput}</Field>
       <FormError message={error} />

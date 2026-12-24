@@ -57,7 +57,7 @@ Regras das contas:
 - Senha provisória aparece uma única vez e só permite trocar a senha (`must_change_password`).
 - Trocar ou redefinir a senha aumenta `token_version` e encerra as sessões abertas.
 - O link de recuperação deixa de valer se a senha ou o e-mail mudarem. O token vai no fragmento da URL, e o endereço vem de `PUBLIC_URL`, nunca do cabeçalho `Host`.
-- Remover o aluno só exclui a conta se ela foi criada por aquele professor e está sem uso. Conta encerrada pelo dono é anonimizada, e as publicações permanecem.
+- Remover o aluno só exclui a conta se ela foi criada por aquele professor e está sem uso. Conta encerrada pelo dono é anonimizada: o que a turma via permanece, com o nome dos arquivos trocado. O que era só da pessoa é apagado: cadernos, dúvidas, envios e gráficos privados e respostas das aulas. Tabela nova com dados de uma só pessoa entra em `close_account`.
 
 Exercícios, Mural & Anexos:
 - `POST /classrooms/{id}/exercises` (multipart ou JSON + upload PDF/imagem)
