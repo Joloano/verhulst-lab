@@ -492,8 +492,14 @@ test("aluno estuda o calor em uma barra e publica o estudo", async () => {
   await dialog.getByLabel("Título").fill("A corda do violão");
   await dialog.getByRole("button", { name: "Publicar", exact: true }).click();
   await student.getByRole("button", { name: /A corda do violão/ }).click();
-  await student.getByRole("button", { name: "Abrir no Estúdio" }).click();
+  // O próprio estudo volta como estava, para corrigir no lugar.
+  await student.getByRole("button", { name: "Corrigir no Estúdio" }).click();
   await expect(student.getByRole("img", { name: "Forma da corda" })).toBeVisible();
+  await student.getByRole("button", { name: "Salvar correção" }).click();
+  await dialog.getByLabel("Teoria utilizada").fill("Série de Fourier");
+  await dialog.getByRole("button", { name: "Salvar correção" }).click();
+  await expect(student.getByText("Correção salva.")).toBeVisible();
+  await expect(student.getByRole("button", { name: /A corda do violão/ })).toHaveCount(1);
 });
 
 test("na rodada, as soluções ficam em sigilo até o prazo e depois são apresentadas", async ({
