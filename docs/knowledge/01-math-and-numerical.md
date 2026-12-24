@@ -24,10 +24,13 @@
 6. **EDO geral de 1ª ordem e função explícita:**
    - Forma EDO: y' = f(t, y) ou dP/dt = f(t, P). A derivada também pode vir misturada aos outros termos, como em L dI/dt + RI = E ou y' + 2y = x, desde que apareça só multiplicada
    - Forma explícita: y = g(t) ou P(t) = g(t)
-7. **Sistema de duas equações de primeira ordem:** x' = f(t, x, y) e y' = g(t, x, y), escrito como `\begin{cases}…\\…\end{cases}`, uma equação por linha. É uma fórmula só: mural, biblioteca, PDF e leitor de tela não precisam saber que são duas.
+7. **EDO geral de 2ª ordem:** y'' = f(t, y, y'), ou como em aula, m x'' + b x' + k x = F(t).
+   - Com coeficientes constantes e sem força variável, tem solução exata, e o movimento é classificado: sem amortecimento, subamortecido, crítico, superamortecido ou instável (`solveLinear`, em `engine/secondOrder.ts`).
+8. **Sistema de duas equações de primeira ordem:** x' = f(t, x, y) e y' = g(t, x, y), escrito como `\begin{cases}…\\…\end{cases}`, uma equação por linha. É uma fórmula só: mural, biblioteca, PDF e leitor de tela não precisam saber que são duas.
    - Predador e presa (Lotka–Volterra): x' = ax - bxy, y' = -cy + kxy. Ao longo da órbita, `a ln y - by + c ln x - kx` não muda, e o equilíbrio (c/k, a/b) é um centro. A constante é k, e não d, para `dxy` não ser confundido com um diferencial.
    - Epidemia (SIR): S' = -bSI, I' = bSI - cI. O pico de I ocorre em S = c/b, e `I + S - (c/b) ln S` não muda.
-8. **Função degrau:** `degrau(t - a)` vale 0 antes de a e 1 depois. Também se escreve `\mathcal{U}` ou `\operatorname{H}`. Serve para forças que ligam e desligam, o caso típico da transformada de Laplace.
+9. **Calor em uma barra e corda vibrante:** u_t = α u_xx e u_tt = c² u_xx, de 0 a L, com as pontas a zero ou, na barra, isoladas. Têm tela própria (`field/`): a pessoa escolhe a forma inicial ou escreve f(x), e a equação não é digitada.
+10. **Função degrau:** `degrau(t - a)` vale 0 antes de a e 1 depois. Também se escreve `\mathcal{U}` ou `\operatorname{H}`. Serve para forças que ligam e desligam, o caso típico da transformada de Laplace.
 
 ## 2. Especificação dos Integradores (TypeScript puro em `frontend/src/engine/`)
 Todos os integradores devem ser funções puras, determinísticas e com proteção contra explosão numérica (`|y| > 1e9` ou `NaN`/`Infinity` interrompe com status `DIVERGED` em vez de travar o gráfico).
@@ -50,6 +53,7 @@ Todos os integradores devem ser funções puras, determinísticas e com proteç�
   - Tipo: traço T e determinante D da linearização. `D < 0`, sela; `T = 0`, centro; `T² < 4D`, foco; senão, nó. O sinal de T dá a estabilidade. Com D nulo, a linearização não decide, como na epidemia, em que todo ponto com I = 0 é equilíbrio.
   - Em um sistema linear, o plano é centrado na origem, os controles passam por zero e os autovalores aparecem.
 - **Dependência do tempo (`lab/simulation.ts`):** linha de fase, setas, equilíbrios e solução exata só existem sem t. Um degrau conta sempre como dependência: ele pode ligar e desligar entre dois instantes de uma amostra.
+- **Calor e corda (`engine/pde.ts`):** série de Fourier, com coeficientes pela regra de Simpson, e diferenças finitas explícitas. A razão da malha é αΔt/Δx² no calor, estável até 1/2, e cΔt/Δx na corda, estável até 1. Passar do limite é permitido: ver a conta explodir ensina por que ele existe.
 - **Campo de direções:**
   Grade configurável (padrão 18x14) de segmentos unitários normalizados pela proporção dos eixos com inclinação m = f(t, y).
 
@@ -78,24 +82,33 @@ Todos os integradores devem ser funções puras, determinísticas e com proteç�
   - A fórmula é encontrada para `y > 0`. Se a equação tem |y|, ela deixa de valer quando a curva muda de sinal.
   - A fórmula de uma curva que explode continua, depois da assíntota, por outro ramo. Ele satisfaz a equação, mas não é a solução.
 
-## 3. Contrato do Parser Simbólico Seguro (Backend FastAPI + SymPy)
-Entrada: `latex: str` (máx. 500 caracteres).
-Pipeline em `backend/app/services/math_parser.py`:
-1. Normalização prévia: mapear `\frac{dP}{dt}`, `P'(t)`, `\dot{P}`, `\frac{dy}{dx}` para formato canônico de derivada; rejeitar macros perigosas ou comandos não matemáticos.
-2. Parsing via `sympy.parsing.latex` (ou fallback regex estruturado -> `parse_expr` com `evaluate=True` e `local_dict` estrito).
-3. Whitelist única permitida: `+ - * / ^`, `sin, cos, tan, exp, ln, log, sqrt, abs, pi, e`. Qualquer outra função/símbolo malicioso retorna HTTP 422 com erro explicativo.
-   - Toda letra é um número real, que pode ser negativo (`real=True` no SymPy). Com `positive=True`, ele trocaria |x| e √(x²) por x, e a equação seria outra.
-   - `sen` e `tg` valem o mesmo que `sin` e `tan`; a expressão devolvida usa sempre `sin` e `tan`.
-   - Letras seguidas são um produto, exceto quando contêm o nome de uma função: `senu` retorna 422 com a explicação, em vez de virar s·e·n·u.
-4. Classificação do output JSON:
-   - `equation_type`: `"ODE_1ST" | "ODE_2ND" | "SYSTEM" | "EXPLICIT_FN"`
-   - `second`: em um sistema, a outra função e o lado direito dela
-   - `dependent_var`: ex. `"P"` ou `"y"`
-   - `independent_var`: ex. `"t"` ou `"x"`
-   - `rhs_expression`: expressão normalizada compatível com o avaliador TS (ex.: `"r * P * (1 - P / K)"`)
-   - `analytic_closed_form`: expressão opcional se reconhecida como logística clássica ou resolvida em tempo < 150ms
-   - `isolated_latex`: a equação com a derivada isolada, quando ela não foi escrita assim. A conta é feita sobre a AST (`_isolate`), para a tela mostrar os termos como a pessoa os escreveu; só com a derivada dentro de um parêntese ela passa pelo SymPy (`_solve`)
-   - `detected_parameters`: lista ordenada com defaults didáticos (`r -> 0.5`, `K -> 100`, `h -> 5`, `a -> 0.3`, `w -> 1.0`, demais -> `1.0`) e bounds sugeridos `[min, max, step]`.
+## 3. Leitor de Fórmulas (`backend/app/services/math_parser.py`)
+O texto da pessoa nunca chega a `sympify`, a `parse_expr` nem a `sympy.parsing`: todos usam `eval`. O leitor é próprio, e o gate reprova qualquer um deles no código da aplicação.
+
+Da entrada, em LaTeX, à resposta:
+1. **Normalização** (`normalize`): deixa em uma forma só o que muda apenas na aparência, como `\dfrac`, `\left(`, `\mathrm{d}`, a vírgula decimal e `P0`, que é `P_0`.
+2. **Derivadas** (`mark_derivatives`): `\frac{dP}{dt}`, `dP/dt`, `P'`, `P'(t)`, `\dot{P}` e as de segunda ordem viram uma marca. Sem nenhuma, a entrada é uma função explícita.
+3. **Símbolos** (`tokenize`): passam só números, letras, operadores e os nomes da lista abaixo. O resto volta com 422 e a explicação.
+4. **Árvore** (`Parser`): análise descendente, com limite de tamanho e de profundidade. Os limites são as constantes `MAX_…`, no começo do arquivo.
+5. **SymPy** (`to_sympy`): recebe a árvore pronta, e não o texto. Serve para recusar contas sem valor, como 1/0, para isolar a derivada que está em um parêntese e para achar a solução exata.
+6. **Saída** (`to_expression`): texto para o avaliador do cliente (`engine/evaluator.ts`), que aceita as mesmas funções.
+
+O que se pode escrever: `+ - * / ^`, letras, letras gregas, `pi`, `e` e as funções `sin`, `cos`, `tan`, `exp`, `ln`, `log`, `sqrt`, `abs` e `step`.
+- `sen`, `tg` e `degrau` valem o mesmo que `sin`, `tan` e `step`; a expressão devolvida usa sempre estes.
+- Toda letra é um número real, que pode ser negativo (`real=True` no SymPy). Com `positive=True`, ele trocaria |x| e √(x²) por x, e a equação seria outra.
+- Letras seguidas são um produto, exceto quando contêm o nome de uma função: `senu` retorna 422 com a explicação, em vez de virar s·e·n·u.
+
+A resposta de `POST /math/parse`:
+- `equation_type`: `ODE_1ST`, `ODE_2ND`, `SYSTEM` ou `EXPLICIT_FN`. Há ainda `PDE`, para gráficos salvos de calor e de corda, que não passam pelo leitor
+- `dependent_var`: ex. `"P"` ou `"y"`
+- `independent_var`: ex. `"t"` ou `"x"`
+- `rhs_expression`: o lado direito, com a derivada mais alta isolada, ex. `"r * P * (1 - P / K)"`. Em segunda ordem, a velocidade de x se chama `x_dot`
+- `second`: em um sistema, a outra função e o lado direito dela
+- `analytic_closed_form`: a solução exata, com o valor inicial escrito como `P0`. Existe para as famílias linear, de duas raízes, logística e de Gompertz (`closed_form`); nas demais, é nula. A de segunda ordem é achada no cliente (`engine/secondOrder.ts`)
+- `isolated_latex`: a equação com a derivada isolada, quando ela não foi escrita assim. A conta é feita sobre a AST (`_isolate`), para a tela mostrar os termos como a pessoa os escreveu; só com a derivada dentro de um parêntese ela passa pelo SymPy (`_solve`)
+- `detected_parameters`: cada constante com valor didático (`r` 0,5; `K` 100; `h` 5; `a` 0,3; um valor inicial, 10; as demais, 1), mínimo, máximo e passo do controle
+
+`POST /math/step` lê os passos de uma resolução, com integrais, diferenciais e várias igualdades (`step_parser.py`, sobre o mesmo leitor).
 
 O SymPy só desfaz parênteses depois de `_is_expandable`, que estima o trabalho. Uma equação de poucos caracteres pode pedir milhões de parcelas. Além disso, ele roda em outro processo, com tempo e memória máximos: nenhuma rota chama `parse_equation` direto, e sim `read_latex` ou `math_processes.run` (`app/services/math_process.py`).
 

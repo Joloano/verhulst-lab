@@ -20,8 +20,9 @@ Regras visuais estritas:
 - A Ajuda responde por tarefa ("Resolver e publicar"), não por tela.
 
 ## 2. Estrutura de Navegação e Telas
-- **Barra superior fixa (`48px`):** seletor de turma (com badge copiável do código `EDO-XXXX`), abas enxutas (`Mural`, `Estúdio`, `Biblioteca de Gráficos`) e ação contextual à direita. Uma linha a partir de 1024 px; abaixo de 1600 px, os rótulos são encurtados; abaixo de 1280 px, Ajuda, Minha conta e Nova turma mostram só o ícone, com o nome ao passar o mouse.
-- **Mural da turma:** layout mestre-detalhe ou lista cronológica limpa com filtros imediatos (`Todos`, `Exercícios`, `Soluções PDF/Foto`, `Interativas`). Cada anexo PDF/Foto tem ação direta `Abrir & Recortar Equação`.
+- **Barra superior fixa (`48px`, `classroom/TopBar.tsx`):** seletor de turma, com o código `EDO-XXXX` copiável, e as abas `Aulas`, `Rodadas`, `Mural`, `Estúdio`, `Biblioteca de Gráficos`, `Caderno` e `Dúvidas`; o professor dono da turma tem também `Turma`. `Caderno` e `Dúvidas` mostram quantas novidades há. Uma linha a partir de 1024 px; abaixo de 1600 px, os rótulos são encurtados; abaixo de 1280 px, Ajuda, Minha conta e Nova turma mostram só o ícone, com o nome ao passar o mouse.
+- **Aulas:** é a tela inicial, com os percursos em abas e uma etapa por vez (Knowledge 04).
+- **Mural da turma:** layout mestre-detalhe ou lista cronológica limpa com filtros imediatos (`Todos`, `Exercícios`, `Soluções PDF/Foto`, `Interativas`). Cada anexo PDF/Foto tem ação direta `Abrir e recortar equação`.
 - **Rodadas:** problemas com prazo; as soluções abrem juntas. Encerrar antes da hora sempre pede confirmação (`rounds/CloseRoundDialog.tsx`), seja pelo botão ou por um prazo que o servidor recusou por já ter passado. Todo envio que não parte de um exercício (foto, PDF, Estúdio livre ou gráfico) pergunta de qual problema é, enquanto houver rodada aberta (`rounds/problemChoice.tsx`): solto, ele ficaria visível à turma. A apresentação (`rounds/Presentation.tsx`) mostra problema, teoria, um passo por vez e o gráfico, com as setas do teclado; foto e PDF enviados aparecem uma página por vez, inteira ou ampliada (`documents/FittedPage.tsx`).
 - **Corrigir:** o que foi feito no Estúdio se corrige lá, com a teoria, o formato e o texto de volta; foto e PDF, pelo mesmo diálogo do envio. `rounds/usePublication.tsx` decide se a publicação é nova ou toma o lugar de uma anterior, e o diálogo avisa antes. Fora de uma rodada, a pessoa escolhe entre trocar e publicar à parte.
 - **Fotos:** `mural/FilePicker.tsx` junta as páginas uma a uma, como elas saem da câmera do celular, e deixa mudar a ordem. As grandes são reduzidas no aparelho (`mural/photos.ts`), o que também tira a localização antes do envio.
@@ -46,10 +47,12 @@ Regras visuais estritas:
   - Calor em barra e corda vibrante (`field/`, `engine/pde.ts`): animação, série de Fourier com N termos e malha explícita, que pode ultrapassar o limite de estabilidade de propósito. O estudo fica em `params_json.field`. Um gráfico parado não mostra o movimento: o que vai para a biblioteca, o PNG e o PDF é a figura com o início e três instantes sobrepostos (`field/report.ts`), sugeridos ou escolhidos na aba "Instantes sobrepostos".
   - Conferência (`lab/attempt.ts`): testa a solução final na equação e na condição inicial, com os valores atuais, e desenha "Sua solução" em `#7A4FA3`. Diferença de até 1% nas constantes é aceita como arredondamento, com aviso próprio. Integrais e formas implícitas são conferidas em `lab/relation.ts`.
   - Arraste dos controles: `lab/preview.ts` desenha em canvas e o Plotly refaz ao parar. Mudou a aparência em `lab/figure.ts`? Atualize os dois.
-  - Direita: abas de visualização (`Evolução P(t)` | `Linha de Fase` | `Campo de Direções`), toggles de curvas (`Analítica`, `RK4`, `Euler`), tabela compacta de diagnóstico (equilíbrios, inflexão, erro máximo Euler vs RK4).
-  - Ações de envio rápido no topo do Estúdio:
-    - `Exportar & Enviar PDF ao Grupo`: gera PDF vetorial/alta nitidez (`@react-pdf/renderer` combinando enunciado + passos + snapshot PNG em alta resolução do gráfico) e publica direto em `POST /submissions` (ou baixa localmente).
-    - `Enviar como Foto (PNG)`: renderiza cartão-resumo limpo (equação + parâmetros + gráfico) em PNG 2x pronto para o mural ou WhatsApp/Telegram.
+  - Direita: abas de visualização (`Evolução P(t)` | `Linha de Fase` | `Campo de Direções`; em segunda ordem e em sistemas, `Evolução` | `Plano de Fase`), toggles de curvas (`Analítica`, `RK4`, `Euler`), tabela compacta de diagnóstico (equilíbrios, inflexão, erro máximo Euler vs RK4).
+  - Ações no topo (`studio/ReportActions.tsx`), as mesmas em calor e corda:
+    - `Baixar PNG`: cartão-resumo, com equação, parâmetros e gráfico, em 2x.
+    - `Baixar PDF`: enunciado, passos e gráfico, por `@react-pdf/renderer`.
+    - `Salvar gráfico`: guarda na biblioteca da turma, que filtra por exercício, autor e origem (`library/`).
+    - `Publicar no mural`: a pessoa escolhe entre `Interativa`, `PDF` e `Foto (PNG)`. Ao corrigir, o botão é `Salvar correção`. Sem turma, ou em uma turma arquivada, só dá para baixar.
 
 ## 3. Fluxo do Botão "Recortar Equação" (PDF e Foto)
 1. O `DocumentViewer` renderiza PDFs com `pdfjs-dist` (paginação + zoom) ou fotos (`<img>` em `<canvas>`).
