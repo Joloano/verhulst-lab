@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useMemo } from "react";
 
 import { checkableHint, evaluateAttempt } from "../lab/attempt";
+import { regionOf } from "../lab/simulation";
 import type { Laboratory } from "../lab/useLaboratory";
 import { unsupported, type Verdict, verdict } from "../lab/verdict";
 import { type ReadStep, type StepCheck, useStepCheck } from "./useStepCheck";
@@ -26,7 +27,7 @@ export function useAttempt({ equation, result, snapshot }: Laboratory): StepChec
         );
       }
       return parsed
-        ? evaluateAttempt(equation, parsed, inputs, result.data.bounds)
+        ? evaluateAttempt(equation, parsed, inputs, ...regionOf(result.data))
         : unsupported([failure, checkableHint(equation)].filter(Boolean).join(" "));
     },
     [settled],

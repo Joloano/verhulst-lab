@@ -14,6 +14,12 @@ const CURVES: readonly { id: Curve; label: string; line: string }[] = [
   { id: "euler", label: "Euler", line: "border-curve-euler" },
 ];
 
+/** Em um sistema, a cor é da função, e o traço, do método. */
+const METHODS: typeof CURVES = [
+  { id: "rk4", label: "RK4", line: "border-muted" },
+  { id: "euler", label: "Euler", line: "border-dotted border-muted" },
+];
+
 function viewMessage(lab: Laboratory): string | null {
   const { equation, result, snapshot, status } = lab;
   if (!equation || !result) {
@@ -46,10 +52,12 @@ export function GraphPanel({ lab, attempt = null, withheld = null }: Props) {
   );
   const y = equation?.dependent_var ?? "P";
   const t = equation?.independent_var ?? "t";
-  const isMotion = equation?.equation_type === "ODE_2ND";
+  const second = equation?.second?.dependent_var;
+  /** Com duas grandezas, a posição e a velocidade ou as duas funções, há um plano de fase. */
+  const hasPlane = equation?.equation_type === "ODE_2ND" || second !== undefined;
   const views: { id: View; label: string }[] = [
-    { id: "evolution", label: `Evolução ${y}(${t})` },
-    ...(isMotion
+    { id: "evolution", label: `Evolução ${y}(${t})${second ? ` e ${second}(${t})` : ""}` },
+    ...(hasPlane
       ? [{ id: "phase" as const, label: "Plano de Fase" }]
       : [
           { id: "phase" as const, label: "Linha de Fase" },
@@ -57,9 +65,12 @@ export function GraphPanel({ lab, attempt = null, withheld = null }: Props) {
         ]),
   ];
   // Um gráfico salvo de outra equação pode trazer uma vista que aqui não existe.
-  const view = isMotion && snapshot.view === "field" ? "phase" : snapshot.view;
+  const view = hasPlane && snapshot.view === "field" ? "phase" : snapshot.view;
   const message = viewMessage(lab);
   const sim = result?.ok ? result.data : null;
+  const curves = (sim?.kind === "system" ? METHODS : CURVES).filter(
+    ({ id }) => !withheld || id !== "analytic",
+  );
   return (
     <div className="flex h-full flex-col bg-surface">
       <div className="flex flex-wrap items-center justify-between border-b border-border px-2">
@@ -69,11 +80,11 @@ export function GraphPanel({ lab, attempt = null, withheld = null }: Props) {
           value={view}
           onChange={(next) => update({ view: next })}
         />
-        {snapshot.view === "evolution" && (sim?.kind === "ode" || sim?.kind === "motion") && (
+        {snapshot.view === "evolution" && sim && sim.kind !== "explicit" && (
           <fieldset className="flex flex-wrap gap-x-3 px-2 text-sm">
             <legend className="sr-only">Curvas visíveis</legend>
-            {CURVES.filter(({ id }) => !withheld || id !== "analytic").map(({ id, label, line }) => {
-              const unavailable = id === "analytic" && !sim.analytic;
+            {curves.map(({ id, label, line }) => {
+              const unavailable = id === "analytic" && sim.kind !== "system" && !sim.analytic;
               return (
                 <label
                   key={id}
@@ -109,7 +120,7 @@ export function GraphPanel({ lab, attempt = null, withheld = null }: Props) {
         ) : (
           <Plot
             figure={figure}
-            legend={snapshot.view === "field"}
+            legend={snapshot.view === "field" || sim?.kind === "system"}
             label={views.find(({ id }) => id === view)?.label ?? "Gráfico"}
           />
         )}

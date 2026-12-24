@@ -1,3 +1,5 @@
+import { isSystem } from "./system";
+
 export type View = "evolution" | "phase" | "field";
 export type Curve = "analytic" | "rk4" | "euler";
 
@@ -6,7 +8,7 @@ export interface LabSnapshot {
   latex: string;
   values: Record<string, number>;
   y0: number;
-  /** Velocidade inicial, só nas equações de segunda ordem. */
+  /** Velocidade inicial, na segunda ordem, ou valor inicial da segunda função de um sistema. */
   v0: number;
   dt: number;
   tMax: number;
@@ -24,6 +26,27 @@ export const DEFAULT_SNAPSHOT: LabSnapshot = {
   view: "evolution",
   curves: { analytic: true, rk4: true, euler: true },
 };
+
+/**
+ * O estado de quem acabou de escrever a equação. Em um sistema, as duas funções partem de valores
+ * pequenos: com 10 e 10, um produto como xy muda rápido demais para o passo comum.
+ */
+export const startingSnapshot = (latex: string): LabSnapshot => ({
+  ...DEFAULT_SNAPSHOT,
+  latex,
+  ...(isSystem(latex) ? { y0: 2, v0: 1, dt: 0.05 } : {}),
+});
+
+/** Muda o estado. O que a pessoa não escolheu acompanha a troca entre uma equação e um sistema. */
+export function changed(current: LabSnapshot, change: Partial<LabSnapshot>): LabSnapshot {
+  const next = { ...current, ...change };
+  if (isSystem(next.latex) === isSystem(current.latex)) return next;
+  const [before, after] = [startingSnapshot(current.latex), startingSnapshot(next.latex)];
+  for (const key of ["y0", "v0", "dt"] as const) {
+    if (change[key] === undefined && current[key] === before[key]) next[key] = after[key];
+  }
+  return next;
+}
 
 /** Parte do estado guardada em `params_json` e `default_params`. */
 export type LabParams = Omit<LabSnapshot, "latex">;
@@ -46,14 +69,15 @@ const isNumber = (value: unknown): value is number =>
 /** Reconstrói o estado a partir de JSON do servidor, ignorando o que não for válido. */
 export function restoreSnapshot(latex: string, params: unknown): LabSnapshot {
   const source = isRecord(params) ? params : {};
+  const start = startingSnapshot(latex);
   const curves = isRecord(source["curves"]) ? source["curves"] : {};
   const number = (key: "y0" | "v0" | "dt" | "tMax", valid: (n: number) => boolean) => {
     const value = source[key];
-    return isNumber(value) && valid(value) ? value : DEFAULT_SNAPSHOT[key];
+    return isNumber(value) && valid(value) ? value : start[key];
   };
   const curve = (key: Curve) => {
     const value = curves[key];
-    return typeof value === "boolean" ? value : DEFAULT_SNAPSHOT.curves[key];
+    return typeof value === "boolean" ? value : start.curves[key];
   };
   const values = isRecord(source["values"]) ? Object.entries(source["values"]) : [];
   return {
@@ -63,7 +87,7 @@ export function restoreSnapshot(latex: string, params: unknown): LabSnapshot {
     v0: number("v0", () => true),
     dt: number("dt", (n) => n > 0),
     tMax: number("tMax", (n) => n > 0),
-    view: VIEWS.includes(source["view"]) ? (source["view"] as View) : DEFAULT_SNAPSHOT.view,
+    view: VIEWS.includes(source["view"]) ? (source["view"] as View) : start.view,
     curves: { analytic: curve("analytic"), rk4: curve("rk4"), euler: curve("euler") },
   };
 }

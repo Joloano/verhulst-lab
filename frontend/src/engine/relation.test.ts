@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { StepTerm } from "../api/math";
-import { agreementOf, equalityOf, solveConstant } from "./relation";
+import { agreementOf, equalityOf, solveConstant, stepsIn } from "./relation";
 
 const names = { independent: "t", dependent: "y", rate: "y_dot" };
 const bounds = { tMin: 0, tMax: 10, yMin: 0, yMax: 10 };
 const term = (kind: StepTerm["kind"], expression: string, variable: string | null = null) =>
   ({ kind, expression, variable }) satisfies StepTerm;
 const measure = (...left: StepTerm[]) =>
-  equalityOf(left, [term("value", "0")], names, bounds).bind({ k: 2 });
-const point = { t: 1, y: 3, v: 5, a: 7 };
+  equalityOf(left, [term("value", "0")], names, stepsIn(bounds)).bind({ k: 2 });
+const point = { t: 1, y: 3, v: 5, dy: 5, dv: 7 };
 
 describe("variação de um lado ao longo de uma solução", () => {
   it.each([
@@ -20,6 +20,12 @@ describe("variação de um lado ao longo de uma solução", () => {
     ["um diferencial, como a integral", term("differential", "1 / y", "y"), 5 / 3],
     ["d/dt já é a variação", term("derivative", "y * t", "t"), 5 + 3],
     ["d/dy só olha para y", term("derivative", "y^2 * t", "y"), 6],
+    [
+      "a integral na outra grandeza, vezes a taxa dela",
+      term("integral", "k * y_dot", "y_dot"),
+      10 * 7,
+    ],
+    ["e a derivada só olha para ela", term("derivative", "y_dot^2 * y", "y_dot"), 2 * 5 * 3],
   ])("%s", (_, side, expected) => {
     expect(measure(side).change(point).left).toBeCloseTo(expected, 6);
   });

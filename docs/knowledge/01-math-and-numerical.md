@@ -24,6 +24,10 @@
 6. **EDO geral de 1ª ordem e função explícita:**
    - Forma EDO: y' = f(t, y) ou dP/dt = f(t, P). A derivada também pode vir misturada aos outros termos, como em L dI/dt + RI = E ou y' + 2y = x, desde que apareça só multiplicada
    - Forma explícita: y = g(t) ou P(t) = g(t)
+7. **Sistema de duas equações de primeira ordem:** x' = f(t, x, y) e y' = g(t, x, y), escrito como `\begin{cases}…\\…\end{cases}`, uma equação por linha. É uma fórmula só: mural, biblioteca, PDF e leitor de tela não precisam saber que são duas.
+   - Predador e presa (Lotka–Volterra): x' = ax - bxy, y' = -cy + kxy. Ao longo da órbita, `a ln y - by + c ln x - kx` não muda, e o equilíbrio (c/k, a/b) é um centro. A constante é k, e não d, para `dxy` não ser confundido com um diferencial.
+   - Epidemia (SIR): S' = -bSI, I' = bSI - cI. O pico de I ocorre em S = c/b, e `I + S - (c/b) ln S` não muda.
+8. **Função degrau:** `degrau(t - a)` vale 0 antes de a e 1 depois. Também se escreve `\mathcal{U}` ou `\operatorname{H}`. Serve para forças que ligam e desligam, o caso típico da transformada de Laplace.
 
 ## 2. Especificação dos Integradores (TypeScript puro em `frontend/src/engine/`)
 Todos os integradores devem ser funções puras, determinísticas e com proteção contra explosão numérica (`|y| > 1e9` ou `NaN`/`Infinity` interrompe com status `DIVERGED` em vez de travar o gráfico).
@@ -40,6 +44,12 @@ Todos os integradores devem ser funções puras, determinísticas e com proteç�
   Calcular erro absoluto máximo `max |y_num(t_i) - y_exact(t_i)|` e RMSE para exibição didática com `tabular-nums`.
 - **Retrato/Linha de fase (EDO autônoma f(y)):**
   Amostrar f(y) em [y_min, y_max], detectar trocas de sinal (bisseção em 20 iterações) para raízes/equilíbrios e classificar estabilidade pelo sinal de f(y - eps) e f(y + eps).
+- **Sistema e plano de fase (`engine/system.ts`):**
+  Euler e RK4 sobre o par. A segunda ordem usa o mesmo integrador, com `y' = v`.
+  - Equilíbrios: método de Newton a partir de uma grade de 14 por 14 no plano visível. Fora dele nada é procurado, e o diagnóstico diz "no gráfico".
+  - Tipo: traço T e determinante D da linearização. `D < 0`, sela; `T = 0`, centro; `T² < 4D`, foco; senão, nó. O sinal de T dá a estabilidade. Com D nulo, a linearização não decide, como na epidemia, em que todo ponto com I = 0 é equilíbrio.
+  - Em um sistema linear, o plano é centrado na origem, os controles passam por zero e os autovalores aparecem.
+- **Dependência do tempo (`lab/simulation.ts`):** linha de fase, setas, equilíbrios e solução exata só existem sem t. Um degrau conta sempre como dependência: ele pode ligar e desligar entre dois instantes de uma amostra.
 - **Campo de direções:**
   Grade configurável (padrão 18x14) de segmentos unitários normalizados pela proporção dos eixos com inclinação m = f(t, y).
 
@@ -58,6 +68,8 @@ Todos os integradores devem ser funções puras, determinísticas e com proteç�
   - se nada além de u varia, como em `∫ g(u) du = G(u) + C`, basta derivar em u. É assim que uma primitiva é conferida;
   - com uma variável só e sem integral, ou a igualdade vale sempre, ou é uma equação, como a dos equilíbrios;
   - uma cadeia `a = b = c` são duas igualdades. A resposta é a da primeira com problema.
+  - em um sistema, a variação é `E_t + E_x x' + E_y y'`. No lugar de x' e y' entra o que o modelo dá, e dy/dx é a razão entre os dois. Conferem a separação das variáveis, a relação que não muda na órbita e os equilíbrios;
+  - se d é uma constante do modelo, `dx` pode ser um diferencial ou d vezes x. Vale a leitura em que toda parcela tem um diferencial, ou nenhuma tem.
   Cada passo é conferido contra o modelo, e não contra o anterior: o primeiro reprovado é onde a resolução deixa de valer. A tabela `lab/steps.fixture.json` tem passos certos e errados e é lida pelos testes dos dois lados.
 - **Coeficientes de Fourier (`lab/fourier.ts`):** a fórmula `b_n = …` é comparada com a integral numérica de f(x) nos doze primeiros harmônicos. A série `u(x, t)` e a integral que define o coeficiente não são conferidas.
 
@@ -76,7 +88,8 @@ Pipeline em `backend/app/services/math_parser.py`:
    - `sen` e `tg` valem o mesmo que `sin` e `tan`; a expressão devolvida usa sempre `sin` e `tan`.
    - Letras seguidas são um produto, exceto quando contêm o nome de uma função: `senu` retorna 422 com a explicação, em vez de virar s·e·n·u.
 4. Classificação do output JSON:
-   - `equation_type`: `"ODE_1ST" | "EXPLICIT_FN"`
+   - `equation_type`: `"ODE_1ST" | "ODE_2ND" | "SYSTEM" | "EXPLICIT_FN"`
+   - `second`: em um sistema, a outra função e o lado direito dela
    - `dependent_var`: ex. `"P"` ou `"y"`
    - `independent_var`: ex. `"t"` ou `"x"`
    - `rhs_expression`: expressão normalizada compatível com o avaliador TS (ex.: `"r * P * (1 - P / K)"`)

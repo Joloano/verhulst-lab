@@ -98,7 +98,7 @@ describe("fórmula em palavras", () => {
   it("não deixa comando nem símbolo solto nas fórmulas do sistema", () => {
     // No JSON, cada barra do LaTeX aparece dobrada.
     const texts = JSON.stringify([PRESETS.map(({ latex }) => `$${latex}$`), PROBLEMS, LESSONS]);
-    const formulas = [...texts.matchAll(/\$([^$]+)\$/g)].map(
+    const formulas = [...texts.matchAll(/\$\$?([^$]+)\$\$?/g)].map(
       ([, escaped = ""]) => JSON.parse(`"${escaped}"`) as string,
     );
     expect(formulas.length).toBeGreaterThan(200);

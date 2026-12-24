@@ -168,11 +168,15 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | Um passo é conferido derivando os dois lados, contra o modelo e não contra o passo anterior | Derivar elimina as integrais e a constante, e não exige resolver nada. Comparar com o passo anterior aprovaria a continuação de um erro |
 | 2026-12-24 | Em calor e corda, só a fórmula dos coeficientes é conferida | Avaliado: é onde os alunos mais erram, e a integral numérica já está na tela. Conferir a série `u(x, t)` pediria ler somatórios, e a integral que define o coeficiente, integrais entre limites fixos |
 | 2026-12-24 | As fórmulas têm descrição própria em português, e não MathML | O leitor de tela precisaria de um componente extra para ler MathML, e o do MathJax não tem português. O texto pronto funciona em qualquer leitor, inclusive no celular |
+| 2026-12-24 | Um sistema é uma fórmula só, com `cases`, e cada equação tem o próprio campo na tela | Mural, biblioteca, rascunho, PDF e leitor de tela já guardam e mostram uma fórmula. Duas colunas mudariam todos eles |
+| 2026-12-24 | No modelo pronto de predador e presa, a constante é k, e não d | `dxy` ao lado de `dy/dt` confunde quem lê. Se a pessoa digita d, a conferência tenta as duas leituras |
+| 2026-12-24 | Em um sistema, o diagnóstico oculto aparece quando confere uma relação entre as funções | Raramente há fórmula para cada função, e sem isso ele só apareceria no fim do prazo |
+| 2026-12-24 | Laplace entra pela função degrau, e as exatas, pela forma dy/dx isolada | Avaliado: a transformada é um meio de resolver, e quem a usa confere a solução final. A curva implícita já é conferida como relação entre x e y |
 
 ## Ainda não verificado
 
 - Leitura de escrita à mão: depende do `gemini` real; o `local_onnx` foi treinado com texto impresso.
-- `gemini` contra a API real: os testes usam respostas HTTP simuladas.
+- `gemini` contra a API real: os testes usam respostas HTTP simuladas. O `local_onnx` leu imagens de sistemas tipografados, nem sempre sem erro.
 - Envio por SMTP a um provedor real: testado só com servidor simulado.
 - Descrição das fórmulas com NVDA, no Windows, e com o leitor de um celular: conferida só na árvore de acessibilidade do Chromium.
 - Cloudflare R2: o `S3Storage` foi validado com MinIO real, mas o R2 exige uma conta.

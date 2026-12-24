@@ -2,20 +2,22 @@ import { FilePlus, PenLine, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import type { Classroom, Exercise, Submission, User } from "../api/classrooms";
+import type { ParsedEquation } from "../api/math";
 import { useReadOnly } from "../classroom/readOnly";
 import { buildReport } from "../export/report";
 import { checkableHint } from "../lab/attempt";
 import { Controls } from "../lab/Controls";
 import { EquationEditor } from "../lab/EquationEditor";
 import { GraphPanel } from "../lab/GraphPanel";
-import { PRESETS } from "../lab/presets";
+import { PRESET_GROUPS, presetGroup, PRESETS } from "../lab/presets";
 import {
-  DEFAULT_SNAPSHOT,
   graphConfigOf,
   type LabSnapshot,
   paramsOf,
   restoreSnapshot,
+  startingSnapshot,
 } from "../lab/snapshot";
+import { isSystem, placeReading } from "../lab/system";
 import { useLaboratory } from "../lab/useLaboratory";
 import { Button } from "../ui/Button";
 import { HandwritingDialog } from "../writing/HandwritingDialog";
@@ -29,11 +31,6 @@ import { BLANK_SEED, type StudioSeed } from "./seed";
 import { SendDialog } from "./SendDialog";
 import { StepsEditor } from "./StepsEditor";
 import { useAttempt } from "./useAttempt";
-
-const PRESET_GROUPS = [
-  { label: "Primeira ordem", order: 1 },
-  { label: "Segunda ordem", order: 2 },
-] as const;
 
 interface Props {
   user?: User;
@@ -49,12 +46,19 @@ interface Props {
 }
 
 /** Quem procura a equação ainda não recebe pronto o que a solução dela responde. */
-function withheldReason(exercise: Exercise | null): string | null {
+function isAnswerHidden(exercise: Exercise | null): boolean {
   // Com a equação em mãos, é o professor ou ela foi entregue.
-  if (!exercise?.model_hidden || exercise.canonical_latex !== null) return null;
-  if (exercise.round && !exercise.round.is_open) return null;
-  const reveal = exercise.round ? ", ou quando o prazo terminar" : "";
-  return `A solução exata, os equilíbrios e os erros aparecem quando a sua solução conferir${reveal}.`;
+  if (!exercise?.model_hidden || exercise.canonical_latex !== null) return false;
+  return exercise.round?.is_open ?? true;
+}
+
+function withheldReason(exercise: Exercise | null, equation: ParsedEquation | null): string {
+  const reveal = exercise?.round ? ", ou quando o prazo terminar" : "";
+  if (!equation?.second) {
+    return `A solução exata, os equilíbrios e os erros aparecem quando a sua solução conferir${reveal}.`;
+  }
+  const names = `${equation.dependent_var} e ${equation.second.dependent_var}`;
+  return `Os equilíbrios e os erros aparecem quando conferir uma relação entre ${names} que valha em toda a órbita${reveal}.`;
 }
 
 interface Work {
@@ -82,7 +86,7 @@ const startOf = ({ title, steps, snapshot }: StudioSeed): Work => ({
   title,
   statement: "",
   steps,
-  snapshot: { ...DEFAULT_SNAPSHOT, ...snapshot },
+  snapshot: { ...startingSnapshot(snapshot.latex ?? ""), ...snapshot },
   solved: false,
 });
 
@@ -109,10 +113,11 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
   const correcting = seed.submission?.author.id === user?.id ? (seed.submission ?? null) : null;
   const [found, setFound] = useState(opened.work !== start);
   const [solved, setSolved] = useState(opened.work.solved);
-  const withheld = solved ? null : withheldReason(exercise);
+  const isWithheld = !solved && isAnswerHidden(exercise);
   /** Chegar à equação faz parte do problema, então não se oferecem modelos prontos. */
   const seeksModel = exercise?.model_hidden === true && exercise.canonical_latex === null;
-  const lab = useLaboratory(opened.work.snapshot, { hidesExact: withheld !== null });
+  const lab = useLaboratory(opened.work.snapshot, { hidesAnswers: isWithheld });
+  const withheld = isWithheld ? withheldReason(exercise, lab.equation) : null;
   const [title, setTitle] = useState(opened.work.title);
   const [dialog, setDialog] = useState<"send" | "save" | "write" | null>(null);
   const [ownStatement, setStatement] = useState(opened.work.statement);
@@ -122,16 +127,16 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
   const [statementVersion, setStatementVersion] = useState(0);
   const [steps, setSteps] = useState(opened.work.steps);
   const attempt = useAttempt(lab);
-  // Só uma solução tem curva; uma equação equivalente também confere, mas não basta.
+  // Só uma solução tem curva ou órbita; uma equação equivalente também confere, mas não basta.
   const isSolution = [...attempt.verdicts.values()].some(
-    ({ status, curve }) => status === "correct" && curve,
+    ({ status, curve, isOrbit }) => status === "correct" && (curve || isOrbit),
   );
   if (!solved && isSolution) setSolved(true);
 
   const report = buildReport(
     lab,
     { title, statement, steps },
-    { hidesDiagnostics: withheld !== null },
+    { hidesDiagnostics: isWithheld },
   );
   const preset = PRESETS.find((p) => p.latex === lab.snapshot.latex);
 
@@ -158,10 +163,11 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
 
   /** Volta os números ao modelo ou ao exercício, sem tocar na equação nem no texto. */
   function resetParameters() {
-    const { values, y0, v0, dt, tMax } = {
-      ...DEFAULT_SNAPSHOT,
-      ...(exercise || !preset ? seed.snapshot : preset.overrides),
-    };
+    const { latex } = lab.snapshot;
+    const given = exercise || !preset ? seed.snapshot : { latex, ...preset.overrides };
+    // Os números de uma equação não servem ao sistema que a pessoa escreveu no lugar dela.
+    const fits = isSystem(given.latex ?? "") === isSystem(latex);
+    const { values, y0, v0, dt, tMax } = { ...startingSnapshot(latex), ...(fits ? given : {}) };
     update({ values, y0, v0, dt, tMax });
   }
 
@@ -172,8 +178,8 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
     }
     const next = PRESETS.find((p) => p.id === id);
     if (!next) return;
-    const { y0, v0, dt, tMax } = DEFAULT_SNAPSHOT;
-    lab.update({ latex: next.latex, values: {}, y0, v0, dt, tMax, ...next.overrides });
+    const { latex, values, y0, v0, dt, tMax } = startingSnapshot(next.latex);
+    lab.update({ latex, values, y0, v0, dt, tMax, ...next.overrides });
   }
 
   return (
@@ -251,9 +257,9 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
                 <option value="" disabled>
                   Equação própria
                 </option>
-                {PRESET_GROUPS.map(({ label, order }) => (
-                  <optgroup key={label} label={label}>
-                    {PRESETS.filter((p) => p.latex.includes("^{2}") === (order === 2)).map(
+                {PRESET_GROUPS.map(({ id: group, label }) => (
+                  <optgroup key={group} label={label}>
+                    {PRESETS.filter((p) => presetGroup(p) === group).map(
                       ({ id, name }) => (
                         <option key={id} value={id}>
                           {name}
@@ -271,11 +277,12 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
               </select>
               )}
             </div>
-            <EquationEditor lab={lab} />
-            <Button size="sm" className="mb-2" onClick={() => setDialog("write")}>
-              <PenLine size={14} aria-hidden="true" />
-              Escrever equação à mão
-            </Button>
+            <EquationEditor lab={lab}>
+              <Button size="sm" onClick={() => setDialog("write")}>
+                <PenLine size={14} aria-hidden="true" />
+                Escrever equação à mão
+              </Button>
+            </EquationEditor>
             {preset && !withheld && <p className="text-sm text-muted">{preset.note}</p>}
           </div>
 
@@ -298,14 +305,14 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
               attempt={{
                 ...attempt,
                 check: (chosen) => {
-                  // A curva da solução só aparece nesta vista.
-                  update({ view: "evolution" });
+                  // A curva da solução só aparece nesta vista. A de um sistema não é desenhada.
+                  if (!lab.equation?.second) update({ view: "evolution" });
                   attempt.check(chosen);
                 },
               }}
               hint={
                 attempt.isReady && lab.equation
-                  ? `${checkableHint(lab.equation)} A solução também aparece no gráfico.`
+                  ? `${checkableHint(lab.equation)}${lab.equation.second ? "" : " A solução também aparece no gráfico."}`
                   : "Para conferir os passos, escreva no campo Equação o que você está resolvendo, com a derivada."
               }
             />
@@ -324,7 +331,7 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
           onClose={() => setDialog(null)}
           onUse={(latex) => {
             setDialog(null);
-            update({ latex });
+            update({ latex: placeReading(lab.snapshot.latex, latex) });
           }}
         />
       )}

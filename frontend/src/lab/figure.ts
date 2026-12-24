@@ -5,7 +5,8 @@ import type { Trajectory } from "../engine/integrators";
 import type { Equilibrium } from "../engine/phase";
 import { formatNumber } from "../format";
 import { COLORS, FONT_SANS } from "../theme";
-import type { MotionSimulation, OdeSimulation, Simulation } from "./simulation";
+import type { PairTrajectory, PlaneStability } from "../engine/system";
+import type { OdeSimulation, Simulation, SystemSimulation } from "./simulation";
 import type { LabSnapshot } from "./snapshot";
 
 export interface Figure {
@@ -63,7 +64,10 @@ export function withAttempt(figure: Figure, curve: Trajectory): Figure {
   return { ...figure, data: [trace, ...figure.data] };
 }
 
-function evolution(sim: Simulation, curves: LabSnapshot["curves"]): Data[] {
+function evolution(
+  sim: Exclude<Simulation, SystemSimulation>,
+  curves: LabSnapshot["curves"],
+): Data[] {
   if (sim.kind === "explicit") {
     const line = { color: COLORS.rk4, width: 2.5 };
     return [{ type: "scatter", mode: "lines", name: "Função", ...thin(sim.curve), line }];
@@ -115,10 +119,12 @@ function flowArrows(equilibria: Equilibrium[], bounds: Simulation["bounds"], pha
   return { x, symbol };
 }
 
-function phaseLine(sim: OdeSimulation): Data[] {
+function phaseLine(sim: OdeSimulation, hidesAnswers: boolean): Data[] {
   if (!sim.phase) return [];
   const { y, rate, equilibria, inflections } = sim.phase;
   const arrows = flowArrows(equilibria, sim.bounds, sim);
+  const points = hidesAnswers ? [] : equilibria;
+  const turns = hidesAnswers ? [] : inflections;
   return [
     {
       type: "scatter",
@@ -137,7 +143,7 @@ function phaseLine(sim: OdeSimulation): Data[] {
       marker: { symbol: arrows.symbol, size: 13, color: COLORS.muted },
       hoverinfo: "skip",
     },
-    ...equilibria.map((point): Data => {
+    ...points.map((point): Data => {
       const { label, color, symbol } = STABILITY[point.stability];
       return {
         type: "scatter",
@@ -156,10 +162,10 @@ function phaseLine(sim: OdeSimulation): Data[] {
       type: "scatter",
       mode: "text+markers",
       name: "Inflexão",
-      x: inflections.map((p) => p.y),
-      y: inflections.map((p) => p.rate),
+      x: turns.map((p) => p.y),
+      y: turns.map((p) => p.rate),
       marker: { symbol: "x-thin", size: 10, line: { color: COLORS.text, width: 2 } },
-      text: inflections.map((p) => `inflexão em ${formatNumber(p.y)}`),
+      text: turns.map((p) => `inflexão em ${formatNumber(p.y)}`),
       textposition: "top center",
     },
   ];
@@ -183,31 +189,168 @@ function segmentsTrace(field: OdeSimulation["field"]): Data {
   };
 }
 
-/** Posição na horizontal e velocidade na vertical: a órbita mostra o tipo de movimento. */
-function phasePlane(sim: MotionSimulation): Data[] {
-  const { y, v } = sim.rk4;
-  const orbit = thin({ t: y, y: v });
-  return [
-    ...(sim.flow.length > 0 ? [segmentsTrace(sim.flow)] : []),
-    {
-      type: "scatter",
-      mode: "lines",
-      name: "Movimento (RK4)",
-      ...orbit,
-      line: { color: COLORS.rk4, width: 2.5 },
+type Range = [number, number];
+
+/** Setas ao longo da órbita: sem elas, não dá para saber em que sentido o tempo passa. */
+function headings({ y, v }: PairTrajectory, [xs, ys]: [Range, Range]): Data {
+  const lengths = y.map((x, i) =>
+    i === 0
+      ? 0
+      : Math.hypot(
+          (x - (y[i - 1] ?? x)) / (xs[1] - xs[0]),
+          ((v[i] ?? 0) - (v[i - 1] ?? 0)) / (ys[1] - ys[0]),
+        ),
+  );
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  const x: (number | null)[] = [];
+  const heights: (number | null)[] = [];
+  // Em uma órbita que se repete, só a primeira volta, que tem cerca de duas vezes o gráfico.
+  const marks = [0.2, 0.45, 0.7].map((part) => part * Math.min(total, 2));
+  let reached = 0;
+  lengths.forEach((length, i) => {
+    const next = marks[0];
+    reached += length;
+    if (next === undefined || reached < next || length === 0) return;
+    marks.shift();
+    x.push(y[i - 1] ?? null, y[i] ?? null, null);
+    heights.push(v[i - 1] ?? null, v[i] ?? null, null);
+  });
+  return {
+    type: "scatter",
+    mode: "markers",
+    name: "Sentido",
+    x,
+    y: heights,
+    hoverinfo: "skip",
+    marker: {
+      symbol: "arrow",
+      angleref: "previous",
+      // A seta aponta do primeiro ponto de cada par para o segundo, o único visível.
+      size: x.map((_, i) => (i % 3 === 1 ? 16 : 0)),
+      color: COLORS.rk4,
+      // Com tamanhos diferentes, o Plotly supõe bolhas, com contorno e transparência.
+      line: { width: 0 },
+      opacity: 1,
     },
-    {
-      type: "scatter",
-      mode: "text+markers",
-      name: "Início",
-      x: y.slice(0, 1),
-      y: v.slice(0, 1),
-      text: ["início"],
-      textposition: "top right",
-      textfont: { color: COLORS.text },
-      marker: { symbol: "circle", size: 10, color: COLORS.rk4 },
+  };
+}
+
+interface Mark {
+  x: number;
+  y: number;
+  /** O que se lê ao lado do ponto. */
+  label: string;
+  /** Se o nome fica à esquerda dele. */
+  isLeft: boolean;
+  /** O que se lê ao passar por ele. */
+  name: string;
+  marker: NonNullable<Extract<Data, { type?: "scatter" }>["marker"]>;
+}
+
+/** Um plano de fase: a órbita sobre as setas, com os pontos nomeados. */
+function planeFigure(
+  path: PairTrajectory,
+  flow: OdeSimulation["field"],
+  name: string,
+  others: readonly Mark[],
+  layout: Partial<Layout>,
+  spans: [Range, Range],
+): Figure {
+  const [x = NaN, next = NaN] = path.y;
+  const start: Mark = {
+    x,
+    y: path.v[0] ?? NaN,
+    label: "início",
+    // Do lado oposto ao da órbita, para não a encobrir.
+    isLeft: next > x,
+    name: "Início",
+    marker: { symbol: "circle", size: 10, color: COLORS.rk4 },
+  };
+  const marks = [...others, start];
+  return {
+    data: [
+      ...(flow.length > 0 ? [segmentsTrace(flow)] : []),
+      {
+        type: "scatter",
+        mode: "lines",
+        name,
+        ...thin({ t: path.y, y: path.v }),
+        line: { color: COLORS.rk4, width: 2.5 },
+      },
+      headings(path, spans),
+      ...marks.map(({ x, y, name: spoken, marker }): Data => ({
+        type: "scatter",
+        mode: "markers",
+        name: spoken,
+        x: [x],
+        y: [y],
+        // Um equilíbrio na origem fica em cima dos eixos.
+        cliponaxis: false,
+        marker,
+      })),
+    ],
+    layout: {
+      ...layout,
+      // Os pontos já são rotulados no próprio gráfico.
+      showlegend: false,
+      annotations: marks.map(({ x, y, label, isLeft }) => ({
+        x,
+        y,
+        text: label,
+        showarrow: false,
+        xanchor: isLeft ? "right" : "left",
+        yanchor: "bottom",
+        xshift: isLeft ? -8 : 8,
+        yshift: 4,
+        // As setas passam por trás do nome.
+        bgcolor: COLORS.surface,
+        borderpad: 1,
+      })),
     },
-  ];
+  };
+}
+
+/** As duas funções no tempo. A cor diz qual é a função, e o tracejado, o método. */
+function pairEvolution(
+  sim: SystemSimulation,
+  curves: LabSnapshot["curves"],
+  names: string[],
+): Data[] {
+  const colors = [COLORS.rk4, COLORS.second];
+  const trace = (path: SystemSimulation["rk4"], i: number, label: string, line: object): Data => ({
+    type: "scatter",
+    mode: "lines",
+    name: `${names[i] ?? ""}${label}`,
+    ...thin({ t: path.t, y: i === 0 ? path.y : path.v }),
+    line: { color: colors[i] ?? COLORS.text, ...line },
+  });
+  return [0, 1].flatMap((i) => [
+    ...(curves.euler ? [trace(sim.euler, i, ", por Euler", { width: 1.5, dash: "dot" })] : []),
+    ...(curves.rk4 ? [trace(sim.rk4, i, "", { width: 2.5 })] : []),
+  ]);
+}
+
+export const PLANE_STABILITY = {
+  "stable node": { label: "nó estável", symbol: "circle", color: COLORS.stable },
+  "stable focus": { label: "foco estável", symbol: "circle", color: COLORS.stable },
+  "unstable node": { label: "nó instável", symbol: "circle-open", color: COLORS.unstable },
+  "unstable focus": { label: "foco instável", symbol: "circle-open", color: COLORS.unstable },
+  saddle: { label: "sela", symbol: "x-thin", color: COLORS.unstable },
+  center: { label: "centro", symbol: "circle-dot", color: COLORS.text },
+  degenerate: { label: "não isolado", symbol: "diamond-open", color: COLORS.muted },
+} as const satisfies Record<PlaneStability, { label: string; symbol: string; color: string }>;
+
+/** Acima disto, os equilíbrios formam uma curva, e marcá-los só encobriria a órbita. */
+const MAX_MARKED = 6;
+
+function equilibriumMarks({ equilibria, spans: [[low, high]] }: SystemSimulation): Mark[] {
+  if (!equilibria || equilibria.length > MAX_MARKED) return [];
+  return equilibria.map(({ x, y, stability }) => {
+    const { label, color, symbol } = PLANE_STABILITY[stability];
+    const marker = { symbol, size: 11, color, line: { color, width: 2 } };
+    const isLeft = x > low + 0.8 * (high - low);
+    return { x, y, label, isLeft, name: `Equilíbrio: ${label}`, marker };
+  });
 }
 
 function directions(sim: OdeSimulation): Data[] {
@@ -223,17 +366,39 @@ function directions(sim: OdeSimulation): Data[] {
   ];
 }
 
+interface FigureOptions extends Pick<LabSnapshot, "view" | "curves" | "latex"> {
+  /** Sem os equilíbrios e a inflexão marcados, para quem ainda os procura. */
+  hidesAnswers?: boolean;
+}
+
 export function buildFigure(
   equation: ParsedEquation,
   sim: Simulation,
-  { view, curves, latex }: Pick<LabSnapshot, "view" | "curves" | "latex">,
+  { view, curves, latex, hidesAnswers = false }: FigureOptions,
 ): Figure {
   const { dependent_var: y, independent_var: t } = equation;
   const { tMin, tMax, yMin, yMax } = sim.bounds;
   const revision = `${view}:${latex}`;
+  if (sim.kind === "system") {
+    const names = [y, equation.second?.dependent_var ?? ""];
+    if (view === "evolution") {
+      const layout = baseLayout(t, names.join(", "), [tMin, tMax], [yMin, yMax], revision);
+      return {
+        data: pairEvolution(sim, curves, names),
+        layout: { ...layout, hovermode: "x unified" },
+      };
+    }
+    // Um I sozinho, girado no eixo, vira um traço: I(t) continua legível.
+    const [across = "", up = ""] = names.map((name) => `${name}(${t})`);
+    const layout = baseLayout(across, up, ...sim.spans, revision);
+    const name = `(${names.join(", ")})`;
+    const marks = hidesAnswers ? [] : equilibriumMarks(sim);
+    return planeFigure(sim.rk4, sim.flow, name, marks, layout, sim.spans);
+  }
   if (sim.kind === "motion" && view !== "evolution") {
     const layout = baseLayout(y, `d${y}/d${t}`, [yMin, yMax], sim.speeds, revision);
-    return { data: phasePlane(sim), layout: { ...layout, showlegend: false } };
+    const spans: [Range, Range] = [[yMin, yMax], sim.speeds];
+    return planeFigure(sim.rk4, sim.flow, "Movimento (RK4)", [], layout, spans);
   }
   if (sim.kind === "ode" && view === "phase" && sim.phase) {
     const finite = sim.phase.rate.filter(Number.isFinite);
@@ -245,7 +410,7 @@ export function buildFigure(
     const domain: [number, number] = [yMin - pad, yMax + pad];
     const layout = baseLayout(y, `d${y}/d${t}`, domain, range, revision);
     // Os pontos já são rotulados no próprio gráfico.
-    return { data: phaseLine(sim), layout: { ...layout, showlegend: false } };
+    return { data: phaseLine(sim, hidesAnswers), layout: { ...layout, showlegend: false } };
   }
   return {
     data: sim.kind === "ode" && view === "field" ? directions(sim) : evolution(sim, curves),

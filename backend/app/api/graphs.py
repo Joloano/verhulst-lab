@@ -103,7 +103,7 @@ async def save_graph(
         except MathParseError as error:
             raise Invalid(str(error)) from error
         equation_type = EquationKind(parsed.equation_type)
-        rhs_expression = parsed.rhs_expression
+        rhs_expression = parsed.expressions
     await request.app.state.upload_limiter.check(str(user.id))
     image = await validate_upload(snapshot, settings.max_upload_mb)
     if image.mime_type != "image/png":

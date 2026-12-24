@@ -9,6 +9,8 @@ export const COLORS = {
   euler: "#C2591A",
   analytic: "#181B1A",
   attempt: "#7A4FA3",
+  /** A segunda função de um sistema. */
+  second: "#C2591A",
   stable: "#1F7A4D",
   unstable: "#B42318",
 } as const;

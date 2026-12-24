@@ -14,7 +14,7 @@ import {
 } from "../engine/verify";
 import { formatNumber } from "../format";
 import type { FieldBounds } from "../engine/directionField";
-import { checkRelation, settingOf } from "./relation";
+import { checkRelation, type Setting, settingOf } from "./relation";
 import type { LabSnapshot } from "./snapshot";
 import { EXACT, inChain, ROUNDED, unsupported, type Verdict } from "./verdict";
 
@@ -30,17 +30,29 @@ const largest = (values: readonly number[]) =>
   values.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
 
 /** O que dá para conferir na resolução de uma equação. */
-export const checkableHint = ({ equation_type, dependent_var: y, independent_var: t }: StepModel) =>
-  (equation_type === "ODE_2ND"
-    ? `Dá para conferir integrais, relações entre ${y}, ${y}' e ${t}, como a da energia,`
-    : `Dá para conferir a separação das variáveis, as integrais, relações entre ${y} e ${t}`) +
-  ` e a solução ${y}(${t}).`;
+export function checkableHint(model: StepModel): string {
+  const { equation_type, dependent_var: y, independent_var: t, second } = model;
+  if (second) {
+    return (
+      `Dá para conferir os equilíbrios, as integrais e relações entre ${y}, ${second.dependent_var} ` +
+      `e ${t}, como a que não muda ao longo da órbita.`
+    );
+  }
+  return (
+    (equation_type === "ODE_2ND"
+      ? `Dá para conferir integrais, relações entre ${y}, ${y}' e ${t}, como a da energia,`
+      : `Dá para conferir a separação das variáveis, as integrais, relações entre ${y} e ${t}`) +
+    ` e a solução ${y}(${t}).`
+  );
+}
 
 /** As letras que têm valor: os controles e os nomes do valor inicial. */
 function knownOf(equation: ParsedEquation, { values, y0, v0 = 0 }: AttemptInputs) {
-  const { dependent_var: y } = equation;
+  const { dependent_var: y, second } = equation;
   const known: Record<string, number> = { ...values, [`${y}0`]: y0, [`${y}_0`]: y0 };
-  return equation.equation_type === "ODE_2ND" ? { ...known, v_0: v0, v0 } : known;
+  // A velocidade inicial, ou o início da segunda função de um sistema.
+  const other = second?.dependent_var ?? (equation.equation_type === "ODE_2ND" ? "v" : null);
+  return other === null ? known : { ...known, [`${other}0`]: v0, [`${other}_0`]: v0 };
 }
 
 function check(
@@ -191,11 +203,12 @@ export function evaluateAttempt(
   written: readonly ParsedEquality[],
   inputs: AttemptInputs,
   bounds: FieldBounds,
+  span?: Setting["span"],
 ): Verdict {
-  const setting = settingOf(equation, knownOf(equation, inputs), inputs, bounds);
+  const setting = settingOf(equation, knownOf(equation, inputs), inputs, bounds, span);
   const verdicts = written.map(({ equation: other, relation }) => {
     try {
-      if (other) return check(equation, other, inputs, bounds);
+      if (other && !equation.second) return check(equation, other, inputs, bounds);
       return relation ? checkRelation(relation, setting) : unsupported(checkableHint(equation));
     } catch (error) {
       if (error instanceof ExpressionError || error instanceof RangeError) {

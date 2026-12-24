@@ -10,6 +10,7 @@ from app.core.errors import AppError
 from app.services.ocr import build_ocr_provider
 from app.services.ocr.gemini_vision import GeminiVisionOCRProvider
 from app.services.ocr.local_onnx import LocalOnnxOCRProvider
+from app.services.ocr.systems import as_system
 from tests.conftest import Account, ClassroomFixture
 from tests.test_classroom_flow import LATEX, PDF, png
 
@@ -38,6 +39,56 @@ async def test_ocr_keeps_latex_when_reading_is_ambiguous(classroom: ClassroomFix
     assert body["raw_latex"] == headers["X-Mock-Latex"]
     assert body["parsed_math"] is None
     assert len(body["warnings"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("read_as", "rows"),
+    [
+        # Como o leitor local transcreveu imagens de sistemas; a segunda, sem o começo do ambiente.
+        (
+            r"\left\{\begin{array}{l l}{{x^{\prime}=3x-y}}\\ {{y^{\prime}=2x-y}}\end{array}\right.",
+            [r"x^{\prime}=3x-y", r"y^{\prime}=2x-y"],
+        ),
+        (
+            r"\left\{{\frac{d x}{d t}}=a x-b x y}\\ {{\frac{d y}{d t}=-c y}}\end{array}\right.",
+            [r"{\frac{d x}{d t}}=a x-b x y", r"\frac{d y}{d t}=-c y"],
+        ),
+        (r"\begin{aligned}x'&=y,\\[4pt]y'&=-x.\end{aligned}", ["x' =y", "y' =-x"]),
+        (r"\begin{cases}x'=y\\y'=-x\end{cases}", ["x'=y", "y'=-x"]),
+        # Uma linha a mais aparece para a pessoa decidir.
+        (r"\begin{array}{l}x'=y\\y'=-x\\x(0)=1\end{array}", ["x'=y", "y'=-x", "x(0)=1"]),
+    ],
+)
+def test_ocr_writes_every_system_the_same_way(read_as: str, rows: list[str]) -> None:
+    assert as_system(read_as) == rf"\begin{{cases}}{r'\\'.join(rows)}\end{{cases}}"
+
+
+@pytest.mark.parametrize(
+    ("read_as", "latex"),
+    [
+        (LATEX, LATEX),
+        (r"\begin{array}{l}{{x^{\prime}=x}}\end{array}", r"x^{\prime}=x"),
+        (r"\begin{array}{l}\end{array}", r"\begin{array}{l}\end{array}"),
+        (r"\frac{\{x\}}{2}", r"\frac{\{x\}}{2}"),
+        ("", ""),
+    ],
+)
+def test_ocr_leaves_a_single_equation_alone(read_as: str, latex: str) -> None:
+    assert as_system(read_as) == latex
+
+
+async def test_ocr_reads_a_system(classroom: ClassroomFixture) -> None:
+    headers = {
+        "X-Mock-Latex": r"\left\{\begin{array}{l}{x'=ax-bxy}\\{y'=-cy+kxy}\end{array}\right."
+    }
+    body = (await read(classroom.student, **headers)).json()
+    assert body["raw_latex"] == r"\begin{cases}x'=ax-bxy\\y'=-cy+kxy\end{cases}"
+    assert body["parsed_math"]["equation_type"] == "SYSTEM"
+    assert body["parsed_math"]["second"] == {
+        "dependent_var": "y",
+        "rhs_expression": "-c * y + k * x * y",
+    }
+    assert body["warnings"] == []
 
 
 async def test_ocr_failures(classroom: ClassroomFixture) -> None:
@@ -241,6 +292,15 @@ async def test_saves_a_heat_or_string_study(classroom: ClassroomFixture) -> None
             classroom.student, classroom, confirmed_latex=equation, params_json=json.dumps(params)
         )
         assert refused.status_code == 422
+
+
+async def test_saves_a_system_of_equations(classroom: ClassroomFixture) -> None:
+    latex = r"\begin{cases}x'=ax-bxy\\y'=-cy+dxy\end{cases}"
+    graph = (await save(classroom.student, classroom, confirmed_latex=latex)).json()
+    assert graph["equation_type"] == "SYSTEM"
+    assert graph["rhs_expression"] == "a * x - b * x * y; -c * y + d * x * y"
+    parsed = (await classroom.student.post("/math/parse", json={"latex": latex})).json()
+    assert parsed["second"] == {"dependent_var": "y", "rhs_expression": "-c * y + d * x * y"}
 
 
 async def test_only_author_or_professor_deletes(

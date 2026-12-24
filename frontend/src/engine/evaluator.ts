@@ -27,6 +27,8 @@ const FUNCTIONS = new Map<string, (x: number) => number>([
   ["log", Math.log10],
   ["sqrt", Math.sqrt],
   ["abs", Math.abs],
+  // Degrau unitário: uma força que liga em um instante.
+  ["step", (x) => (x < 0 ? 0 : 1)],
 ]);
 const CONSTANTS = new Map([
   ["pi", Math.PI],

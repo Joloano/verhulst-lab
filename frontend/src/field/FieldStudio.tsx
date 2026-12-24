@@ -2,6 +2,7 @@ import { Undo2 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import type { Classroom, Submission, User } from "../api/classrooms";
+import type { StepModel } from "../api/math";
 import { useReadOnly } from "../classroom/readOnly";
 import { checkCoefficients, COEFFICIENT_HINT } from "../lab/fourier";
 import { MathField } from "../math/MathField";
@@ -35,11 +36,12 @@ const VIEWS = [
 ] as const;
 
 /** u depende de x e de t; nas contas dos coeficientes, a integral é em x. */
-const SUBJECT = {
+const SUBJECT: StepModel = {
   equation_type: "ODE_1ST",
   dependent_var: "u",
   independent_var: "x",
-} as const;
+  detected_parameters: [],
+};
 
 interface Work {
   title: string;

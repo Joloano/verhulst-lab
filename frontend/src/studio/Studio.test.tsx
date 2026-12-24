@@ -227,7 +227,7 @@ it("confere todos os passos de uma vez e aponta o primeiro que deixa de valer", 
   expect(await screen.findByText("Todos os passos conferem.")).toBeInTheDocument();
   expect(stepRequests()).toHaveLength(4);
   expect(JSON.parse(String(stepRequests().at(-1)?.[1]?.body))).toEqual({
-    latex: "d=4", dependent: "P", independent: "t", order: 1,
+    latex: "d=4", dependent: "P", independent: "t", order: 1, second: null, has_d: false,
   });
 });
 
@@ -289,6 +289,12 @@ it("não entrega o modelo oculto e só mostra o diagnóstico depois que a soluç
   expect(screen.queryByRole("checkbox", { name: "Analítica" })).not.toBeInTheDocument();
   const drawn = () => (react.mock.lastCall?.[1] as { name: string }[]).map(({ name }) => name);
   await waitFor(() => expect(drawn()).toEqual(["Euler", "RK4"]));
+  // A linha de fase mostra a taxa, mas quem lê onde ela se anula é a pessoa.
+  await userEvent.click(screen.getByRole("tab", { name: "Linha de Fase" }));
+  await waitFor(() => expect(drawn()).toEqual(["Taxa", "Fluxo", "Inflexão"]));
+  const written = () => JSON.stringify(react.mock.lastCall?.[1]);
+  expect(written()).not.toContain("inflexão em");
+  await userEvent.click(screen.getByRole("tab", { name: "Evolução P(t)" }));
 
   await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
   fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "P(t)=..." } });
@@ -297,9 +303,72 @@ it("não entrega o modelo oculto e só mostra o diagnóstico depois que a soluç
   expect(screen.queryByText(waiting)).not.toBeInTheDocument();
   await waitFor(() => expect(drawn()).toContain("Analítica"));
 
+  await userEvent.click(screen.getByRole("tab", { name: "Linha de Fase" }));
+  await waitFor(() => expect(drawn()).toContain("Equilíbrio estável"));
+  expect(written()).toContain("inflexão em");
+
   // Conferida uma vez, a resposta não some ao explorar outros valores.
   fireEvent.change(screen.getByRole("slider", { name: "K" }), { target: { value: "200" } });
   expect(screen.getByRole("row", { name: /Equilíbrios/ })).toBeInTheDocument();
+});
+
+it("em um sistema, libera o diagnóstico quando conferir a relação que vale na órbita", async () => {
+  const system: ParsedEquation = {
+    ...logistic, equation_type: "SYSTEM", dependent_var: "x", analytic_closed_form: null,
+    rhs_expression: "a * x - b * x * y",
+    second: { dependent_var: "y", rhs_expression: "-c * y + d * x * y" },
+    detected_parameters: ["a", "b", "c", "d"].map((name) => parameter(name, 0.1, 2)),
+  };
+  const steps: Record<string, ParsedEquality[]> = {
+    "a=1": [relation("y_dot / x_dot", "(-c * y + d * x * y) / (a * x - b * x * y)")],
+    "b=2": [relation("x * (a - b * y)", "0")],
+    "c=3": [relation("a * ln(y) - b * y + c * ln(x) - d * x", "C")],
+  };
+  const withoutD = {
+    ...system, second: { dependent_var: "y", rhs_expression: "-c * y + k * x * y" },
+    detected_parameters: ["a", "b", "c", "k"].map((name) => parameter(name, 0.1, 2)),
+  };
+  fetchMock.mockImplementation(async (url, init) => {
+    const body = JSON.parse(String(init?.body)) as { latex: string };
+    if (!String(url).endsWith("/math/step")) {
+      return Response.json(body.latex.includes("kxy") ? withoutD : system);
+    }
+    // Com d entre as constantes, o servidor precisa saber que dx pode ser d vezes x.
+    expect(body).toMatchObject({ dependent: "x", second: "y", independent: "t", has_d: true });
+    return Response.json(steps[body.latex] ?? []);
+  });
+  render(<Studio seed={seedFromExercise(hidden())} />);
+  // Sem ninguém escolher, a segunda função não começa em zero: sem predadores, nada aconteceria.
+  await userEvent.click(screen.getByRole("button", { name: "Segunda equação" }));
+  fireEvent.change(screen.getByLabelText("Segunda equação"), { target: { value: "y'=..." } });
+  expect(await screen.findByRole("slider", { name: "y0" })).toHaveValue("1");
+  expect(screen.getByRole("slider", { name: "x0" })).toHaveValue("2");
+  fireEvent.change(screen.getByRole("slider", { name: "y0" }), { target: { value: "0.5" } });
+  await userEvent.click(screen.getByRole("button", { name: "Restaurar valores" }));
+  expect(screen.getByRole("slider", { name: "y0" })).toHaveValue("1");
+  const waitingOrbit = /quando conferir uma relação entre x e y que valha em toda a órbita\./;
+  expect(screen.getByText(waitingOrbit)).toBeInTheDocument();
+  const drawn = () => (react.mock.lastCall?.[1] as { name: string }[]).map(({ name }) => name);
+  await userEvent.click(screen.getByRole("tab", { name: "Plano de Fase" }));
+  await waitFor(() => expect(drawn()).toEqual(["Direções", "(x, y)", "Sentido", "Início"]));
+
+  const check = async (number: number, latex: string, title: string) => {
+    await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
+    fireEvent.change(screen.getByLabelText(`Passo ${number}, conta`), { target: { value: latex } });
+    await userEvent.click(screen.getByRole("button", { name: `Conferir passo ${number}` }));
+    expect(await screen.findByText(title)).toBeInTheDocument();
+  };
+  await check(1, "a=1", "Equivale à equação do modelo");
+  await check(2, "b=2", "Equação dos equilíbrios");
+  expect(screen.getByText(waitingOrbit)).toBeInTheDocument();
+  await check(3, "c=3", "Confere");
+  expect(screen.queryByText(waitingOrbit)).not.toBeInTheDocument();
+  await waitFor(() => expect(drawn()).toContain("Equilíbrio: centro"));
+  expect(screen.getByRole("row", { name: /Equilíbrios no gráfico .*\(1; 1\), centro/ })).toBeInTheDocument();
+
+  // Sem d entre as constantes, dx volta a ser um diferencial, e a leitura dos passos já não vale.
+  fireEvent.change(screen.getByLabelText("Segunda equação"), { target: { value: "y'=-cy+kxy" } });
+  await waitFor(() => expect(screen.queryByText("Passo 3:")).not.toBeInTheDocument());
 });
 
 it("mostra tudo quando o prazo termina, e sempre ao professor", async () => {

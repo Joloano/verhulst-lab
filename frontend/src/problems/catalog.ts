@@ -5,10 +5,11 @@ import { DEFAULT_SNAPSHOT, type LabParams, paramsOf } from "../lab/snapshot";
 /** Ordem natural da teoria; cada rodada pode avançar uma etapa. */
 export const STAGES = [
   { id: "separable", title: "1. Modelar e separar variáveis" },
-  { id: "linear", title: "2. Equações lineares de primeira ordem" },
+  { id: "linear", title: "2. Equações lineares e exatas" },
   { id: "qualitative", title: "3. Equilíbrio, estabilidade e parâmetros" },
-  { id: "second", title: "4. Segunda ordem e vibrações" },
-  { id: "partial", title: "5. Equações parciais: calor e ondas" },
+  { id: "second", title: "4. Segunda ordem, vibrações e Laplace" },
+  { id: "system", title: "5. Sistemas de duas equações" },
+  { id: "partial", title: "6. Equações parciais: calor e ondas" },
 ] as const;
 export type StageId = (typeof STAGES)[number]["id"];
 
@@ -28,7 +29,7 @@ export interface Problem {
   /** Só para o professor. */
   answer: string;
   /** Valores do gabarito, conferidos por teste: a solução no instante `t` vale `y`. */
-  checks: readonly { t: number; y: number; x?: number }[];
+  checks: readonly { t: number; y: number; x?: number; second?: number }[];
   /** Onde estudar, na bibliografia do projeto. */
   reading: string;
 }
@@ -147,6 +148,25 @@ export const PROBLEMS: readonly Problem[] = [
     reading: BOTH,
   },
   {
+    id: "trail",
+    stage: "linear",
+    title: "Por onde passa a trilha que não sobe nem desce?",
+    area: "Física",
+    theory: "Equações exatas; função potencial; curvas de nível",
+    statement: String.raw`A altitude de um morro, em metros, é $h(x,y)=120-x^2-xy-y^2$, com $x$ e $y$ em dezenas de metros a partir do topo. Uma trilha começa em $(0,2)$ e nunca sobe nem desce.
+
+1. O que se pode dizer da variação de $h$ ao longo da trilha? Escreva a conclusão na forma $M\,dx+N\,dy=0$.
+2. Verifique que a equação é exata: compare a derivada de $M$ em relação a $y$ com a de $N$ em relação a $x$.
+3. Integre $M$ em relação a $x$. O que falta para completar a função? Encontre.
+4. Use o ponto de partida e isole $y$. Onde a trilha está quando $x=1$?
+5. Em que ponto a trilha segue bem na direção de $y$? O que acontece com o método de Euler perto dali?`,
+    presetId: "contour",
+    params: { y0: 2, dt: 0.01, tMax: 2 },
+    answer: String.raw`A altitude não varia, então $(2x+y)\,dx+(x+2y)\,dy=0$, exata porque as duas derivadas valem $1$. A função é $x^2+xy+y^2=4$, e a trilha, $y=\frac{-x+\sqrt{16-3x^2}}{2}$. Em $x=1$, $y\approx 1{,}30$. A trilha fica paralela ao eixo $y$ onde $x+2y=0$, ou seja, em $x=\frac{4}{\sqrt 3}\approx 2{,}31$: ali $\frac{dy}{dx}$ não existe, e Euler passa direto.`,
+    checks: [{ t: 1, y: 1.3028 }],
+    reading: BOTH,
+  },
+  {
     id: "lake",
     stage: "qualitative",
     title: "Quantos peixes o lago comporta?",
@@ -238,6 +258,81 @@ export const PROBLEMS: readonly Problem[] = [
     answer: String.raw`A aproximação dá $T=2\pi\sqrt{L/g}\approx 2{,}01$ s. Para $u(0)=1{,}57$, o período real é de cerca de $2{,}37$ s, $18\%$ maior. O erro passa de $1\%$ perto de $0{,}4$ rad, ou $23^\circ$. No plano de fase, as curvas fechadas dão lugar a curvas abertas quando a velocidade em $u=0$ passa de $2\sqrt{g/L}\approx 6{,}26$ rad/s.`,
     checks: [{ t: 2.369, y: 1.5708 }],
     reading: BOTH,
+  },
+  {
+    id: "footbridge",
+    stage: "second",
+    title: "Quanto tempo o carrinho deve ficar na passarela?",
+    area: "Engenharia",
+    theory: "Transformada de Laplace; função degrau; translação no tempo",
+    statement: String.raw`Uma passarela vibra com período de $2$ s, quase sem atrito, então $w=\pi$. Um carrinho pesado entra em $t=1$ s; parado ali, ele a faria ceder $1$ cm. Ele sai em $t=2$ s. O deslocamento $x(t)$, em centímetros, parte do repouso e obedece a $x''+\pi^2x=\pi^2\left[\operatorname{degrau}(t-1)-\operatorname{degrau}(t-2)\right]$, em que $\operatorname{degrau}(t-a)$ vale $0$ antes de $a$ e $1$ depois.
+
+1. Aplique a transformada de Laplace e isole $X(s)$.
+2. Use o teorema da translação no tempo para voltar a $x(t)$.
+3. Escreva $x(t)$ por partes. Qual é a amplitude depois que o carrinho sai?
+4. No Estúdio, mude o instante da saída. Quanto tempo o carrinho precisa ficar para a passarela parar de vibrar quando ele sai?
+5. O que a transformada poupa, em comparação com resolver um problema em cada trecho?`,
+    presetId: "load",
+    params: { values: { w: 3.1416, A: 1, a: 1, b: 2 }, y0: 0, dt: 0.01, tMax: 8 },
+    answer: String.raw`$X(s)=\frac{\pi^2\left(e^{-s}-e^{-2s}\right)}{s\left(s^2+\pi^2\right)}$, e $x(t)=\operatorname{degrau}(t-1)\left[1-\cos\pi(t-1)\right]-\operatorname{degrau}(t-2)\left[1-\cos\pi(t-2)\right]$. Depois da saída, $x=2\cos\pi t$: a amplitude é de $2$ cm, o dobro do que o carrinho parado causaria. Se ele fica um período inteiro, $2$ s, e sai em $t=3$ s, as duas parcelas se cancelam e a passarela para. A transformada já inclui as condições iniciais e não exige emendar os trechos.`,
+    checks: [
+      { t: 2, y: 2 },
+      { t: 3, y: -2 },
+    ],
+    reading: BOTH,
+  },
+  {
+    id: "adriatic",
+    stage: "system",
+    title: "Por que pescar menos aumentou os tubarões?",
+    area: "Biologia",
+    theory: "Sistemas autônomos; plano de fase; linearização; modelo de Lotka e Volterra",
+    statement: String.raw`Na Primeira Guerra Mundial, a pesca no mar Adriático diminuiu. Nos mercados, a proporção de tubarões aumentou em relação aos peixes que eles comem. O biólogo Umberto D'Ancona pediu ajuda ao matemático Vito Volterra, que propôs, para as presas $x$ e os predadores $y$, em milhares:
+
+$$\begin{cases}\frac{dx}{dt}=ax-bxy\\\frac{dy}{dt}=-cy+kxy\end{cases}$$
+
+Use $a=0{,}8$, $b=0{,}04$, $c=0{,}6$ e $k=0{,}02$, por ano, com $40$ mil presas e $10$ mil predadores no início.
+
+1. Explique cada parcela. O que acontece com as presas sem predadores? E com os predadores sem presas?
+2. Encontre os equilíbrios. Em qual deles as duas espécies convivem?
+3. No plano de fase, conte em palavras uma volta da órbita. Quem atinge o máximo primeiro?
+4. Divida uma equação pela outra, separe as variáveis e encontre o que não muda ao longo da órbita.
+5. A pesca retira as duas espécies na mesma proporção, $h$: some $-hx$ e $-hy$. Para onde vai o equilíbrio? Responda a D'Ancona.`,
+    presetId: "predator",
+    params: { values: { a: 0.8, b: 0.04, c: 0.6, k: 0.02 }, y0: 40, v0: 10, dt: 0.05, tMax: 30 },
+    answer: String.raw`Os equilíbrios são $(0,0)$, uma sela, e $\left(\frac{c}{k},\frac{a}{b}\right)=(30,20)$, um centro. As presas chegam ao máximo primeiro, e os predadores, cerca de $1{,}7$ ano depois; uma volta leva quase $9{,}5$ anos. Ao longo da órbita, $a\ln y-by+c\ln x-kx$ não muda. Com a pesca, o equilíbrio passa a $\left(\frac{c+h}{k},\frac{a-h}{b}\right)$: ela favorece as presas e prejudica os predadores. Por isso, pescar menos aumentou os tubarões.`,
+    checks: [
+      { t: 5, y: 13.09, second: 25.12 },
+      { t: 10, y: 48.63, second: 11.62 },
+    ],
+    reading: "Boyce e DiPrima (2009); Zill (2016)",
+  },
+  {
+    id: "flu",
+    stage: "system",
+    title: "Quantos alunos vão pegar a gripe?",
+    area: "Biologia",
+    theory: "Sistemas autônomos; modelo SIR; limiar; variáveis separáveis",
+    statement: String.raw`Em um internato com $763$ alunos, um deles volta das férias gripado. Quem adoece se recupera e não pega a gripe de novo. Sendo $S$ os alunos que ainda podem adoecer e $I$ os doentes, com $t$ em dias:
+
+$$\begin{cases}\frac{dS}{dt}=-bSI\\\frac{dI}{dt}=bSI-cI\end{cases}$$
+
+Os registros são bem descritos por $b=0{,}00218$ e $c=0{,}44$.
+
+1. Explique o produto $SI$. Por que $S$ só diminui?
+2. Para quais valores de $S$ o número de doentes aumenta? E quando ele começa a cair?
+3. Divida $\frac{dI}{dt}$ por $\frac{dS}{dt}$ e encontre $I$ em função de $S$.
+4. Qual é o maior número de doentes ao mesmo tempo? Calcule e confira no plano de fase.
+5. A gripe acaba antes de todos adoecerem. Quantos escapam? O que impede a epidemia de continuar?
+6. Quantos alunos precisariam estar vacinados para não haver epidemia?`,
+    presetId: "epidemic",
+    params: { values: { b: 0.00218, c: 0.44 }, y0: 762, v0: 1, dt: 0.05, tMax: 20 },
+    answer: String.raw`Os doentes aumentam enquanto $S>\frac{c}{b}\approx 202$. $I=763-S+\frac{c}{b}\ln\frac{S}{762}$, que em $S=202$ dá cerca de $293$ doentes, no sétimo dia. Cerca de $19$ alunos escapam: com poucos suscetíveis, cada doente se recupera antes de contagiar outro. Para não haver epidemia, $S$ precisa começar abaixo de $202$: pelo menos $561$ vacinados, ou $74\%$.`,
+    checks: [
+      { t: 6, y: 254.71, second: 287.12 },
+      { t: 30, y: 19.12 },
+    ],
+    reading: "Zill (2016), sistemas não lineares; Boyce e DiPrima (2009)",
   },
   {
     id: "bar",

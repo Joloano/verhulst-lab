@@ -1,11 +1,22 @@
 import type { LabSnapshot } from "./snapshot";
+import { isSystem } from "./system";
+
+/** Como a teoria separa os modelos na lista do Estúdio. */
+export const PRESET_GROUPS = [
+  { id: "first", label: "Primeira ordem" },
+  { id: "second", label: "Segunda ordem" },
+  { id: "system", label: "Sistemas de duas equações" },
+] as const;
+
+export const presetGroup = ({ latex }: Preset): (typeof PRESET_GROUPS)[number]["id"] =>
+  isSystem(latex) ? "system" : latex.includes("d^{2}") ? "second" : "first";
 
 export interface Preset {
   id: string;
   name: string;
   note: string;
   latex: string;
-  /** Como o parser do servidor normaliza `latex`. */
+  /** Como o parser do servidor normaliza `latex`; em um sistema, os dois lados direitos. */
   rhs: string;
   /** O que cada letra quer dizer neste modelo. */
   meanings: Record<string, string>;
@@ -143,5 +154,60 @@ export const PRESETS: readonly Preset[] = [
     rhs: "-g / L * sin(u)",
     meanings: { g: "gravidade", L: "comprimento" },
     overrides: { values: { g: 9.8, L: 1 }, y0: 0.2, dt: 0.01, tMax: 10 },
+  },
+  {
+    id: "load",
+    name: "Carga que chega e sai",
+    note: "Sem atrito. Se a carga fica um período inteiro, 2π/w, a vibração acaba quando ela sai.",
+    latex: String.raw`\frac{d^{2}x}{dt^{2}}+w^{2}x=w^{2}A\left(\operatorname{degrau}\left(t-a\right)-\operatorname{degrau}\left(t-b\right)\right)`,
+    rhs: "w^2 * A * (step(t - a) - step(t - b)) - w^2 * x",
+    meanings: {
+      w: "frequência própria",
+      A: "afundamento parado",
+      a: "instante em que chega",
+      b: "instante em que sai",
+    },
+    overrides: { values: { w: 3.1416, A: 1, a: 1, b: 2 }, y0: 0, dt: 0.01, tMax: 8 },
+  },
+  {
+    id: "contour",
+    name: "Curva de nível (equação exata)",
+    note: "Vem de (2x + y) dx + (x + 2y) dy = 0: ao longo da curva, x² + xy + y² não muda.",
+    latex: String.raw`\frac{dy}{dx}=-\frac{2x+y}{x+2y}`,
+    rhs: "-(2 * x + y) / (x + 2 * y)",
+    meanings: {},
+    overrides: { y0: 2, dt: 0.01, tMax: 2 },
+  },
+  {
+    id: "linear",
+    name: "Sistema linear",
+    note: "O traço a + d e o determinante ad − bc dizem se a origem é sela, nó, foco ou centro.",
+    latex: String.raw`\begin{cases}x'=ax+by\\y'=cx+dy\end{cases}`,
+    rhs: "a * x + b * y; c * x + d * y",
+    meanings: {},
+    overrides: { values: { a: -0.2, b: 1, c: -1, d: -0.2 }, y0: 2, v0: 1, dt: 0.05, tMax: 20 },
+  },
+  {
+    id: "predator",
+    name: "Predador e presa",
+    note: "As duas populações oscilam em torno de (c/k, a/b): a dos predadores, atrasada.",
+    latex: String.raw`\begin{cases}\frac{dx}{dt}=ax-bxy\\\frac{dy}{dt}=-cy+kxy\end{cases}`,
+    rhs: "a * x - b * x * y; -c * y + k * x * y",
+    meanings: {
+      a: "nascimento das presas",
+      b: "caça",
+      c: "morte dos predadores",
+      k: "caça que vira filhote",
+    },
+    overrides: { values: { a: 0.8, b: 0.04, c: 0.6, k: 0.02 }, y0: 40, v0: 10, dt: 0.05, tMax: 30 },
+  },
+  {
+    id: "epidemic",
+    name: "Epidemia (SIR)",
+    note: "Os infectados só aumentam enquanto S passa de c/b.",
+    latex: String.raw`\begin{cases}\frac{dS}{dt}=-bSI\\\frac{dI}{dt}=bSI-cI\end{cases}`,
+    rhs: "-b * S * I; b * S * I - c * I",
+    meanings: { b: "contágio", c: "recuperação" },
+    overrides: { values: { b: 0.001, c: 0.2 }, y0: 990, v0: 10, dt: 0.1, tMax: 40 },
   },
 ];

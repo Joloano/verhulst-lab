@@ -38,10 +38,11 @@ O sistema apoia a metodologia de resolução de problemas no estudo de equaçõe
 | Etapa | Problemas |
 | --- | --- |
 | 1. Modelar e separar variáveis | Datar um fóssil, esfriar um café, reação química |
-| 2. Lineares de primeira ordem | Mistura em um tanque, queda com resistência, circuito RL |
+| 2. Lineares e exatas | Mistura em um tanque, queda com resistência, circuito RL, trilha de nível |
 | 3. Equilíbrio e estabilidade | População de um lago, cota de pesca |
-| 4. Segunda ordem e vibrações | Amortecedor gasto, ressonância, pêndulo |
-| 5. Equações parciais | Calor em uma barra, corda vibrante |
+| 4. Segunda ordem, vibrações e Laplace | Amortecedor gasto, ressonância, pêndulo, carga em uma passarela |
+| 5. Sistemas de duas equações | Predador e presa, epidemia |
+| 6. Equações parciais | Calor em uma barra, corda vibrante |
 
 Cada um traz gabarito e leitura indicada, só para o professor. A equação também fica só com ele, a menos que escolha entregá-la: chegar a ela faz parte do problema. Os valores do gabarito são conferidos por testes.
 
@@ -80,7 +81,7 @@ O professor escreve o enunciado em um editor visual, com negrito, listas e fórm
 
 ### Explorar no Estúdio
 
-Solução exata, Euler e RK4 lado a lado, com erro numérico, linha de fase e campo de direções atualizados ao mover os controles. Aceita equações de primeira e de segunda ordem, escritas como em aula: `m x'' + b x' + k x = 0`. Exporta em PDF e PNG.
+Solução exata, Euler e RK4 lado a lado, com erro numérico, linha de fase e campo de direções atualizados ao mover os controles. Aceita equações de primeira e de segunda ordem, escritas como em aula, `m x'' + b x' + k x = 0`, e sistemas de duas equações, com o plano de fase e o tipo de cada equilíbrio. Exporta em PDF e PNG.
 
 O aluno monta a resolução sem escrever código: digita as contas em um editor visual ou as escreve à mão na tela. A solução final é testada na equação e desenhada junto da curva exata, com a explicação do que não bate.
 

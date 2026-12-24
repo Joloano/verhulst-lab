@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Any, Literal
 
@@ -26,12 +26,13 @@ CLOSED_FORM_MAX_NODES = 60
 # `_expansion`. (a+b)^3 custa 12; (a+b+c+d)^{20} passaria de 35 mil e de um segundo.
 MAX_EXPANSION = 200
 
-FUNCTIONS = frozenset({"sin", "cos", "tan", "exp", "ln", "log", "sqrt", "abs"})
+# `step` é o degrau unitário: 0 antes de zero e 1 depois, para forças que ligam e desligam.
+FUNCTIONS = frozenset({"sin", "cos", "tan", "exp", "ln", "log", "sqrt", "abs", "step"})
 # Como se escreve no Brasil. A partir da AST, cada função tem um nome só.
-ALIASES = {"sen": "sin", "tg": "tan"}
+ALIASES = {"sen": "sin", "tg": "tan", "degrau": "step"}
 # Soltos entre outras letras, estes nomes indicam uma função, e não um produto como s·e·n·u.
 _NAMES_IN_WORDS = re.compile(
-    "arcsen|arcsin|arccos|arctan|arctg|cossec|senh|sinh|cosh|tanh|cotg|tgh|sqrt|"
+    "arcsen|arcsin|arccos|arctan|arctg|cossec|degrau|senh|sinh|cosh|tanh|cotg|tgh|sqrt|"
     "sen|sin|cos|tan|exp|log|sec|csc|cot|tg|ln"
 )
 GREEK = frozenset(
@@ -39,11 +40,15 @@ GREEK = frozenset(
     "tau phi varphi chi psi omega Gamma Delta Theta Lambda Xi Phi Psi Omega".split()
 )
 
-EquationType = Literal["ODE_1ST", "ODE_2ND", "EXPLICIT_FN"]
+EquationType = Literal["ODE_1ST", "ODE_2ND", "EXPLICIT_FN", "SYSTEM"]
 
 
 class MathParseError(ValueError):
     """Entrada inválida; a mensagem pode ser mostrada ao usuário."""
+
+
+class ManyFunctionsError(MathParseError):
+    """A equação tem derivadas de duas funções."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +97,14 @@ class Parameter:
 
 
 @dataclass(frozen=True, slots=True)
+class SecondEquation:
+    """A outra equação de um sistema, sobre a segunda função."""
+
+    dependent_var: str
+    rhs_expression: str
+
+
+@dataclass(frozen=True, slots=True)
 class ParsedEquation:
     equation_type: EquationType
     dependent_var: str
@@ -101,6 +114,14 @@ class ParsedEquation:
     detected_parameters: list[Parameter]
     # A equação com a derivada isolada, em LaTeX; `None` se ela já foi escrita assim.
     isolated_latex: str | None = None
+    # Só em um sistema.
+    second: SecondEquation | None = None
+
+    @property
+    def expressions(self) -> str:
+        """O lado direito, ou os dois, se for um sistema."""
+        parts = [self.rhs_expression, *([self.second.rhs_expression] if self.second else [])]
+        return "; ".join(parts)
 
 
 # --------------------------------------------------------------------------- normalização
@@ -116,6 +137,8 @@ _REPLACEMENTS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]
     (re.compile(r"\\(?:dfrac|tfrac)(?![A-Za-z])"), r"\\frac"),
     (re.compile(r"\\(?:mathrm|operatorname|text|mathit)\s*\{\s*([A-Za-z]+)\s*\}"), r"\\op{\1}"),
     (re.compile(r"\\operatorname\s*\{\s*(\\op\{[A-Za-z]+\})\s*\}"), r"\1"),
+    # O degrau nos livros: 𝒰(t - a), em Zill, ou H(t - a), de Heaviside.
+    (re.compile(r"\\(?:mathcal|mathscr)\s*\{\s*U\s*\}|\\op\{H\}(?=\s*\()"), r"\\op{degrau}"),
     (re.compile(r"\\op\{d\}|\\differentialD(?![A-Za-z])"), "d"),
     (re.compile(r"\\op\{e\}|\\exponentialE(?![A-Za-z])"), "e"),
     (re.compile(r"\\[lr]vert(?![A-Za-z])"), "|"),
@@ -267,7 +290,7 @@ def mark_derivatives(text: str) -> Differential | None:
     if not found:
         return None
     if len({match["y"] for _, match in found}) > 1:
-        raise MathParseError("Use uma única função incógnita na equação.")
+        raise ManyFunctionsError("Use uma única função incógnita na equação.")
     variables = {m.groupdict().get("t") or m["of"] for _, m in found} - {None}
     if len(variables) > 1:
         raise MathParseError("Derive sempre em relação à mesma variável.")
@@ -633,6 +656,8 @@ def to_latex(node: Node, names: dict[str, str]) -> str:
             return rf"\sqrt{{{to_latex(arg, names)}}}"
         case Call(fn="exp", arg=arg):
             return f"e^{{{to_latex(arg, names)}}}"
+        case Call(fn="step", arg=arg):
+            return rf"\operatorname{{degrau}}\left({to_latex(arg, names)}\right)"
         case Call(fn=fn, arg=arg):
             return rf"\{fn}\left({to_latex(arg, names)}\right)"
         case Neg(arg=arg):
@@ -788,6 +813,7 @@ _SYMPY_FUNCTIONS: dict[str, Any] = {
     "log": lambda x: sp.log(x) / sp.log(10),
     "sqrt": sp.sqrt,
     "abs": sp.Abs,
+    "step": sp.Heaviside,
 }
 
 
@@ -847,6 +873,7 @@ def _render(expression: Any) -> str | None:
     # O SymPy escreve o número de Euler como E, que aqui seria uma letra qualquer.
     expression = expression.xreplace({sp.E: sp.Symbol("e")})
     text = str(expression).replace("**", "^").replace("log(", "ln(").replace("Abs(", "abs(")
+    text = text.replace("Heaviside(", "step(")
     if not FUNCTIONS.issuperset(re.findall(r"(\w+)\(", text)):
         return None
     return text if re.fullmatch(r"[\w\s+\-*/^().]+", text) else None
@@ -1037,20 +1064,27 @@ def sides_of(text: str) -> list[str]:
     return sides
 
 
-def _parse_differential(equation: Differential) -> ParsedEquation:
-    """Lê a equação e isola a derivada: `L dI/dt + RI = E` vira `dI/dt = (E - RI)/L`."""
+@dataclass(frozen=True, slots=True)
+class _Isolated:
+    rhs: Any
+    expression: str
+    # A passagem, para a tela mostrar; `None` se a equação já foi escrita assim.
+    latex: str | None
+
+
+def _read_sides(equation: Differential) -> tuple[Node, Node]:
     dependent = equation.dependent
     left, right = (
         Parser(list(tokenize(side, dependent)), dependent).parse()
         for side in sides_of(equation.text)
     )
-    rate = rate_name(dependent)
-    highest = f"{rate}2" if equation.order == 2 else rate
-    symbols = names_in([left, right])
-    independent = _independent(equation.independent, dependent, symbols)
-    names = [n for n in symbols if n not in (dependent, independent, rate, f"{rate}2")]
-    _check_names(dependent, independent, names)
+    return left, right
 
+
+def _isolated(equation: Differential, left: Node, right: Node) -> _Isolated:
+    """Isola a derivada: `L dI/dt + RI = E` vira `dI/dt = (E - RI)/L`."""
+    rate = rate_name(equation.dependent)
+    highest = f"{rate}2" if equation.order == 2 else rate
     is_written_so = left == Sym(highest) and not contains(right, highest)
     tree = right if is_written_so else _isolate(left, right, highest)
     if tree is not None:
@@ -1063,17 +1097,94 @@ def _parse_differential(equation: Differential) -> ParsedEquation:
             raise MathParseError(CANNOT_ISOLATE)
         expression = rendered
         shown = sp.latex(rhs, ln_notation=True, symbol_names={_symbol(rate): equation.latex[1]})
+        # O SymPy usa a letra teta para o degrau.
+        shown = shown.replace(r"\theta\left(", r"\operatorname{degrau}\left(")
+    return _Isolated(rhs, expression, None if is_written_so else f"{equation.latex[0]} = {shown}")
+
+
+def _parse_differential(equation: Differential) -> ParsedEquation:
+    dependent = equation.dependent
+    left, right = _read_sides(equation)
+    rate = rate_name(dependent)
+    symbols = names_in([left, right])
+    independent = _independent(equation.independent, dependent, symbols)
+    names = [n for n in symbols if n not in (dependent, independent, rate, f"{rate}2")]
+    _check_names(dependent, independent, names)
+    isolated = _isolated(equation, left, right)
 
     size = sum(1 for side in (left, right) for _ in walk(side))
     is_first = equation.order == 1 and size <= CLOSED_FORM_MAX_NODES
+    solution = closed_form(isolated.rhs, dependent, independent) if is_first else None
     return ParsedEquation(
         equation_type="ODE_2ND" if equation.order == 2 else "ODE_1ST",
         dependent_var=dependent,
         independent_var=independent,
-        rhs_expression=expression,
-        analytic_closed_form=closed_form(rhs, dependent, independent) if is_first else None,
+        rhs_expression=isolated.expression,
+        analytic_closed_form=solution,
         detected_parameters=_parameters(names),
-        isolated_latex=None if is_written_so else f"{equation.latex[0]} = {shown}",
+        isolated_latex=isolated.latex,
+    )
+
+
+# Um sistema vem entre chaves, com uma equação por linha: \begin{cases} x'=y \\ y'=-x \end{cases}.
+_SYSTEM = re.compile(r"\s*\$*\s*\\begin\{cases\}(.*)\\end\{cases\}\s*\$*\s*", re.DOTALL)
+_LINE_BREAK = re.compile(r"\\\\(?:\[[^\]]*\])?")
+
+
+def _parse_system(lines: Sequence[str]) -> ParsedEquation:
+    """Duas equações de primeira ordem, sobre duas funções da mesma variável."""
+    if len(lines) != 2:
+        raise MathParseError("Um sistema tem duas equações, uma em cada linha.")
+    found: list[Differential] = []
+    for i, line in enumerate(lines, 1):
+        if not line.strip():
+            raise MathParseError(f"Falta escrever a equação {i} do sistema.")
+        try:
+            equation = mark_derivatives(checked_text(line))
+        except ManyFunctionsError as error:
+            raise MathParseError(
+                f"Na equação {i} do sistema, deixe a derivada de uma função só."
+            ) from error
+        if equation is None or equation.order == 2:
+            raise MathParseError(
+                f"Na equação {i} do sistema, use uma primeira derivada, como x' ou dx/dt."
+            )
+        found.append(equation)
+    first, second = found
+    functions = (first.dependent, second.dependent)
+    if functions[0] == functions[1]:
+        raise MathParseError(f"As duas equações são sobre {functions[0]}: escreva uma por função.")
+    variables = {equation.independent for equation in found} - {None}
+    if len(variables) > 1:
+        raise MathParseError("Derive as duas funções em relação à mesma variável.")
+    independent = next(iter(variables), None) or "t"
+
+    # x(t) é a própria x, também na equação da outra função.
+    call = re.compile(rf"(\\[A-Za-z]+)|([{''.join(functions)}])\s*\(\s*{independent}\s*\)")
+    isolated: list[_Isolated] = []
+    symbols: list[str] = []
+    for equation in found:
+        plain = replace(equation, text=call.sub(lambda m: m[1] or f"{m[2]} ", equation.text))
+        left, right = _read_sides(plain)
+        symbols += names_in([left, right])
+        isolated.append(_isolated(plain, left, right))
+    rates = {rate_name(name) for name in functions}
+    names = [n for n in dict.fromkeys(symbols) if n not in {*functions, independent, *rates}]
+    for name in functions:
+        _check_names(name, independent, names)
+    shown = [one.latex or line.strip() for one, line in zip(isolated, lines, strict=True)]
+    is_written_so = all(one.latex is None for one in isolated)
+    return ParsedEquation(
+        equation_type="SYSTEM",
+        dependent_var=functions[0],
+        independent_var=independent,
+        rhs_expression=isolated[0].expression,
+        analytic_closed_form=None,
+        detected_parameters=_parameters(names),
+        isolated_latex=None
+        if is_written_so
+        else rf"\begin{{cases}}{shown[0]}\\{shown[1]}\end{{cases}}",
+        second=SecondEquation(functions[1], isolated[1].expression),
     )
 
 
@@ -1111,6 +1222,8 @@ def checked_text(latex: str) -> str:
 
 
 def parse_equation(latex: str) -> ParsedEquation:
+    if len(latex) <= MAX_LATEX_LENGTH and (system := _SYSTEM.fullmatch(latex)):
+        return _parse_system(_LINE_BREAK.split(system[1]))
     text = checked_text(latex)
     equation = mark_derivatives(text)
     return _parse_function(text) if equation is None else _parse_differential(equation)

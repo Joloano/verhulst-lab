@@ -4,7 +4,7 @@ import { ApiError } from "../api/client";
 import { parseEquation, type ParsedEquation } from "../api/math";
 import { buildFigure, type Figure } from "./figure";
 import { simulate, type SimulationResult } from "./simulation";
-import { DEFAULT_SNAPSHOT, type LabSnapshot } from "./snapshot";
+import { changed, type LabSnapshot, startingSnapshot } from "./snapshot";
 
 const PARSE_DEBOUNCE_MS = 300;
 
@@ -30,10 +30,13 @@ export interface Laboratory {
 
 export function useLaboratory(
   initial: Partial<LabSnapshot> = {},
-  /** Tira a solução exata do gráfico, enquanto a pessoa ainda procura a dela. */
-  { hidesExact = false } = {},
+  /** Tira do gráfico a solução exata e os equilíbrios, enquanto a pessoa ainda os procura. */
+  { hidesAnswers = false } = {},
 ): Laboratory {
-  const [snapshot, setSnapshot] = useState<LabSnapshot>({ ...DEFAULT_SNAPSHOT, ...initial });
+  const [snapshot, setSnapshot] = useState<LabSnapshot>(() => ({
+    ...startingSnapshot(initial.latex ?? ""),
+    ...initial,
+  }));
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [failure, setFailure] = useState<{ latex: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -79,12 +82,16 @@ export function useLaboratory(
   const parsedLatex = parsed?.latex ?? "";
   const figure = useMemo(() => {
     if (!equation || !result?.ok) return null;
-    const shown = hidesExact ? { ...curves, analytic: false } : curves;
-    return buildFigure(equation, result.data, { view, curves: shown, latex: parsedLatex });
-  }, [equation, result, view, curves, parsedLatex, hidesExact]);
+    return buildFigure(equation, result.data, {
+      view,
+      curves: hidesAnswers ? { ...curves, analytic: false } : curves,
+      latex: parsedLatex,
+      hidesAnswers,
+    });
+  }, [equation, result, view, curves, parsedLatex, hidesAnswers]);
 
   const update = useCallback(
-    (change: Partial<LabSnapshot>) => setSnapshot((current) => ({ ...current, ...change })),
+    (change: Partial<LabSnapshot>) => setSnapshot((current) => changed(current, change)),
     [],
   );
   const setValue = useCallback(

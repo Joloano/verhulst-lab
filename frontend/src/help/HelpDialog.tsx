@@ -76,6 +76,16 @@ const COMMON: readonly Task[] = [
       "No Estúdio, clique em Escrever conta à mão, escreva com dedo, caneta ou mouse e confira a leitura. Conferir testa uma conta contra a equação: a separação das variáveis, uma integral, uma relação como ln P = rt + C ou a solução, que também aparece no gráfico. Conferir todos os passos mostra onde a resolução deixa de valer.",
   },
   {
+    title: "Estudar um sistema de duas equações",
+    steps:
+      "No Estúdio, clique em Segunda equação ou escolha um modelo em Sistemas de duas equações. Evolução mostra as duas funções no tempo; Plano de Fase, uma contra a outra, com as setas e o tipo de cada equilíbrio. Conferir aceita os equilíbrios e a relação que não muda ao longo da órbita.",
+  },
+  {
+    title: "Usar uma força que liga e desliga",
+    steps:
+      "Digite degrau(t - 2), que vale 0 antes de t = 2 e 1 depois. A diferença entre dois degraus é uma força que só atua entre os dois instantes. O modelo Carga que chega e sai é um exemplo.",
+  },
+  {
     title: "Reaproveitar um gráfico",
     steps: "Na Biblioteca de Gráficos, filtre por exercício ou autor e clique em Abrir no Estúdio.",
   },
