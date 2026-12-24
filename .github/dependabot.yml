@@ -13,6 +13,10 @@ updates:
   - package-ecosystem: docker
     directory: /deploy
     schedule: { interval: weekly }
+    ignore:
+      # O leitor local exige numpy<2, sem pacote para o Python 3.13. Remova quando isso mudar.
+      - dependency-name: python
+        versions: [">= 3.13"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }

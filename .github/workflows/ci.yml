@@ -56,6 +56,16 @@ jobs:
           path: frontend/test-results
           retention-days: 5
 
+  # Um erro no nginx, no Dockerfile ou no Compose só apareceria no servidor.
+  production:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test_production.py
+
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10
