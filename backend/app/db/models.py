@@ -193,6 +193,8 @@ class Submission(Identified, Base):
     visibility: Mapped[Visibility] = mapped_column(
         Enum(Visibility, name="submission_visibility"), default=Visibility.CLASS_FEED
     )
+    # Última correção feita pelo autor. Os comentários podem ser de antes dela.
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     author: Mapped[User] = relationship(lazy="joined", innerjoin=True)
     exercise: Mapped[Exercise | None] = relationship(lazy="joined")
@@ -205,6 +207,20 @@ class Submission(Identified, Base):
     def sealed_until(self) -> datetime | None:
         """Prazo da rodada, enquanto os colegas ainda não podem ver o envio."""
         return self.round.deadline if self.round and self.round.is_open else None
+
+    @property
+    def delivered_at(self) -> datetime:
+        return self.edited_at or self.created_at
+
+    @property
+    def locked(self) -> bool:
+        """Entrega de uma rodada encerrada: os colegas já a viram, e ela não muda mais.
+
+        A do professor pode mudar: só ele cria exercícios, e o que publica não é entrega.
+        """
+        if self.exercise is None or self.exercise.round is None:
+            return False
+        return not self.exercise.round.is_open and self.author_id != self.exercise.author_id
 
 
 class Attachment(Identified, Base):

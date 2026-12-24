@@ -128,8 +128,9 @@ async def test_private_and_late_solutions(classroom: ClassroomFixture) -> None:
     await close(classroom, round_id)
     await solve(classroom, classroom.student, exercise)
     path = f"/classrooms/{classroom.id}/rounds"
+    # Vale a entregue a tempo; quem não pode vê-la fica com a que o autor abriu depois.
     (item,) = (await classroom.professor.get(path)).json()["rounds"]
-    assert [d["late"] for d in item["deliveries"]] == [False, True]
+    assert [d["late"] for d in item["deliveries"]] == [False]
     (seen,) = (await classroom.other_student.get(path)).json()["rounds"]
     assert [d["late"] for d in seen["deliveries"]] == [True]
 

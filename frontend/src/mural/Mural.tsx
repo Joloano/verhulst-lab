@@ -9,6 +9,7 @@ import {
   type FeedKind,
   type FeedPage,
   fetchFeed,
+  type Submission,
   type User,
 } from "../api/classrooms";
 import { DocumentViewer } from "../documents/DocumentViewer";
@@ -39,6 +40,7 @@ const hasTwoPanes = () => window.matchMedia?.("(min-width: 1024px)").matches ?? 
 type OpenDialog =
   | { type: "exercise" | "upload"; exercise?: Exercise }
   | { type: "delete"; item: FeedItem }
+  | { type: "correct"; submission: Submission }
   | null;
 
 interface Props {
@@ -83,13 +85,9 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
 
   function handleSaved(item: FeedItem) {
     const edited = dialog?.type === "exercise" && dialog.exercise !== undefined;
-    notify(
-      edited
-        ? "Alterações salvas."
-        : item.type === "EXERCISE"
-          ? "Exercício publicado para a turma."
-          : "Arquivo enviado ao mural.",
-    );
+    if (item.type === "SUBMISSION") {
+      notify(item.edited_at ? "Correção salva." : "Arquivo enviado ao mural.");
+    } else notify(edited ? "Alterações salvas." : "Exercício publicado para a turma.");
     setDialog(null);
     setFilter("all");
     setSelectedId(item.id);
@@ -194,6 +192,10 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
               selected.type === "EXERCISE" && setDialog({ type: "exercise", exercise: selected })
             }
             onDelete={() => setDialog({ type: "delete", item: selected })}
+            onCorrect={() =>
+              selected.type === "SUBMISSION" &&
+              setDialog({ type: "correct", submission: selected })
+            }
             onUpload={() =>
               selected.type === "EXERCISE" && setDialog({ type: "upload", exercise: selected })
             }
@@ -227,6 +229,15 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
           user={user}
           classroom={classroom}
           exercise={dialog.exercise}
+          onClose={() => setDialog(null)}
+          onSent={handleSaved}
+        />
+      )}
+      {dialog?.type === "correct" && (
+        <UploadDialog
+          user={user}
+          classroom={classroom}
+          correcting={dialog.submission}
           onClose={() => setDialog(null)}
           onSent={handleSaved}
         />

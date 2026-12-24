@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-import type { Classroom, User } from "../api/classrooms";
+import type { Classroom, Submission, User } from "../api/classrooms";
 import { Button } from "../ui/Button";
 import { useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
@@ -15,7 +15,7 @@ interface CommonProps {
   user: User;
   classroom: Classroom | undefined;
   onOpen: (source: StudioSource) => void;
-  onSent: () => void;
+  onSent: (submission: Submission) => void;
   onGraphSaved: () => void;
 }
 

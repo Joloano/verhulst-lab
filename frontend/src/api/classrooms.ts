@@ -75,9 +75,13 @@ export interface Submission {
   visibility: Visibility;
   /** Prazo da rodada, enquanto só o autor e o professor veem o envio. */
   sealed_until: string | null;
+  /** Entrega de rodada encerrada, que não muda mais. */
+  locked: boolean;
   attachments: Attachment[];
   comment_count: number;
   created_at: string;
+  /** Última correção feita pelo autor. */
+  edited_at: string | null;
 }
 
 export type FeedItem = Exercise | Submission;
@@ -147,11 +151,19 @@ export interface SubmissionDraft {
   theory_md?: string;
   equation_latex?: string;
   params_json?: string;
-  file?: File | null;
+  /** Um PDF ou várias fotos, na ordem das páginas. */
+  file?: File[];
 }
 
-export const createSubmission = (classroomId: string, draft: SubmissionDraft) =>
-  sendForm<Submission>(`/classrooms/${classroomId}/submissions`, { ...draft });
+/** Publica um envio novo ou, com `replaces`, troca o conteúdo de um que a pessoa já fez. */
+export const publishSubmission = (
+  classroomId: string,
+  replaces: string | null,
+  { exercise_id, ...draft }: SubmissionDraft,
+) =>
+  replaces === null
+    ? sendForm<Submission>(`/classrooms/${classroomId}/submissions`, { ...draft, exercise_id })
+    : sendForm<Submission>(`/submissions/${replaces}`, draft, "PUT");
 
 export const fetchSubmission = (id: string) => request<Submission>(`/submissions/${id}`);
 /** Leva junto o arquivo e os comentários. */

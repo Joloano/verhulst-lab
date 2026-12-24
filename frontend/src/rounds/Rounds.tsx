@@ -16,7 +16,7 @@ import { type Delivery, deleteRound, listRounds, type Round } from "../api/round
 import { DeleteExerciseDialog, DeleteSubmissionDialog } from "../mural/deleteDialogs";
 import { ExerciseDialog } from "../mural/ExerciseDialog";
 import { formatDate } from "../mural/format";
-import { UploadDialog } from "../mural/UploadDialog";
+import { CorrectUploadDialog, UploadDialog } from "../mural/UploadDialog";
 import type { StudioSource } from "../studio/source";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -40,6 +40,7 @@ type Open =
   | { type: "delete" | "close"; round: Round }
   | { type: "leave"; round: Round; exercise: Exercise }
   | { type: "withdraw"; round: Round; delivery: Delivery }
+  | { type: "correct"; submissionId: string }
   | { type: "present"; submissionId: string }
   | { type: "upload" | "erase"; exercise: Exercise }
   | null;
@@ -70,15 +71,21 @@ function Meeting({ round }: { round: Round }) {
   );
 }
 
+/** Já entregou: até o prazo, o caminho é corrigir, na linha da própria entrega. */
+const hasDelivered = (round: Round, exercise: Exercise, user: User) =>
+  round.is_open &&
+  round.deliveries.some((d) => d.exercise_id === exercise.id && d.author.id === user.id);
+
 function Deliveries(props: {
   round: Round;
   exercise: Exercise;
   user: User;
   students: Author[];
   onPresent: (delivery: Delivery) => void;
+  onCorrect: (delivery: Delivery) => void;
   onWithdraw: (delivery: Delivery) => void;
 }) {
-  const { round, exercise, user, students, onPresent, onWithdraw } = props;
+  const { round, exercise, user, students, onPresent, onCorrect, onWithdraw } = props;
   const deliveries = round.deliveries.filter((d) => d.exercise_id === exercise.id);
   const missing = students.filter((s) => !deliveries.some((d) => d.author.id === s.id));
   return (
@@ -87,13 +94,13 @@ function Deliveries(props: {
         <ul aria-label={`Soluções de ${exercise.title}`} className="divide-y divide-border">
           {deliveries.map((delivery) => (
             <li key={delivery.submission_id} className="flex flex-wrap items-center gap-2 py-1.5">
-              <span className="min-w-0 flex-1">
+              <span className="min-w-full sm:min-w-0 sm:flex-1">
                 <span className="font-medium">
                   {delivery.author.id === user.id ? "Você" : delivery.author.name}
                 </span>
                 <span className="text-muted">
                   {" "}
-                  entregou em {formatDate(delivery.created_at)}
+                  entregou em {formatDate(delivery.delivered_at)}
                   {delivery.late && ", após o prazo"}
                 </span>
               </span>
@@ -106,10 +113,16 @@ function Deliveries(props: {
                 {delivery.author.id === user.id && round.is_open ? "Ensaiar" : "Apresentar"}
               </Button>
               {delivery.author.id === user.id && round.is_open && (
-                <Button size="sm" onClick={() => onWithdraw(delivery)}>
-                  <Undo2 size={14} aria-hidden="true" />
-                  Retirar <span className="sr-only">a entrega de {exercise.title}</span>
-                </Button>
+                <>
+                  <Button size="sm" onClick={() => onCorrect(delivery)}>
+                    <Pencil size={14} aria-hidden="true" />
+                    Corrigir <span className="sr-only">a entrega de {exercise.title}</span>
+                  </Button>
+                  <Button size="sm" onClick={() => onWithdraw(delivery)}>
+                    <Undo2 size={14} aria-hidden="true" />
+                    Retirar <span className="sr-only">a entrega de {exercise.title}</span>
+                  </Button>
+                </>
               )}
             </li>
           ))}
@@ -265,14 +278,16 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                   <h4 className="min-w-full font-medium sm:min-w-0 sm:flex-1">
                     <span className="num text-muted">{i + 1}.</span> {exercise.title}
                   </h4>
-                  <Button
-                    size="sm"
-                    variant={isTeacher || !round.is_open ? "secondary" : "primary"}
-                    onClick={() => onOpenInStudio({ kind: "exercicio", id: exercise.id })}
-                  >
-                    Resolver no Estúdio
-                  </Button>
-                  {!isTeacher && (
+                  {(isTeacher || !hasDelivered(round, exercise, user)) && (
+                    <Button
+                      size="sm"
+                      variant={isTeacher || !round.is_open ? "secondary" : "primary"}
+                      onClick={() => onOpenInStudio({ kind: "exercicio", id: exercise.id })}
+                    >
+                      Resolver no Estúdio
+                    </Button>
+                  )}
+                  {!isTeacher && !hasDelivered(round, exercise, user) && (
                     <Button size="sm" onClick={() => setOpen({ type: "upload", exercise })}>
                       <Upload size={14} aria-hidden="true" />
                       Enviar foto ou PDF
@@ -291,6 +306,11 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                   students={data.students}
                   onPresent={({ submission_id }) =>
                     setOpen({ type: "present", submissionId: submission_id })
+                  }
+                  onCorrect={({ submission_id: id, from_studio }) =>
+                    from_studio
+                      ? onOpenInStudio({ kind: "solucao", id })
+                      : setOpen({ type: "correct", submissionId: id })
                   }
                   onWithdraw={(delivery) => setOpen({ type: "withdraw", round, delivery })}
                 />
@@ -335,6 +355,15 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                 : "Solução entregue.",
             )
           }
+        />
+      )}
+      {open?.type === "correct" && (
+        <CorrectUploadDialog
+          user={user}
+          classroom={classroom}
+          submissionId={open.submissionId}
+          onClose={() => setOpen(null)}
+          onSent={() => done("Correção salva.")}
         />
       )}
       {open?.type === "present" && (

@@ -1,47 +1,53 @@
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Attachment, OwnerType
-from app.services.storage import StorageService
+from app.services.storage import StorageService, delete_files
 from app.services.uploads import ValidatedFile
 
 
-async def commit_with_file(
+async def commit_with_files(
     db: AsyncSession,
     storage: StorageService,
-    file: ValidatedFile | None,
+    files: Sequence[ValidatedFile],
     *,
     owner_type: OwnerType,
     owner_id: UUID,
     classroom_id: UUID,
 ) -> list[Attachment]:
-    """Confirma a transação junto com o arquivo; se ela falhar, o arquivo é apagado."""
-    if file is None:
-        await db.commit()
-        return []
-    key = f"{classroom_id}/{uuid4()}.{file.extension}"
-    attachment = Attachment(
-        owner_type=owner_type,
-        owner_id=owner_id,
-        classroom_id=classroom_id,
-        original_filename=file.filename,
-        storage_key=key,
-        mime_type=file.mime_type,
-        size_bytes=len(file.data),
-        page_count=file.page_count,
-    )
-    db.add(attachment)
-    await storage.save(key, file.data, file.mime_type)
+    """Confirma a transação junto com os arquivos; se ela falhar, eles são apagados."""
+    now = datetime.now(UTC)
+    attachments = [
+        Attachment(
+            owner_type=owner_type,
+            owner_id=owner_id,
+            classroom_id=classroom_id,
+            original_filename=file.filename,
+            storage_key=f"{classroom_id}/{uuid4()}.{file.extension}",
+            mime_type=file.mime_type,
+            size_bytes=len(file.data),
+            page_count=file.page_count,
+            # Mantém a ordem em que a pessoa escolheu as páginas.
+            created_at=now + timedelta(microseconds=position),
+        )
+        for position, file in enumerate(files)
+    ]
+    db.add_all(attachments)
+    saved: list[str] = []
     try:
+        for attachment, file in zip(attachments, files, strict=True):
+            saved.append(attachment.storage_key)
+            await storage.save(attachment.storage_key, file.data, file.mime_type)
         await db.commit()
     except Exception:
-        await storage.delete(key)
+        await delete_files(storage, saved)
         raise
-    return [attachment]
+    return attachments
 
 
 async def attachments_by_owner(

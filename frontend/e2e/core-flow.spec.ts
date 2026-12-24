@@ -584,13 +584,34 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expectAccessible(peer);
   await upload.getByRole("button", { name: "Enviar" }).click();
   await expect(peer.getByText(/Em sigilo: os colegas veem a partir de/)).toBeVisible();
-  // Pela aba Rodadas, o envio já sai ligado ao problema.
+  // Vale uma entrega por problema: enviar de novo avisa que toma o lugar da primeira.
+  await peer.getByRole("button", { name: "Enviar foto ou PDF" }).first().click();
+  await upload.getByLabel(/É a solução de qual problema/).selectOption({ label: "Quando este animal morreu?" });
+  await expect(upload.getByText(/Você já entregou este problema.*toma o lugar daquela/)).toBeVisible();
+  await peer.keyboard.press("Escape");
+  // Faltou uma página: pela aba Rodadas, ele manda as duas, na ordem certa.
   await peer.getByRole("tab", { name: "Rodadas" }).click();
-  await peer.getByRole("button", { name: "Enviar foto ou PDF" }).click();
-  await upload.getByLabel("Arquivo").setInputFiles(SHEET);
-  await upload.getByLabel("Teoria utilizada").fill("Meia-vida");
-  await upload.getByRole("button", { name: "Enviar" }).click();
-  await expect(peer.getByText(/Solução entregue. Os colegas a veem a partir de/)).toBeVisible();
+  await expect(peer.getByRole("button", { name: "Resolver no Estúdio" })).toHaveCount(0);
+  await peer.getByRole("button", { name: /^Corrigir a entrega de Quando este animal/ }).click();
+  await expect(upload.getByLabel("Teoria utilizada")).toHaveValue("Meia-vida");
+  const page = async (name: string) => ({ name, mimeType: "image/png", buffer: await peer.screenshot() });
+  await upload.getByLabel("Trocar o arquivo").setInputFiles([await page("pagina-2.png"), await page("caderno.png")]);
+  await upload.getByRole("button", { name: "Subir caderno.png" }).click();
+  await expectAccessible(peer);
+  await upload.getByRole("button", { name: "Salvar correção" }).click();
+  await expect(peer.getByText("Correção salva.")).toBeVisible();
+
+  // Ana reabre a própria solução: a teoria volta, e a correção toma o lugar da entrega.
+  await student.getByRole("tab", { name: "Rodadas" }).click();
+  await student.getByRole("button", { name: /^Corrigir a entrega de Quando este animal/ }).click();
+  await expect(student.getByText(/a sua solução fica em sigilo até/)).toBeVisible();
+  await student.getByRole("textbox", { name: "Passo 1, explicação" }).fill("Separei as variáveis e integrei.");
+  await student.getByRole("button", { name: "Salvar correção" }).click();
+  await expect(send.getByLabel("Teoria utilizada")).toHaveValue("Equação separável");
+  await expect(send.getByText(/toma o lugar da sua entrega/)).toBeVisible();
+  await expectAccessible(student);
+  await send.getByRole("button", { name: "Salvar correção" }).click();
+  await expect(student.getByText("Correção salva.")).toBeVisible();
   await student.reload();
   await student.getByRole("tab", { name: "Mural" }).click();
   await expect(student.getByRole("button", { name: /Quando este animal morreu/ }).first()).toBeVisible();
@@ -600,6 +621,7 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expect(professor.getByText(/^Ana/).first()).toBeVisible();
   await expect(professor.getByText(/^Bruno/).first()).toBeVisible();
   await expect(professor.getByText(/Ainda sem entrega/)).toHaveCount(0);
+  await expect(professor.getByRole("button", { name: /^Apresentar a solução de/ })).toHaveCount(2);
   // Um engano na data não abre as soluções: a tela pede a mesma confirmação de Encerrar agora.
   await professor.getByRole("button", { name: /^Editar Rodada 1/ }).click();
   const deadline = professor.getByLabel("Prazo");
@@ -626,7 +648,7 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await peer.keyboard.press("ArrowRight");
   await expect(show.getByText("Equação separável")).toBeVisible();
   await peer.keyboard.press("ArrowRight");
-  await expect(show.getByText("Separei as variáveis.")).toBeVisible();
+  await expect(show.getByText("Separei as variáveis e integrei.")).toBeVisible();
   await peer.keyboard.press("ArrowRight");
   await expect(show.getByRole("img", { name: "N\\left(t\\right)=N_0e^{-kt}" })).toBeVisible();
   await peer.keyboard.press("ArrowRight");
@@ -635,25 +657,20 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await peer.keyboard.press("Escape");
   await expect(show).toHaveCount(0);
 
-  // A foto aparece inteira na tela, e o PDF, uma página por vez, com as mesmas setas.
-  const deliveries = peer.getByRole("button", { name: "Apresentar a solução de Bruno" });
-  await deliveries.first().click();
+  // As fotos aparecem inteiras, uma página por vez, na ordem que o Bruno escolheu.
+  await peer.getByRole("button", { name: "Apresentar a solução de Bruno" }).click();
   await expect(show.getByRole("heading", { name: "O problema" })).toBeVisible();
   for (let i = 0; i < 2; i += 1) await peer.keyboard.press("ArrowRight");
-  const photo = show.getByRole("img", { name: "caderno.png" });
-  await expect(photo.locator("canvas")).toBeInViewport({ ratio: 1 });
-  await expectDrawn(photo.locator("canvas"));
-  await expectAccessible(peer);
+  for (const name of ["caderno.png", "pagina-2.png"]) {
+    const photo = show.getByRole("img", { name });
+    await expect(photo.locator("canvas")).toBeInViewport({ ratio: 1 });
+    await expectDrawn(photo.locator("canvas"));
+    await expectAccessible(peer);
+    await peer.keyboard.press("ArrowRight");
+  }
   await peer.keyboard.press("Escape");
-  await deliveries.last().click();
-  await expect(show.getByRole("heading", { name: "O problema" })).toBeVisible();
-  for (let i = 0; i < 2; i += 1) await peer.keyboard.press("ArrowRight");
-  await expect(show.getByRole("img", { name: "lista-1.pdf, página 1 de 2" })).toBeVisible();
-  await peer.keyboard.press("ArrowRight");
-  const second = show.getByRole("img", { name: "lista-1.pdf, página 2 de 2" });
-  await expect(second.locator("canvas")).toBeInViewport({ ratio: 1 });
-  await expectDrawn(second.locator("canvas"));
-  await peer.keyboard.press("Escape");
+  // Encerrada, a entrega não muda mais.
+  await expect(peer.getByRole("button", { name: /^Corrigir a entrega/ })).toHaveCount(0);
   await context.close();
 });
 
@@ -669,6 +686,18 @@ test("aluno apaga a foto enviada por engano, e o professor modera a turma", asyn
   const upload = student.waitForResponse((r) => r.request().method() === "POST" && /submissions$/.test(r.url()));
   await dialog.getByRole("button", { name: "Enviar" }).click();
   const attachment = (await (await upload).json()).attachments[0].id;
+  // Era para ser a lista: um PDF toma o lugar da foto e é apresentado página por página.
+  await student.getByRole("button", { name: "Corrigir", exact: true }).click();
+  await dialog.getByLabel("Trocar o arquivo").setInputFiles(SHEET);
+  await dialog.getByRole("button", { name: "Salvar correção" }).click();
+  await expect(student.getByText(/corrigida em/)).toBeVisible();
+  await student.getByRole("button", { name: "Apresentar" }).click();
+  await expect(dialog.getByRole("img", { name: "lista-1.pdf, página 1 de 2" })).toBeVisible();
+  await student.keyboard.press("ArrowRight");
+  const second = dialog.getByRole("img", { name: "lista-1.pdf, página 2 de 2" });
+  await expect(second.locator("canvas")).toBeInViewport({ ratio: 1 });
+  await expectDrawn(second.locator("canvas"));
+  await student.keyboard.press("Escape");
   await student.getByLabel("Novo comentário").fill("Comentário fora de lugar");
   await student.getByRole("button", { name: "Comentar" }).click();
   await expect(student.getByText("Comentário fora de lugar")).toBeVisible();

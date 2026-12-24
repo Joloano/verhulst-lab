@@ -21,6 +21,11 @@ export function Field({
   );
 }
 
+/** Aviso sobre o que vai acontecer com o que a pessoa envia. */
+export const Note = ({ children }: { children: ReactNode }) => (
+  <p className="border-l-4 border-accent bg-surface-muted px-3 py-2 text-sm">{children}</p>
+);
+
 export function ShowTyped({
   checked,
   onChange,

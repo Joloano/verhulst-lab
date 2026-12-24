@@ -259,9 +259,12 @@ class SubmissionOut(BaseModel):
     visibility: Visibility
     # Enquanto preenchido, só o autor e o professor veem o envio.
     sealed_until: datetime | None
+    # Entrega de rodada encerrada, que não muda mais.
+    locked: bool
     attachments: list[AttachmentOut]
     comment_count: int
     created_at: datetime
+    edited_at: datetime | None
 
 
 class FeedOut(BaseModel):
@@ -275,7 +278,10 @@ class DeliveryOut(BaseModel):
     author: AuthorOut
     title: str
     kind: SubmissionKind
-    created_at: datetime
+    # Se foi feita no Estúdio, é lá que se corrige.
+    from_studio: bool
+    # Da última correção, se houve.
+    delivered_at: datetime
     late: bool
 
 
@@ -483,9 +489,11 @@ def submission_out(
         params_json=submission.params_json,
         visibility=submission.visibility,
         sealed_until=submission.sealed_until,
+        locked=submission.locked,
         attachments=[AttachmentOut.model_validate(a) for a in attachments],
         comment_count=comment_count,
         created_at=submission.created_at,
+        edited_at=submission.edited_at,
     )
 
 

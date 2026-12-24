@@ -1,11 +1,13 @@
 """Exercícios, envios, comentários e anexos."""
 
 import asyncio
-from typing import Annotated
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Annotated, Any
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, File, Form, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from sqlalchemy import select
 
 from app.api.deps import AppSettings, CurrentUser, Db, Storage
@@ -25,33 +27,41 @@ from app.api.schemas import (
     submission_out,
 )
 from app.core.audit import audit
-from app.core.errors import Invalid, NotFound
+from app.core.errors import Conflict, Forbidden, Invalid, NotFound
 from app.db.models import (
     Comment,
     Exercise,
     OwnerType,
     Submission,
     SubmissionKind,
+    User,
     Visibility,
 )
 from app.services.access import (
     check_author_or_professor,
     check_exercise_in_classroom,
     check_round_in_classroom,
+    check_single_delivery,
     member_classroom,
     owned_classroom,
     readable_attachment,
     readable_exercise,
     readable_submission,
 )
-from app.services.attachments import attachments_by_owner, commit_with_file
+from app.services.attachments import attachments_by_owner, commit_with_files
 from app.services.feed import comment_counts
 from app.services.math_parser import MathParseError, parse_equation
-from app.services.removal import delete_exercise, delete_submissions
+from app.services.removal import (
+    delete_exercise,
+    delete_submission_files,
+    delete_submissions,
+)
 from app.services.storage import delete_files
-from app.services.uploads import validate_upload
+from app.services.uploads import ValidatedFile, validate_upload
 
 router = APIRouter(tags=["content"])
+
+MAX_PHOTOS = 10
 
 
 async def check_latex(latex: str | None) -> None:
@@ -85,7 +95,7 @@ async def create_exercise(
     await check_latex(canonical_latex)
     if file:
         await request.app.state.upload_limiter.check(str(user.id))
-    upload = await validate_upload(file, settings.max_upload_mb) if file else None
+    files = [await validate_upload(file, settings.max_upload_mb)] if file else []
     exercise = Exercise(
         id=uuid4(),
         classroom_id=classroom_id,
@@ -98,10 +108,10 @@ async def create_exercise(
         shares_model=shares_model,
     )
     db.add(exercise)
-    attachments = await commit_with_file(
+    attachments = await commit_with_files(
         db,
         storage,
-        upload,
+        files,
         owner_type=OwnerType.EXERCISE,
         owner_id=exercise.id,
         classroom_id=classroom_id,
@@ -147,6 +157,54 @@ async def remove_exercise(exercise_id: UUID, user: CurrentUser, db: Db, storage:
     await delete_files(storage, files)
 
 
+@dataclass
+class SubmissionForm:
+    """Conteúdo de um envio, novo ou corrigido."""
+
+    kind: Annotated[SubmissionKind, Form()]
+    title: Annotated[Title, Form()]
+    steps_md: Annotated[LongText, Form()] = ""
+    theory_md: Annotated[LongText, Form()] = ""
+    equation_latex: Annotated[OptionalLatex, Form()] = None
+    params_json: Annotated[str, Form()] = "{}"
+    visibility: Annotated[Visibility, Form()] = Visibility.CLASS_FEED
+    # Um PDF ou várias fotos, na ordem das páginas.
+    file: Annotated[list[UploadFile] | None, File()] = None
+
+    async def fields(self) -> dict[str, Any]:
+        params = json_object(self.params_json)
+        await check_latex(self.equation_latex)
+        # Calor e corda não têm equação ordinária: o estudo vai inteiro nos parâmetros.
+        has_study = self.equation_latex is not None or isinstance(params.get("field"), dict)
+        if self.kind == SubmissionKind.INTERACTIVE and not has_study:
+            raise Invalid("Uma solução interativa precisa de uma equação.")
+        return {
+            "kind": self.kind,
+            "title": self.title,
+            "steps_md": self.steps_md,
+            "theory_md": self.theory_md,
+            "equation_latex": self.equation_latex,
+            "params_json": params,
+            "visibility": self.visibility,
+        }
+
+    async def files(self, request: Request, user: User, max_mb: int) -> list[ValidatedFile]:
+        uploads = self.file or []
+        if not uploads:
+            return []
+        if self.kind == SubmissionKind.INTERACTIVE:
+            raise Invalid("Uma solução interativa não aceita arquivo.")
+        if self.kind == SubmissionKind.PDF and len(uploads) > 1:
+            raise Invalid("Envie um PDF por vez.")
+        if len(uploads) > MAX_PHOTOS:
+            raise Invalid(f"Envie até {MAX_PHOTOS} fotos, ou junte-as em um PDF.")
+        await request.app.state.upload_limiter.check(str(user.id))
+        files = [await validate_upload(upload, max_mb) for upload in uploads]
+        if any((f.mime_type == "application/pdf") != (self.kind == "PDF") for f in files):
+            raise Invalid("O tipo do envio não corresponde ao arquivo.")
+        return files
+
+
 @router.post("/classrooms/{classroom_id}/submissions", status_code=201)
 async def create_submission(
     request: Request,
@@ -155,57 +213,73 @@ async def create_submission(
     db: Db,
     storage: Storage,
     settings: AppSettings,
-    kind: Annotated[SubmissionKind, Form()],
-    title: Annotated[Title, Form()],
+    form: Annotated[SubmissionForm, Depends()],
     exercise_id: Annotated[OptionalId, Form()] = None,
-    steps_md: Annotated[LongText, Form()] = "",
-    theory_md: Annotated[LongText, Form()] = "",
-    equation_latex: Annotated[OptionalLatex, Form()] = None,
-    params_json: Annotated[str, Form()] = "{}",
-    visibility: Annotated[Visibility, Form()] = Visibility.CLASS_FEED,
-    file: Annotated[UploadFile | None, File()] = None,
 ) -> SubmissionOut:
-    await member_classroom(db, user, classroom_id)
-    await check_exercise_in_classroom(db, exercise_id, classroom_id)
-    params = json_object(params_json)
-    await check_latex(equation_latex)
-    if file:
-        await request.app.state.upload_limiter.check(str(user.id))
-    upload = await validate_upload(file, settings.max_upload_mb) if file else None
-    if kind == SubmissionKind.INTERACTIVE:
-        # Calor e corda não têm equação ordinária: o estudo vai inteiro nos parâmetros.
-        if equation_latex is None and not isinstance(params.get("field"), dict):
-            raise Invalid("Uma solução interativa precisa de uma equação.")
-        if upload is not None:
-            raise Invalid("Uma solução interativa não aceita arquivo.")
-    elif upload is None:
+    classroom = await member_classroom(db, user, classroom_id)
+    exercise = await check_exercise_in_classroom(db, exercise_id, classroom_id)
+    fields = await form.fields()
+    files = await form.files(request, user, settings.max_upload_mb)
+    if form.kind != SubmissionKind.INTERACTIVE and not files:
         raise Invalid("Anexe o arquivo da solução.")
-    elif (upload.mime_type == "application/pdf") != (kind == SubmissionKind.PDF):
-        raise Invalid("O tipo do envio não corresponde ao arquivo.")
+    # O que o professor publica não é entrega: ele pode mostrar mais de uma solução.
+    if exercise is not None and user.id != classroom.professor_id:
+        await check_single_delivery(db, user, exercise)
     submission = Submission(
-        id=uuid4(),
-        exercise_id=exercise_id,
-        classroom_id=classroom_id,
-        author=user,
-        kind=kind,
-        title=title,
-        steps_md=steps_md,
-        theory_md=theory_md,
-        equation_latex=equation_latex,
-        params_json=params,
-        visibility=visibility,
+        id=uuid4(), exercise_id=exercise_id, classroom_id=classroom_id, author=user, **fields
     )
     db.add(submission)
-    attachments = await commit_with_file(
+    attachments = await commit_with_files(
         db,
         storage,
-        upload,
+        files,
         owner_type=OwnerType.SUBMISSION,
         owner_id=submission.id,
         classroom_id=classroom_id,
     )
     await db.refresh(submission, ["created_at", "exercise"])
     return submission_out(submission, attachments)
+
+
+@router.put("/submissions/{submission_id}")
+async def correct_submission(
+    request: Request,
+    submission_id: UUID,
+    user: CurrentUser,
+    db: Db,
+    storage: Storage,
+    settings: AppSettings,
+    form: Annotated[SubmissionForm, Depends()],
+) -> SubmissionOut:
+    """Troca o conteúdo pelo corrigido. Sem arquivo novo, os que já foram enviados continuam."""
+    submission = await readable_submission(db, user, submission_id)
+    if submission.author_id != user.id:
+        raise Forbidden("Só quem enviou pode corrigir.")
+    if submission.locked:
+        raise Conflict("O prazo terminou, e a entrega não muda mais.")
+    fields = await form.fields()
+    files = await form.files(request, user, settings.max_upload_mb)
+    current = (await attachments_by_owner(db, [submission_id])).get(submission_id, [])
+    keeps = not files and form.kind == submission.kind
+    if form.kind != SubmissionKind.INTERACTIVE and not files and not (keeps and current):
+        raise Invalid("Anexe o arquivo da solução.")
+    replaced = [] if keeps else await delete_submission_files(db, [submission])
+    for name, value in fields.items():
+        setattr(submission, name, value)
+    submission.edited_at = datetime.now(UTC)
+    attachments = await commit_with_files(
+        db,
+        storage,
+        files,
+        owner_type=OwnerType.SUBMISSION,
+        owner_id=submission_id,
+        classroom_id=submission.classroom_id,
+    )
+    await delete_files(storage, replaced)
+    counts = await comment_counts(db, [submission_id])
+    return submission_out(
+        submission, current if keeps else attachments, counts.get(submission_id, 0)
+    )
 
 
 @router.get("/submissions/mine")

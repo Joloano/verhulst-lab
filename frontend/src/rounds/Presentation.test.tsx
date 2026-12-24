@@ -31,7 +31,7 @@ const exercise: Exercise = {
 const submission: Submission = {
   type: "SUBMISSION", id: "s", classroom_id: "c", exercise_id: "e", author, kind: "PDF",
   title: "No papel", steps_md: "", theory_md: "Meia-vida", equation_latex: null, params_json: {},
-  visibility: "CLASS_FEED", sealed_until: null, attachments: [file("conta", 2)], comment_count: 0,
+  visibility: "CLASS_FEED", sealed_until: null, locked: false, edited_at: null, attachments: [file("conta", 2)], comment_count: 0,
   created_at: "2026-12-23T12:00:00Z",
 };
 

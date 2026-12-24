@@ -7,7 +7,10 @@ export interface Delivery {
   author: Author;
   title: string;
   kind: SubmissionKind;
-  created_at: string;
+  /** Feita no Estúdio, onde também se corrige. */
+  from_studio: boolean;
+  /** Da última correção, se houve. */
+  delivered_at: string;
   late: boolean;
 }
 

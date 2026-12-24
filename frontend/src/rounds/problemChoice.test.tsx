@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -46,8 +46,11 @@ const show = (user = ana, exercise?: Exercise) =>
     <UploadDialog user={user} classroom={classroom} exercise={exercise} onClose={vi.fn()} onSent={vi.fn()} />,
   );
 
-/** Sem passar pela validação do navegador, em que o jsdom não vê o arquivo escolhido. */
-const send = () => fireEvent.submit(screen.getByRole("button", { name: "Enviar" }).closest("form") as HTMLFormElement);
+async function send() {
+  const page = new File(["foto"], "caderno.png", { type: "image/png" });
+  await userEvent.upload(screen.getByLabelText("Arquivo"), page);
+  await userEvent.click(screen.getByRole("button", { name: "Enviar" }));
+}
 
 it("com rodada aberta, exige dizer de qual problema é e mantém o sigilo", async () => {
   show();
@@ -59,7 +62,8 @@ it("com rodada aberta, exige dizer de qual problema é e mantém o sigilo", asyn
   expect(screen.getByText(/Os colegas só veem a sua solução depois do prazo/)).toBeInTheDocument();
   expect(screen.queryByLabelText(/Visível só para mim/)).not.toBeInTheDocument();
   await userEvent.type(screen.getByLabelText(/Teoria utilizada/), "Equação separável");
-  send();
+  await userEvent.type(screen.getByLabelText("Título"), "Minha conta");
+  await send();
   await waitFor(() => expect(sent?.get("exercise_id")).toBe("aberto"));
   expect(sent?.get("visibility")).toBe("CLASS_FEED");
 });
@@ -69,7 +73,8 @@ it("o que não é de um problema segue sem vínculo, com o aviso de que a turma 
   await userEvent.selectOptions(await screen.findByLabelText(new RegExp(question)), "Nenhum deles");
   expect(screen.getByText("A turma vê este envio assim que ele for publicado.")).toBeInTheDocument();
   await userEvent.click(screen.getByLabelText(/Visível só para mim/));
-  send();
+  await userEvent.type(screen.getByLabelText("Título"), "Minha conta");
+  await send();
   await waitFor(() => expect(sent).not.toBeNull());
   expect(sent?.has("exercise_id")).toBe(false);
   expect(sent?.get("visibility")).toBe("PRIVATE");
@@ -82,8 +87,14 @@ it("não pergunta sem rodada aberta, com o exercício já escolhido nem ao profe
   expect(screen.queryByLabelText(new RegExp(question))).not.toBeInTheDocument();
   first.unmount();
 
+  // Com o problema escolhido, só confere se já há uma entrega.
+  const second = show(ana, open);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Enviar" })).toBeEnabled());
+  expect(screen.queryByLabelText(new RegExp(question))).not.toBeInTheDocument();
+  second.unmount();
+
   fetched.length = 0;
-  show(ana, open).unmount();
+  show(ana, closed).unmount();
   show({ ...ana, ...professor });
   expect(screen.getByRole("button", { name: "Enviar" })).toBeEnabled();
   expect(fetched).toEqual([]);

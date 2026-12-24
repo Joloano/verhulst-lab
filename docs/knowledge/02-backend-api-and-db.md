@@ -26,6 +26,11 @@
 - `notebook_images (notebook_id FK, graph_id, title, storage_key, PK(notebook_id, graph_id))`: gráfico usado como figura. Aponta para o mesmo arquivo do gráfico, que só é apagado quando nem gráfico nem figura o usam (`unused_files`, em `services/notebooks.py`)
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
 
+Regras de uma entrega por problema:
+- Com a rodada aberta, um segundo `POST` do aluno para o mesmo problema recebe 409: a correção é por `PUT`. O que o professor publica não é entrega.
+- Com ela encerrada, a entrega não muda mais (`locked`, 409 no `PUT`). Uma nova versão vai para o mural como outro envio.
+- A lista da rodada mostra uma por aluno em cada problema: a última dentro do prazo ou, sem nenhuma, a última. Quem publica depois de ver as soluções dos colegas não troca a que chegou a tempo.
+
 Fotos e PDFs recebidos (`app/services/uploads.py`):
 - Dois arquivos são tratados por vez. Os demais esperam sem ser lidos: o corpo do pedido fica em `/tmp`.
 - A foto perde os metadados na mesma imagem aberta, sem cópia. Um JPEG acima de 25 megapixels é guardado na metade da resolução.
@@ -70,6 +75,8 @@ Exercícios, Mural & Anexos:
 - `GET /classrooms/{id}/feed` (lista unificada paginada de exercícios e soluções compartilhadas no grupo)
 - `POST /classrooms/{id}/submissions` (envio rápido de solução interativa, PDF gerado ou foto do caderno)
 - `POST /submissions/{id}/comments`
+- `PUT /submissions/{id}` (só o autor): troca o conteúdo pelo corrigido e guarda `edited_at`. Sem `file`, os arquivos atuais continuam; com ele, os novos tomam o lugar de todos. O id e os comentários ficam
+- `file` pode vir repetido no `POST` e no `PUT`: um PDF ou até 10 fotos, na ordem das páginas
 - `DELETE /submissions/{id}` e `DELETE /comments/{id}` (quem publicou ou o professor da turma), `DELETE /exercises/{id}` (só o professor)
 - `GET /attachments/{id}/file` (stream autenticado verificando pertencimento à turma)
 - `GET /attachments/{id}/graphs` (retorna todos os `saved_graphs` ancorados naquele PDF/foto para renderizar pinos clicáveis)

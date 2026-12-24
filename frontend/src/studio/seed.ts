@@ -11,6 +11,8 @@ export interface StudioSeed {
   /** Exercício que se resolve. Dá o enunciado, somente leitura, e a rodada, com prazo e sigilo. */
   exercise: Exercise | null;
   snapshot: Partial<LabSnapshot>;
+  /** Solução publicada de que o trabalho partiu, de quem quer que seja. */
+  submission?: Submission;
   /** Presente nos estudos de calor e de corda, que abrem em outra tela. */
   field?: FieldSnapshot | null;
   /** Distingue o rascunho deste trabalho dos demais. */
@@ -38,6 +40,7 @@ export const seedFromSubmission = (item: Submission, exercise: Exercise | null):
   title: item.title,
   steps: item.steps_md,
   exercise,
+  submission: item,
   snapshot: restoreSnapshot(item.equation_latex ?? "", item.params_json),
   field: restoreField(item.params_json),
   draft: `solucao-${item.id}`,

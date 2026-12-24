@@ -31,7 +31,7 @@ from app.db.models import (
     SubmissionKind,
     User,
 )
-from app.services.attachments import commit_with_file
+from app.services.attachments import commit_with_files
 from app.services.classrooms import add_member, create_classroom
 from app.services.storage import StorageService, build_storage
 from app.services.uploads import ValidatedFile
@@ -229,10 +229,10 @@ async def seed(db: AsyncSession, storage: StorageService) -> str | None:
         )
     )
     sheet = ValidatedFile(build_exercise_sheet(), "lista-1.pdf", "application/pdf", 2)
-    await commit_with_file(
+    await commit_with_files(
         db,
         storage,
-        sheet,
+        [sheet],
         owner_type=OwnerType.EXERCISE,
         owner_id=exercises[2].id,
         classroom_id=classroom.id,

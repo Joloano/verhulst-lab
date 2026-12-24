@@ -46,6 +46,8 @@ interface Props {
   onBack: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** Troca a foto ou o PDF. O que foi feito no Estúdio se corrige lá. */
+  onCorrect: () => void;
   onUpload: () => void;
   onAsk: () => void;
   onOpenInStudio: () => void;
@@ -55,19 +57,32 @@ interface Props {
 
 export function ItemDetail(props: Props) {
   const { item, user, canEdit, onBack, onEdit, onDelete, onUpload, onAsk } = props;
-  const { onOpenInStudio, onPresent, onOpenAttachment } = props;
+  const { onCorrect, onOpenInStudio, onPresent, onOpenAttachment } = props;
   const isExercise = item.type === "EXERCISE";
   const body = isExercise ? item.statement_md : item.steps_md;
   const field = restoreField(isExercise ? item.default_params : item.params_json);
   const latex =
     (isExercise ? item.canonical_latex : item.equation_latex) ??
     (field && !isExercise ? EQUATIONS[field.model] : null);
+  const isMine = item.author.id === user.id;
+  const canCorrect = isMine && !isExercise && !item.locked;
   const actions: ReactNode[] = [];
   if (isExercise || latex) {
     actions.push(
       <Button key="studio" variant="primary" onClick={onOpenInStudio}>
         <FlaskConical size={16} aria-hidden="true" />
-        {isExercise ? "Resolver no Estúdio" : "Abrir no Estúdio"}
+        {isExercise
+          ? "Resolver no Estúdio"
+          : canCorrect
+            ? "Corrigir no Estúdio"
+            : "Abrir no Estúdio"}
+      </Button>,
+    );
+  } else if (canCorrect) {
+    actions.push(
+      <Button key="correct" variant="primary" onClick={onCorrect}>
+        <Pencil size={16} aria-hidden="true" />
+        Corrigir
       </Button>,
     );
   }
@@ -104,7 +119,6 @@ export function ItemDetail(props: Props) {
       );
     }
   }
-  const isMine = item.author.id === user.id;
   if (canEdit || (isMine && !isExercise)) {
     actions.push(
       <Button key="delete" onClick={onDelete}>
@@ -131,6 +145,7 @@ export function ItemDetail(props: Props) {
           <time dateTime={item.created_at} className="num text-xs">
             {formatDate(item.created_at)}
           </time>
+          {!isExercise && item.edited_at && `, corrigida em ${formatDate(item.edited_at)}`}
           {!isExercise && item.visibility === "PRIVATE" && " (privado)"}
         </p>
         {isExercise && item.round && (

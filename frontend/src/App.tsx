@@ -124,9 +124,9 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
                   notify("Gráfico salvo na biblioteca da turma.");
                   goTo("graficos");
                 }}
-                onSent={() => {
+                onSent={({ edited_at }) => {
                   setFeedVersion((n) => n + 1);
-                  notify("Solução publicada no mural.");
+                  notify(edited_at ? "Correção salva." : "Solução publicada no mural.");
                   setWork(null);
                   goTo("mural");
                 }}
