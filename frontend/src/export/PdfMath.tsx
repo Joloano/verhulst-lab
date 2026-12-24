@@ -1,4 +1,4 @@
-import { G, Path, Rect, Svg, Text } from "@react-pdf/renderer";
+import { G, Path, Rect, Svg, Text, View } from "@react-pdf/renderer";
 import { type LiteElement } from "mathjax-full/js/adaptors/lite/Element.js";
 import type { ReactNode } from "react";
 
@@ -52,20 +52,53 @@ function convert(node: LiteElement, key: number): ReactNode {
   }
 }
 
-interface Props {
-  latex: string;
-  display?: boolean;
-  fontSize?: number;
-  maxWidth?: number;
+/** O texto em volta: tamanho da letra, entrelinha e largura da coluna, em pontos. */
+export interface TextSetting {
+  fontSize: number;
+  lineHeight: number;
+  width: number;
 }
 
-export function PdfMath({ latex, display = false, fontSize = 10, maxWidth = 500 }: Props) {
+/** Quanto a Arimo sobe acima da linha de base, em relação ao tamanho da letra. */
+const ASCENT = 0.905;
+/** Altura do x na Arimo e no MathJax. Como na tela, a fórmula cresce até igualar os dois. */
+const MATH_SIZE = 0.528 / 0.431;
+
+interface Props extends TextSetting {
+  latex: string;
+  display?: boolean;
+}
+
+export function PdfMath({ latex, display = false, fontSize, lineHeight, width }: Props) {
   const svg = latexToSvg(latex, display);
   if (!svg) return <Text style={{ fontFamily: MONO }}>{drawable(latex)}</Text>;
-  const scale = Math.min(fontSize, maxWidth / svg.width);
+  const scale = Math.min(fontSize * MATH_SIZE, width / svg.width);
+  const depth = svg.depth * scale;
+  const rise = svg.height * scale - depth;
+  // O react-pdf deixa a folga da entrelinha toda embaixo da letra.
+  const foot = (lineHeight - ASCENT) * fontSize;
   return (
-    <Svg viewBox={svg.viewBox} width={svg.width * scale} height={svg.height * scale}>
-      {(svg.root.children as LiteElement[]).map(convert)}
-    </Svg>
+    // Em linha e sem `height`: de outro jeito, o layout não mede o filho na primeira passada, e o
+    // parágrafo sai mais baixo do que é.
+    <View
+      wrap={false}
+      style={{
+        flexDirection: "row",
+        width: svg.width * scale,
+        paddingBottom: Math.max(0, depth - foot),
+      }}
+    >
+      {/* Um texto se alinha pelo pé da linha, e um bloco, pelo do primeiro filho. Este faz as duas
+          linhas de base coincidirem. */}
+      <View style={{ height: rise + foot }} />
+      <Svg
+        viewBox={svg.viewBox}
+        width={svg.width * scale}
+        height={svg.height * scale}
+        style={{ position: "absolute", top: 0, left: 0 }}
+      >
+        {(svg.root.children as LiteElement[]).map(convert)}
+      </Svg>
+    </View>
   );
 }

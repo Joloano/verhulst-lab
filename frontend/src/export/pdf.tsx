@@ -6,11 +6,19 @@ import { figureToPng } from "../lab/Plot";
 import { COLORS } from "../theme";
 import { BOLD, loadFonts, MONO, SANS } from "./fonts";
 import { PdfMarkdown, TextLine } from "./PdfMarkdown";
-import { PdfMath } from "./PdfMath";
+import { PdfMath, type TextSetting } from "./PdfMath";
 import type { Report } from "./report";
 
+const MARGIN = 44;
+const TEXT: TextSetting = { fontSize: 10, lineHeight: 1.4, width: 595 - 2 * MARGIN };
 const styles = StyleSheet.create({
-  page: { padding: 44, fontFamily: SANS, fontSize: 10, color: COLORS.text, lineHeight: 1.4 },
+  page: {
+    padding: MARGIN,
+    fontFamily: SANS,
+    fontSize: TEXT.fontSize,
+    lineHeight: TEXT.lineHeight,
+    color: COLORS.text,
+  },
   heading: {
     fontFamily: BOLD,
     fontSize: 11,
@@ -58,20 +66,20 @@ export function ReportDocument({ report, chart }: { report: Report; chart: strin
         </TextLine>
         {report.statement.trim() && (
           <Section title="Enunciado">
-            <PdfMarkdown source={report.statement} />
+            <PdfMarkdown source={report.statement} setting={TEXT} />
           </Section>
         )}
         <Section title="Equação">
-          <PdfMath latex={report.latex} display fontSize={13} />
+          <PdfMath latex={report.latex} display {...TEXT} fontSize={12} />
         </Section>
         {report.theory?.trim() && (
           <Section title="Teoria utilizada">
-            <PdfMarkdown source={report.theory} />
+            <PdfMarkdown source={report.theory} setting={TEXT} />
           </Section>
         )}
         {report.steps.trim() && (
           <Section title="Resolução">
-            <PdfMarkdown source={report.steps} />
+            <PdfMarkdown source={report.steps} setting={TEXT} />
           </Section>
         )}
         <Section title="Parâmetros">

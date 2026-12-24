@@ -26,25 +26,46 @@ beforeAll(loadFonts);
 type Pdf = Parameters<typeof renderToBuffer>[0];
 /** O leitor separa trechos de fontes diferentes, e uma palavra longa pode ter quebrado de linha. */
 const compact = (text: string) => text.replace(/[\s-]+/g, "");
+/** Um trecho de texto e onde ele ficou, em pontos. O `y` é o da linha de base. */
+interface Spot {
+  text: string;
+  page: number;
+  x: number;
+  y: number;
+}
 /** Gera o PDF e lê o texto de volta, como quem o abre e copia. */
 async function textOf(document: ReactElement) {
   const buffer = await renderToBuffer(document as Pdf);
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const file = await getDocument({ data: new Uint8Array(buffer), verbosity: 0 }).promise;
   const words: string[] = [];
+  const spots: Spot[] = [];
   /** Onde termina a palavra mais à direita, em pontos. */
   let right = 0;
   for (let page = 1; page <= file.numPages; page += 1) {
     const { items } = await (await file.getPage(page)).getTextContent();
     for (const item of items) {
       if (!("str" in item)) continue;
+      const [x, y] = [Number(item.transform[4]), Number(item.transform[5])];
       words.push(item.str);
-      right = Math.max(right, Number(item.transform[4]) + item.width);
+      if (item.str.trim()) spots.push({ text: item.str, page, x, y });
+      right = Math.max(right, x + item.width);
     }
   }
   const raw = words.join(" ");
   const { info } = await file.getMetadata();
-  return { raw, text: compact(raw), right, info, source: buffer.toString("latin1") };
+  return { raw, text: compact(raw), spots, right, info, source: buffer.toString("latin1") };
+}
+
+/** As linhas na ordem em que se lê, cada uma da esquerda para a direita. */
+function linesOf(spots: Spot[]): Spot[][] {
+  const lines: Spot[][] = [];
+  for (const spot of [...spots].sort((a, b) => a.page - b.page || b.y - a.y)) {
+    const line = lines.at(-1);
+    if (line?.[0]?.page === spot.page && line[0].y - spot.y < 2) line.push(spot);
+    else lines.push([spot]);
+  }
+  return lines.map((line) => line.sort((a, b) => a.x - b.x));
 }
 
 const PIXEL =
@@ -185,6 +206,72 @@ describe("o texto sai no PDF como foi escrito", () => {
   it("junta o acento separado da letra, e só o que nenhuma fonte tem vira □", () => {
     expect(drawable("ac\u0327a\u0303o → ∞ λ")).toBe("ação → ∞ λ");
     expect(drawable("Pronto ✓ 🎉❤️\nfim")).toBe("Pronto ✓ □❤\nfim");
+  });
+});
+
+describe("texto e fórmulas dividem a linha", () => {
+  /** Pedaço de uma fórmula que sai no PDF como texto e, por isso, tem posição. */
+  const MARK = String.raw`\text{ã}`;
+  const FRACTION = String.raw`$\frac{dP}{dt}$`;
+  const LEFT = 3 * 28.35;
+  const RIGHT = 595 - 2 * 28.35;
+  const inReport = (steps: string) =>
+    textOf(<ReportDocument report={{ ...report, statement: "", steps }} chart={PIXEL} />);
+  const inNotebook = (introduction: string) => {
+    const content = { authors: [], advisors: [], sections: { introduction }, references: [], figures: [] };
+    const notebook = { title: "T", author: { id: "s", name: "A" }, content } as unknown as Notebook;
+    return textOf(<NotebookDocument notebook={notebook} images={[]} />);
+  };
+
+  it("nenhuma linha começa com um espaço nem com a vírgula de uma fórmula", async () => {
+    const prose = "O crescimento perde força à medida que a população se aproxima do limite do lago. ";
+    // Cada parágrafo começa um "i" depois do anterior, que é mais estreito que um espaço ou uma
+    // vírgula. Assim, em algum deles, só ela ou ele não caberia na linha.
+    const text = Array.from({ length: 16 }, (_, i) =>
+      [prose.repeat(2), `$${MARK}$, `.repeat(60)].map((part) => `${"i".repeat(i + 1)} ${part}`),
+    );
+    const { spots } = await inNotebook(text.flat().join("\n\n"));
+    // Fora o título, o autor e os números das páginas.
+    const starts = linesOf(spots).flatMap(([first]) =>
+      first && !/^(?:T|A|\d)$/.test(first.text) ? first : [],
+    );
+    expect(starts.length).toBeGreaterThan(60);
+    for (const { text: start, x } of starts) {
+      expect(start).not.toMatch(/^[\s,]/);
+      expect(x).toBeCloseTo(LEFT, 1);
+    }
+  });
+
+  it.each([
+    ["relatório", inReport, 10, 1.4],
+    ["caderno", inNotebook, 11, 1.5],
+  ])("a fórmula assenta na linha de base do texto: %s", async (_, render, size, leading) => {
+    const { spots } = await render(
+      `${`palavra ${FRACTION} `.repeat(30)}\\\nantes ($${MARK}$) fim\n\nDepois`,
+    );
+    const at = (pattern: RegExp) => spots.find(({ text }) => pattern.test(text))?.y ?? NaN;
+    expect(at(/^ã$/)).toBeCloseTo(at(/antes/), 1);
+    expect(at(/^ã$/)).toBeCloseTo(at(/fim/), 1);
+    // As frações afastam as linhas, e o parágrafo seguinte começa abaixo de todas elas.
+    expect(at(/fim/) - at(/Depois/)).toBeCloseTo(size * leading + 6, 1);
+  });
+
+  it("as palavras continuam em ordem de uma página para a outra", async () => {
+    const order = Array.from({ length: 1000 }, (_, i) => i);
+    const { spots } = await inNotebook(
+      order.map((i) => (i % 5 === 0 ? `${FRACTION}, p${i}` : `p${i}`)).join(" "),
+    );
+    const read = linesOf(spots).flat().map(({ text }) => text).join(" ").matchAll(/p(\d+)/g);
+    expect(spots.at(-1)?.page).toBeGreaterThan(1);
+    expect([...read].map(([, number]) => Number(number))).toEqual(order);
+  });
+
+  it("uma fórmula larga encolhe até caber na coluna, também dentro de uma lista", async () => {
+    const wide = `x=${"a+b+c+".repeat(16)}${MARK}`;
+    const { spots } = await inNotebook(`$$${wide}$$\n\n- $${wide}$`);
+    const ends = spots.filter(({ text }) => text === "ã");
+    expect(ends).toHaveLength(2);
+    for (const { x } of ends) expect(x).toBeLessThan(RIGHT);
   });
 });
 

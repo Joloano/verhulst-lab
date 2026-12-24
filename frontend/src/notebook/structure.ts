@@ -47,10 +47,10 @@ export const SECTIONS: readonly { id: SectionId; title: string; guide: string }[
 
 /** Bibliografia do projeto de pesquisa. */
 export const LIBRARY: readonly string[] = [
-  "ALLEVATO, N. S. G.; ONUCHIC, L. R. Novas reflexões sobre o ensino-aprendizagem de matemática através da resolução de problemas. In: BICUDO, M. A. V.; BORBA, M. C. (Orgs.). **Educação Matemática**: pesquisa em movimento. São Paulo: Cortez, 2004. p. 213-231.",
   "BOYCE, W. E.; DIPRIMA, R. C. **Elementary Differential Equations and Boundary Value Problems**. 9. ed. John Wiley & Sons, 2009.",
   "DULLIUS, M. M.; ARAUJO, I. S.; VEIT, E. A. Ensino e Aprendizagem de Equações Diferenciais com Abordagem Gráfica, Numérica e Analítica: uma experiência em Cursos de Engenharia. **Bolema**: Boletim de Educação Matemática, v. 24, p. 17-42, 2011.",
   "EVES, H. **Introdução à história da matemática**. Campinas: Unicamp, 2004.",
+  "ONUCHIC, L. R.; ALLEVATO, N. S. G. Novas reflexões sobre o ensino-aprendizagem de matemática através da resolução de problemas. In: BICUDO, M. A. V.; BORBA, M. C. (Orgs.). **Educação Matemática**: pesquisa em movimento. São Paulo: Cortez, 2004. p. 213-231.",
   "ŠOLÍN, P. **Partial Differential Equations and the Finite Element Method**. John Wiley & Sons, 2005.",
   "ZILL, D. G. **Equações diferenciais com aplicações em modelagem**. São Paulo: Cengage Learning, 2016.",
 ];
