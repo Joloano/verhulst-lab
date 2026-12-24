@@ -165,9 +165,49 @@ O proxy precisa informar em `X-Forwarded-For` o IP de quem acessa, que os limite
 docker compose -f docker-compose.prod.yml --env-file .env.prod logs api
 ```
 
+### Cópias de segurança
+
+As contas, as soluções e os anexos ficam em volumes do Docker. Para copiar tudo, com o sistema no ar:
+
+```powershell
+python scripts/backup.py
+```
+
+Cada cópia é um `.zip` completo em `backups/`, com a data e a versão do sistema no nome. Ficam as 14 mais recentes, ou quantas você pedir com `--keep`. O script precisa só do Python 3.9 ou mais novo, sem pacotes; no Linux, o comando costuma ser `python3`.
+
+Agende-a para todo dia. No Linux, use `crontab -e`; no Windows, o Agendador de Tarefas:
+
+```text
+15 3 * * * cd /opt/verhulst-lab && python3 scripts/backup.py && rclone copy backups remoto:verhulst
+```
+
+O [rclone](https://rclone.org) **leva a cópia para fora do servidor**, ao Google Drive, ao OneDrive ou a um bucket. Sem isso, ela se perde junto com ele. As cópias têm dados pessoais dos alunos: use um destino cifrado (`rclone crypt`), limite quem tem acesso e apague as antigas. O `.env.prod` não vai na cópia; guarde-o em um gerenciador de senhas.
+
+Para restaurar em uma máquina nova, instale o Docker, clone o repositório, crie o `.env.prod` e rode:
+
+```powershell
+python scripts/restore.py CAMINHO/DA/COPIA.zip
+```
+
+O script confere a cópia, monta as imagens, carrega os dados e inicia o sistema. Todos precisam entrar de novo. De vez em quando, confira a data da última cópia e ensaie a restauração em outra máquina: é a única prova de que ela serve.
+
+### Atualizar
+
+```powershell
+python scripts/update.py
+```
+
+O script copia os dados, baixa a nova versão, monta as imagens e muda o banco. Só então troca o sistema, que para por alguns segundos. Se algo falhar antes da troca, a versão atual continua no ar. No fim, ele mostra os comandos para voltar à anterior, caso um problema só apareça depois.
+
+Não atualize só com `git pull` e `docker compose up`: o sistema sairia do ar se a mudança no banco falhasse, e não haveria uma cópia recente dos dados.
+
+As imagens antigas continuam no disco. De vez em quando, apague-as com `docker image prune`.
+
 ### Arquivos em S3
 
 Por padrão, os anexos ficam em um volume do Docker. Para usar AWS S3, Cloudflare R2 ou MinIO, defina `STORAGE_BACKEND=s3` e os campos `S3_*`. O bucket deve ser privado, e a chave precisa só das permissões de [`deploy/s3-policy.json`](deploy/s3-policy.json), com o nome do seu bucket.
+
+Com S3, `backup.py` copia só o banco, e os arquivos precisam de proteção no próprio bucket, por mais tempo do que você guarda as cópias. Na AWS, ligue o versionamento, com uma regra que apague as versões antigas depois de 30 dias. O R2 não guarda versões: copie o bucket para outro todo dia, com `rclone copy`. Para restaurar, aponte o `.env.prod` para o mesmo bucket.
 
 Para testar com um MinIO local, que já cria o bucket:
 
@@ -242,7 +282,7 @@ backend/    API, regras de negócio, migrações e testes
 frontend/   interface, motor numérico, aulas e testes E2E
 deploy/     imagens e nginx de produção
 docs/       base de conhecimento, decisões e imagens
-scripts/    verificação do projeto e das imagens de produção
+scripts/    verificação do projeto; cópia, restauração e atualização em produção
 ```
 
 ## Testes
@@ -259,7 +299,7 @@ Para testar as imagens de produção, com o Docker aberto:
 python scripts/test_production.py
 ```
 
-Ele monta as imagens, sobe um sistema à parte e confere as migrações, a página, a API e o envio de um PDF. No fim, remove esse sistema.
+Ele monta as imagens, sobe um sistema à parte e confere as migrações, a página, a API e o envio de um PDF. Depois copia os dados, restaura-os em um sistema limpo e ensaia uma atualização com defeito. No fim, remove tudo.
 
 ## Documentação
 

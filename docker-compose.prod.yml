@@ -12,7 +12,8 @@ x-api: &api
     dockerfile: deploy/backend.Dockerfile
     args:
       EXTRAS: ${BACKEND_EXTRAS:-s3}
-  image: verhulst-lab-api
+  # O nome do projeto separa estas imagens das que scripts/test_production.py monta.
+  image: ${COMPOSE_PROJECT_NAME}-api
   environment:
     ENV: prod
     DATABASE_URL: postgresql+asyncpg://verhulst:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@db/verhulst
@@ -82,7 +83,7 @@ services:
     build:
       context: .
       dockerfile: deploy/frontend.Dockerfile
-    image: verhulst-lab-web
+    image: ${COMPOSE_PROJECT_NAME}-web
     restart: unless-stopped
     logging: *logging
     # Só na própria máquina: publique por um proxy com HTTPS.

@@ -18,7 +18,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 11 | Alinhamento ao projeto de pesquisa: rodadas, problemas, 2ª ordem, calor e onda, caderno | DONE |
 | 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | DONE |
 | 13 | Demais defeitos: issues 45 a 48 e 69 | DONE |
-| 14 | Uso em produção: issues 58 a 60 | IN_PROGRESS |
+| 14 | Uso em produção: issues 58 a 60 | DONE |
 
 ## Critérios de aceite
 
@@ -146,6 +146,10 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-23 | Os PDFs levam as fontes Arimo e DejaVu Sans dentro do arquivo | As fontes padrão do PDF não têm letras gregas nem símbolos. A Arimo tem o desenho e as larguras da Helvetica, usada antes |
 | 2026-12-23 | A API não registra acessos em produção; o nginx registra, sem o texto das buscas | O texto pode ser o nome de um aluno, e os acessos empurrariam a auditoria para fora do limite dos registros |
 | 2026-12-23 | O CI monta as imagens e testa um sistema recém-instalado (`scripts/test_production.py`); a imagem com o leitor local, só quando algo dela muda | Um erro no nginx, no Dockerfile ou no Compose só aparecia no servidor. A imagem do leitor é grande demais para cada PR |
+| 2026-12-24 | A cópia de segurança usa só o `pg_dump` e o `tar` das imagens, e os scripts, só a biblioteca padrão do Python | Precisa funcionar com a API parada, em versões antigas do sistema e em um servidor sem nada instalado |
+| 2026-12-24 | A restauração carrega a cópia ao lado dos dados atuais e só depois os troca | Uma cópia danificada, de versão mais nova ou grande demais para o disco não pode derrubar o sistema que está no ar |
+| 2026-12-24 | A atualização é feita por `scripts/update.py`, que muda o banco antes de trocar os contêineres | O `docker compose up` tira a API do ar primeiro: se a migração falha, o sistema fica parado |
+| 2026-12-24 | Sessões e links de recuperação ficam fora da cópia | Restaurados, dariam acesso a quem já tinha saído do sistema |
 
 ## Ainda não verificado
 
@@ -153,3 +157,4 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 - `gemini` contra a API real: os testes usam respostas HTTP simuladas.
 - Envio por SMTP a um provedor real: testado só com servidor simulado.
 - Cloudflare R2: o `S3Storage` foi validado com MinIO real, mas o R2 exige uma conta.
+- Cópia, restauração e atualização em um servidor Windows: testadas só no Linux.

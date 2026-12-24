@@ -10,6 +10,8 @@ node_modules/
 dist/
 *.tsbuildinfo
 storage/
+# Cópias de segurança: têm dados pessoais.
+backups/
 playwright-report/
 test-results/
 .claude/
