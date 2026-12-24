@@ -1,21 +1,22 @@
-import { lakeSolution } from "./check";
+import type { PredictionSpace } from "./types";
 
-export const SKETCH = { tMax: 20, yMax: 150, samples: 41 } as const;
-export const SKETCH_TIMES = Array.from(
-  { length: SKETCH.samples },
-  (_, i) => (i * SKETCH.tMax) / (SKETCH.samples - 1),
-);
+/** Instantes guardados de cada previsão, qualquer que seja o percurso. */
+const SAMPLES = 41;
 
 export type Drawing = (number | null)[];
-export const EMPTY_DRAWING: Drawing = SKETCH_TIMES.map(() => null);
+export const EMPTY_DRAWING: Drawing = Array.from({ length: SAMPLES }, () => null);
+
+export const timesOf = ({ tMax }: PredictionSpace) =>
+  EMPTY_DRAWING.map((_, i) => (i * tMax) / (SAMPLES - 1));
 
 /** Liga dois pontos do traço, preenchendo os instantes que o ponteiro pulou. */
 export function drawSegment(
   drawing: Drawing,
+  tMax: number,
   from: { t: number; y: number },
   to: { t: number; y: number },
 ): Drawing {
-  const index = (t: number) => Math.round((t / SKETCH.tMax) * (SKETCH.samples - 1));
+  const index = (t: number) => Math.round((t / tMax) * (SAMPLES - 1));
   const [a, b] = [index(from.t), index(to.t)];
   const next = [...drawing];
   const count = Math.max(1, Math.abs(b - a));
@@ -44,32 +45,20 @@ export function completeDrawing(drawing: Drawing): number[] {
   });
 }
 
-/** Alternativa ao desenho, para quem usa teclado ou leitor de tela. */
-export const SHAPES: readonly { id: string; label: string; f: (t: number) => number }[] = [
-  { id: "reta", label: "Cresce sempre no mesmo ritmo", f: (t) => 10 + 5 * t },
-  { id: "acelera", label: "Cresce cada vez mais rápido", f: (t) => 10 * Math.exp(0.135 * t) },
-  {
-    id: "desacelera",
-    label: "Cresce rápido e vai desacelerando",
-    f: (t) => 100 - 90 * Math.exp(-t / 4),
-  },
-  { id: "s", label: "Começa devagar, acelera e depois para", f: lakeSolution },
-  { id: "oscila", label: "Sobe e desce", f: (t) => 60 - 50 * Math.cos(t / 1.6) },
-  {
-    id: "cai",
-    label: "Cresce e depois diminui",
-    f: (t) => 10 + 90 * Math.exp(-((t - 9) ** 2) / 18),
-  },
-];
+const isNumbers = (value: unknown): value is number[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "number" && Number.isFinite(item));
 
 export function readDrawing(answer: unknown): number[] | null {
   if (typeof answer !== "object" || answer === null || !("points" in answer)) return null;
   const { points } = answer;
-  return Array.isArray(points) &&
-    points.length === SKETCH.samples &&
-    points.every((value) => typeof value === "number" && Number.isFinite(value))
-    ? (points as number[])
-    : null;
+  return isNumbers(points) && points.length === SAMPLES ? points : null;
+}
+
+/** Quantos dados restaram depois de cada lançamento, começando por todos. */
+export function readThrows(answer: unknown): number[] | null {
+  if (typeof answer !== "object" || answer === null || !("left" in answer)) return null;
+  const { left } = answer;
+  return isNumbers(left) && left.length > 1 ? left : null;
 }
 
 export function readText(answer: unknown): string {

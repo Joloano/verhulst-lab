@@ -51,6 +51,14 @@ class EquationKind(enum.StrEnum):
     PDE = "PDE"
 
 
+class LessonPath(enum.StrEnum):
+    """Percursos de aulas guiadas. O conteúdo fica no cliente, em `frontend/src/learn/`."""
+
+    LOGISTIC = "logistica"
+    DECAY = "decaimento"
+    SPRING = "massa-mola"
+
+
 class NoticeKind(enum.StrEnum):
     """Avisos por e-mail. Cada pessoa escolhe quais receber."""
 
@@ -142,8 +150,12 @@ class Classroom(Identified, Base):
     description: Mapped[str] = mapped_column(Text, default="")
     invite_code: Mapped[str] = mapped_column(String(12), unique=True)
     professor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
-    # O professor dita o ritmo: as aulas de 1 até este número estão abertas à turma.
-    released_lessons: Mapped[int] = mapped_column(default=1, server_default="1")
+    # O professor dita o ritmo: em cada percurso, as aulas de 1 até este número estão abertas.
+    released_lessons: Mapped[dict[str, int]] = mapped_column(
+        JSONB,
+        default=lambda: {LessonPath.LOGISTIC.value: 1},
+        server_default='{"logistica": 1}',
+    )
     # Arquivada, fica só para leitura. Ainda dá para excluir o que há nela.
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -331,6 +343,7 @@ class ActivityResponse(Base):
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
     )
+    path: Mapped[str] = mapped_column(String(20), primary_key=True)
     lesson: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     step: Mapped[str] = mapped_column(String(40), primary_key=True)
     answer: Mapped[Any] = mapped_column(JSONB)

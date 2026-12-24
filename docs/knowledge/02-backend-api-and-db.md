@@ -21,7 +21,7 @@
 - `rate_limits (key PK, hits, expires_at)`: `key` é um hash, porque a chave pode conter IP ou matrícula
 - `sent_notices (user_id FK, kind, subject, sent_at, PK(user_id, kind, subject))`: avisos que já saíram, guardados por 14 dias para não se repetirem
 - `password_resets (id UUID PK, user_id FK, token_hash UNIQUE, account_state, expires_at, created_at)`
-- `activity_responses (classroom_id FK, user_id FK, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, lesson, step))`
+- `activity_responses (classroom_id FK, user_id FK, path, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, path, lesson, step))`. `path` é o percurso de aulas, um dos `LessonPath`
 - `messages (id UUID PK, classroom_id FK, student_id FK, author_id FK, body TEXT, read_at NULL, created_at)`: uma conversa por aluno em cada turma, visível só a ele e ao professor
 - `notebooks (id UUID PK, classroom_id FK NULL ON DELETE SET NULL, author_id FK, title, content JSONB, shared, feedback, feedback_at NULL, feedback_seen_at NULL, updated_at, created_at)`: do autor, dentro ou fora da turma; o professor dela só lê se ele compartilhar
   `content` traz autores e orientadores em ordem, cada um com nome, instituição e e-mail opcionais, além das seções, referências e figuras
@@ -71,7 +71,7 @@ Auth & Turmas:
 - Cadernos: `GET`/`POST /notebooks` (os da própria pessoa), `GET /classrooms/{id}/notebooks` (os compartilhados com o professor), `GET`/`PUT`/`DELETE /notebooks/{id}` (o `PUT` leva a versão lida em `base` e devolve 409 se outra aba salvou antes), `GET /notebooks/{id}/figures/{gráfico}`, `PUT /notebooks/{id}/feedback` (o professor), `POST /notebooks/{id}/feedback/read` (o autor, ao abri-la). Para escrever, `GET /submissions/mine` e `GET /graphs/mine` trazem o que a pessoa fez em qualquer turma
 - Rascunhos: `GET`/`PUT /classrooms/{id}/drafts/{slot}`. O `PUT` leva em `base` a versão lida e devolve 409 se outro aparelho gravou antes; `content: null` apaga
 - Dúvidas: `GET /classrooms/{id}/conversations` (todas para o professor, só a própria para o aluno), `GET .../{student_id}` (50 mensagens por vez; `before` traz as anteriores a uma delas), `GET .../{student_id}/changes?since=` (só o que foi escrito ou lido desde `as_of`, devolvido em cada resposta), `POST .../{student_id}`, `POST .../{student_id}/read`
-- Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release`, `GET .../overview`, `PUT .../{aula}/{etapa}`, `PUT .../{aula}/{etapa}/feedback/{aluno}`
+- Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release` (percurso e até qual aula), `GET .../{percurso}/overview`, `PUT .../{percurso}/{aula}/{etapa}`, `PUT .../{percurso}/{aula}/{etapa}/feedback/{aluno}`
 - Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)
 - Alunos, só para o professor dono: `GET`/`POST /classrooms/{id}/students`, `PATCH`/`DELETE /classrooms/{id}/students/{student_id}`, `POST .../reset-password`
 - `POST /classrooms` (somente PROFESSOR), `POST /classrooms/join` (via `invite_code`), `GET /classrooms`, `GET /classrooms/{id}`

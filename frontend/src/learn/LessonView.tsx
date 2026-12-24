@@ -1,20 +1,22 @@
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { type AnswerDraft, sendAnswer, type StepResponse } from "../api/lessons";
+import { type AnswerDraft, sendAnswer, type StepPlace, type StepResponse } from "../api/lessons";
 import { errorMessage } from "../api/client";
 import { useReadOnly } from "../classroom/readOnly";
 import { Markdown } from "../math/Markdown";
 import { Button } from "../ui/Button";
 import { readDrawing } from "./sketch";
 import { StepCard } from "./StepCard";
-import type { Lesson } from "./types";
+import type { Lesson, LessonPath } from "./types";
 
 interface Props {
   classroomId: string;
+  path: LessonPath;
   lesson: Lesson;
   /** O professor vê tudo aberto, com o roteiro, e nada do que responde é registrado. */
   isTeacher: boolean;
+  /** De todas as aulas do percurso: uma previsão pode voltar em outra aula. */
   responses: StepResponse[];
   onResponse: (response: StepResponse) => void;
   onBack: () => void;
@@ -22,7 +24,7 @@ interface Props {
   next: ReactNode;
 }
 
-export const stepKey = (lesson: number, step: string) => `${lesson}/${step}`;
+export const stepKey = ({ path, lesson, step }: StepPlace) => `${path}/${lesson}/${step}`;
 
 function TeacherNotes({ lesson }: { lesson: Lesson }) {
   const { goal, minutes, questions, watch } = lesson.teacher;
@@ -49,7 +51,7 @@ function TeacherNotes({ lesson }: { lesson: Lesson }) {
 }
 
 export function LessonView(props: Props) {
-  const { classroomId, lesson, isTeacher, responses, onResponse, onBack, next } = props;
+  const { classroomId, path, lesson, isTeacher, responses, onResponse, onBack, next } = props;
   const readOnly = useReadOnly();
   const [local, setLocal] = useState<Record<string, StepResponse>>({});
   const [failed, setFailed] = useState<{
@@ -57,11 +59,18 @@ export function LessonView(props: Props) {
     draft: AnswerDraft;
     message: string;
   } | null>(null);
-  const saved = new Map(responses.map((r) => [stepKey(r.lesson, r.step), r]));
-  const find = (number: number, step: string) =>
-    local[stepKey(number, step)] ?? saved.get(stepKey(number, step));
+  const saved = new Map(responses.map((r) => [stepKey(r), r]));
+  const placeOf = (step: string, number = lesson.number) => ({
+    path: path.id,
+    lesson: number,
+    step,
+  });
+  const find = (step: string, number?: number) => {
+    const key = stepKey(placeOf(step, number));
+    return local[key] ?? saved.get(key);
+  };
 
-  const firstOpen = lesson.steps.findIndex((step) => !find(lesson.number, step.id)?.finished);
+  const firstOpen = lesson.steps.findIndex((step) => !find(step.id)?.finished);
   const doneCount = firstOpen === -1 ? lesson.steps.length : firstOpen;
   const [visible, setVisible] = useState(() => Math.min(doneCount, lesson.steps.length - 1));
   const lastCard = useRef<HTMLDivElement>(null);
@@ -76,7 +85,7 @@ export function LessonView(props: Props) {
 
   async function save(step: string, draft: AnswerDraft) {
     try {
-      onResponse(await sendAnswer(classroomId, lesson.number, step, draft));
+      onResponse(await sendAnswer(classroomId, placeOf(step), draft));
       setFailed(null);
     } catch (error) {
       setFailed({ step, draft, message: errorMessage(error) });
@@ -84,14 +93,13 @@ export function LessonView(props: Props) {
   }
 
   function answer(step: string, draft: AnswerDraft) {
-    const previous = find(lesson.number, step);
+    const previous = find(step);
     const attempts = (previous?.attempts ?? 0) + (draft.correct === null ? 0 : 1);
     // A tela responde na hora; o registro no servidor segue em paralelo.
     setLocal((current) => ({
       ...current,
-      [stepKey(lesson.number, step)]: {
-        lesson: lesson.number,
-        step,
+      [stepKey(placeOf(step))]: {
+        ...placeOf(step),
         answer: draft.answer,
         solved: previous?.solved || draft.correct === true,
         finished: previous?.finished || draft.finished,
@@ -104,18 +112,15 @@ export function LessonView(props: Props) {
     if (!isTeacher && !readOnly) void save(step, draft);
   }
 
-  const drawing = readDrawing(find(1, "previsao")?.answer);
+  // A previsão desenhada no começo volta na etapa que a compara com o modelo.
+  const source = lesson.steps.find((step) => step.kind === "compare")?.source;
+  const drawing = source ? readDrawing(find(source.step, source.lesson)?.answer) : null;
   const shown = isTeacher ? lesson.steps : lesson.steps.slice(0, visible + 1);
   const current = lesson.steps[visible];
   const canContinue =
-    !isTeacher &&
-    visible < lesson.steps.length - 1 &&
-    current &&
-    find(lesson.number, current.id)?.finished;
+    !isTeacher && visible < lesson.steps.length - 1 && current && find(current.id)?.finished;
   const complete = firstOpen === -1;
-  const notes = lesson.steps.filter(
-    (step) => step.board && (isTeacher || find(lesson.number, step.id)?.finished),
-  );
+  const notes = lesson.steps.filter((step) => step.board && (isTeacher || find(step.id)?.finished));
 
   return (
     <div className="mx-auto grid max-w-6xl gap-4 p-3 lg:grid-cols-[minmax(0,1fr)_19rem] lg:p-4">
@@ -125,7 +130,9 @@ export function LessonView(props: Props) {
             <ArrowLeft size={14} aria-hidden="true" />
             Todas as aulas
           </Button>
-          <p className="num mt-4 text-sm text-muted">Aula {lesson.number}</p>
+          <p className="mt-4 text-sm text-muted">
+            {path.name}, aula <span className="num">{lesson.number}</span>
+          </p>
           <h2 className="text-2xl leading-tight font-semibold">{lesson.title}</h2>
           <div className="text-[1.05rem]">
             <Markdown source={lesson.problem} />
@@ -156,7 +163,8 @@ export function LessonView(props: Props) {
             <StepCard
               step={step}
               number={i + 1}
-              response={find(lesson.number, step.id)}
+              response={find(step.id)}
+              space={path.prediction}
               drawing={drawing}
               onAnswer={(draft) => answer(step.id, draft)}
             />

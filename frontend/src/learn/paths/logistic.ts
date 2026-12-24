@@ -1,9 +1,14 @@
-import type { Lesson } from "./types";
+import { logisticSolution } from "../../engine/integrators";
+import type { Lesson, LessonPath } from "../types";
 
 const t = String.raw;
 
 /** Condições do lago, as mesmas em todo o percurso (P em mil peixes, t em anos). */
 export const LAKE = { r: 0.5, K: 100, P0: 10 } as const;
+export const lakeSolution = logisticSolution(LAKE.r, LAKE.K, LAKE.P0);
+
+/** Lago vazio, começo, meio, cheio e lotado. */
+const POPULATIONS = [0, 10, 50, 100, 120] as const;
 
 /**
  * Levedura em cultura (T. Carlson, 1913): biomassa a cada hora, de 0 a 18 h.
@@ -14,7 +19,7 @@ export const YEAST = [
   651.1, 655.9, 659.6, 661.8,
 ] as const;
 
-export const LESSONS: readonly Lesson[] = [
+const LESSONS: readonly Lesson[] = [
   {
     number: 1,
     title: "Quantos peixes haverá no lago?",
@@ -24,10 +29,10 @@ export const LESSONS: readonly Lesson[] = [
         id: "previsao",
         title: "Previsão inicial",
         kind: "sketch",
+        comparedIn: 3,
         prompt:
           "Antes de qualquer conta: como você imagina a quantidade de peixes ao longo dos 20 anos? Desenhe. Não existe resposta errada aqui, e você vai voltar a este desenho.",
-        explain:
-          "Previsão guardada. Um modelo é isto: uma ideia sobre como algo muda, que depois testamos.",
+        explain: "Um modelo é isto: uma ideia sobre como algo muda, que depois testamos.",
       },
       {
         id: "taxa-10",
@@ -64,7 +69,10 @@ export const LESSONS: readonly Lesson[] = [
         kind: "choice",
         prompt: t`Chamando de $P(t)$ a quantidade de peixes no instante $t$, qual símbolo representa esse **ritmo**?`,
         options: [
-          { text: "$P(t)$", feedback: "$P(t)$ diz quantos peixes **há**, não com que rapidez mudam." },
+          {
+            text: "$P(t)$",
+            feedback: "$P(t)$ diz quantos peixes **há**, não com que rapidez mudam.",
+          },
           {
             text: t`$\frac{dP}{dt}$`,
             correct: true,
@@ -87,11 +95,16 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         kind: "equation",
         prompt: t`Você calculou o ritmo para 10 e para 20. Escreva a regra para **qualquer** quantidade $P$. Use $r$ no lugar de 0,5.`,
         type: "ODE_1ST",
+        unknown: "P",
+        probes: POPULATIONS,
         expected: "r * P",
         values: { r: 0.5 },
         start: t`\frac{dP}{dt}=`,
         mistakes: [
-          { expression: "r", feedback: "Assim o ritmo seria sempre 0,5, com 10 ou com 20 mil peixes." },
+          {
+            expression: "r",
+            feedback: "Assim o ritmo seria sempre 0,5, com 10 ou com 20 mil peixes.",
+          },
           { expression: "r + P", feedback: "Refaça a conta de 10 mil: você somou ou multiplicou?" },
         ],
         hints: ["Que operação você fez com 0,5 e 10 para chegar a 5?"],
@@ -149,7 +162,8 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         options: [
           {
             text: "Continua o mesmo.",
-            feedback: "Foi essa a hipótese do modelo anterior, e ela levou a 220 milhões de peixes.",
+            feedback:
+              "Foi essa a hipótese do modelo anterior, e ela levou a 220 milhões de peixes.",
           },
           {
             text: "Diminui aos poucos, até zerar com o lago cheio.",
@@ -214,11 +228,16 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         kind: "equation",
         prompt: "Junte as duas ideias: o crescimento $rP$ e o freio. Escreva a nova equação.",
         type: "ODE_1ST",
+        unknown: "P",
+        probes: POPULATIONS,
         expected: "r * P * (1 - P / K)",
         values: { r: 0.5, K: 100 },
         start: t`\frac{dP}{dt}=`,
         mistakes: [
-          { expression: "r * P", feedback: "Este ainda é o modelo sem limite. Onde entra o freio?" },
+          {
+            expression: "r * P",
+            feedback: "Este ainda é o modelo sem limite. Onde entra o freio?",
+          },
           {
             expression: "r * (1 - P / K)",
             feedback: "Falta a população: sem peixes ($P=0$) o lago não pode ganhar peixes.",
@@ -325,7 +344,8 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         id: "estabilidade",
         title: "Estabilidade",
         kind: "choice",
-        prompt: "Um lago está em um equilíbrio e uma perturbação muda um pouco a quantidade de peixes. Para onde ela vai?",
+        prompt:
+          "Um lago está em um equilíbrio e uma perturbação muda um pouco a quantidade de peixes. Para onde ela vai?",
         options: [
           {
             text: "Volta para o equilíbrio em que estava, seja 0 ou 100.",
@@ -427,7 +447,10 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         tolerance: 0.001,
         unit: "",
         mistakes: [
-          { value: -1, feedback: t`Confira o sinal com $K=100$ e $P=50$: o lado esquerdo vale $\frac{1}{25}$.` },
+          {
+            value: -1,
+            feedback: t`Confira o sinal com $K=100$ e $P=50$: o lado esquerdo vale $\frac{1}{25}$.`,
+          },
         ],
         hints: [
           t`Multiplique em cima e embaixo por $K$: $\frac{K}{P(K-P)}$.`,
@@ -450,7 +473,10 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
             correct: true,
             feedback: "O sinal vem da regra da cadeia, pois a derivada de $K-P$ é $-1$.",
           },
-          { text: t`$\frac{1}{(K-P)^2}+C$`, feedback: "Isso é a derivada de $1/(K-P)$, não a integral." },
+          {
+            text: t`$\frac{1}{(K-P)^2}+C$`,
+            feedback: "Isso é a derivada de $1/(K-P)$, não a integral.",
+          },
         ],
         hints: ["Derive cada opção e veja qual devolve $1/(K-P)$."],
         explain: t`Juntando tudo: $\ln|P|-\ln|K-P|=rt+C$, isto é, $\ln\left|\frac{K-P}{P}\right|=-rt-C$.`,
@@ -477,6 +503,8 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         kind: "equation",
         prompt: t`Isole $P$ em $\frac{K-P}{P}=9e^{-rt}$ e escreva $P(t)$.`,
         type: "EXPLICIT_FN",
+        unknown: "P",
+        probes: [0, 1, 5, 10, 12],
         expected: "K / (1 + 9 * exp(-r * t))",
         values: { r: 0.5, K: 100 },
         start: "P(t)=",
@@ -490,7 +518,10 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
             feedback: "Com esse sinal a população tenderia a zero. Confira o expoente.",
           },
         ],
-        hints: [t`Escreva $\frac{K-P}{P}$ como $\frac{K}{P}-1$.`, t`Você chega a $\frac{K}{P}=1+9e^{-rt}$.`],
+        hints: [
+          t`Escreva $\frac{K-P}{P}$ como $\frac{K}{P}-1$.`,
+          t`Você chega a $\frac{K}{P}=1+9e^{-rt}$.`,
+        ],
         explain: t`Em geral, $P(t)=\frac{K}{1+Ae^{-rt}}$, com $A=\frac{K-P_0}{P_0}$. Confira: $P(0)=\frac{100}{10}=10$.`,
         board: t`$P(t)=\frac{K}{1+9e^{-rt}}$`,
       },
@@ -498,13 +529,12 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         id: "quando",
         title: "Quando chega a 50 mil",
         kind: "number",
-        prompt: "Responda à cooperativa: em quantos anos o lago chega a 50 mil peixes? Use duas casas decimais.",
+        prompt:
+          "Responda à cooperativa: em quantos anos o lago chega a 50 mil peixes? Use duas casas decimais.",
         answer: Math.log(9) / 0.5,
         tolerance: 0.02,
         unit: "anos",
-        mistakes: [
-          { value: Math.log(9), feedback: t`Você achou $\ln 9$. Falta usar $r=0{,}5$.` },
-        ],
+        mistakes: [{ value: Math.log(9), feedback: t`Você achou $\ln 9$. Falta usar $r=0{,}5$.` }],
         hints: [t`$50=\frac{100}{1+9e^{-0{,}5t}}$ exige $9e^{-0{,}5t}=1$.`],
         explain: t`$t=\frac{\ln 9}{0{,}5}\approx 4{,}39$ anos. É também o instante do crescimento mais rápido.`,
       },
@@ -537,7 +567,8 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         unit: "unidades de biomassa",
         mistakes: [{ value: 640.8, feedback: "Depois de 640,8 a levedura ainda cresceu." }],
         hints: ["Os aumentos estão diminuindo: 10,3; 4,8; 3,7; 2,2. Onde isso vai parar?"],
-        explain: "A sequência se estabiliza um pouco acima de 662. Algo entre 660 e 675 é uma boa estimativa.",
+        explain:
+          "A sequência se estabiliza um pouco acima de 662. Algo entre 660 e 675 é uma boa estimativa.",
       },
       {
         id: "ajustar",
@@ -558,7 +589,8 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         id: "inflexao-dados",
         title: "Inflexão nos dados",
         kind: "choice",
-        prompt: "Segundo o modelo, o crescimento mais rápido ocorre perto de $K/2\\approx 332$. Os dados concordam?",
+        prompt:
+          "Segundo o modelo, o crescimento mais rápido ocorre perto de $K/2\\approx 332$. Os dados concordam?",
         options: [
           {
             text: "Sim: os maiores aumentos por hora acontecem entre 257 e 441.",
@@ -574,7 +606,8 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
             feedback: "Subtraia medidas seguidas: isso aproxima o ritmo.",
           },
         ],
-        explain: "Uma previsão que não usamos no ajuste também se confirmou. Isso aumenta a confiança no modelo.",
+        explain:
+          "Uma previsão que não usamos no ajuste também se confirmou. Isso aumenta a confiança no modelo.",
       },
       {
         id: "limites",
@@ -609,8 +642,11 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
         id: "novo-termo",
         title: "Incluir a pesca",
         kind: "equation",
-        prompt: "A pesca retira $h$ mil peixes por ano, todo ano. Altere a equação logística para incluir isso.",
+        prompt:
+          "A pesca retira $h$ mil peixes por ano, todo ano. Altere a equação logística para incluir isso.",
         type: "ODE_1ST",
+        unknown: "P",
+        probes: POPULATIONS,
         expected: "r * P * (1 - P / K) - h",
         values: { r: 0.5, K: 100, h: 8 },
         start: t`\frac{dP}{dt}=rP\left(1-\frac{P}{K}\right)`,
@@ -624,9 +660,13 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
             feedback:
               "Assim a retirada dependeria da quantidade de peixes. A cota combinada é fixa.",
           },
-          { expression: "r * P * (1 - P / K)", feedback: "Falta a pesca. Ela aumenta ou reduz o ritmo?" },
+          {
+            expression: "r * P * (1 - P / K)",
+            feedback: "Falta a pesca. Ela aumenta ou reduz o ritmo?",
+          },
         ],
-        explain: "O ritmo total é o que nasce menos o que se retira. Modelos crescem assim, termo a termo.",
+        explain:
+          "O ritmo total é o que nasce menos o que se retira. Modelos crescem assim, termo a termo.",
         board: t`$\frac{dP}{dt}=rP\left(1-\frac{P}{K}\right)-h$`,
       },
       {
@@ -729,8 +769,14 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
             correct: true,
             feedback: "Com mais peixes, o ritmo já é maior antes de o ano terminar.",
           },
-          { text: "Por erro de arredondamento.", feedback: "As contas foram exatas. O que supusemos constante?" },
-          { text: "Porque a equação está errada.", feedback: "A equação é a mesma nos dois casos." },
+          {
+            text: "Por erro de arredondamento.",
+            feedback: "As contas foram exatas. O que supusemos constante?",
+          },
+          {
+            text: "Porque a equação está errada.",
+            feedback: "A equação é a mesma nos dois casos.",
+          },
         ],
         hints: ["Qual é o ritmo com 14,5 mil peixes?"],
         explain:
@@ -834,3 +880,42 @@ $\frac{dP}{dt}$: ritmo de crescimento`,
     },
   },
 ];
+
+export const LOGISTIC: LessonPath = {
+  id: "logistica",
+  name: "Equação logística",
+  title: "Do problema à equação logística",
+  invitation:
+    "Um lago, 10 mil peixes e uma pergunta. A cada aula você prevê, testa e corrige as suas ideias.",
+  overview:
+    "Oito aulas em que a turma constrói a equação a partir de um problema. Você abre uma de cada vez e acompanha como cada um está pensando.",
+  prediction: {
+    tMax: 20,
+    yMin: 0,
+    yMax: 150,
+    xLabel: "anos",
+    yLabel: "mil peixes",
+    shapes: [
+      { id: "reta", label: "Cresce sempre no mesmo ritmo", f: (time) => 10 + 5 * time },
+      {
+        id: "acelera",
+        label: "Cresce cada vez mais rápido",
+        f: (time) => 10 * Math.exp(0.135 * time),
+      },
+      {
+        id: "desacelera",
+        label: "Cresce rápido e vai desacelerando",
+        f: (time) => 100 - 90 * Math.exp(-time / 4),
+      },
+      { id: "s", label: "Começa devagar, acelera e depois para", f: lakeSolution },
+      { id: "oscila", label: "Sobe e desce", f: (time) => 60 - 50 * Math.cos(time / 1.6) },
+      {
+        id: "cai",
+        label: "Cresce e depois diminui",
+        f: (time) => 10 + 90 * Math.exp(-((time - 9) ** 2) / 18),
+      },
+    ],
+    model: { label: "Modelo logístico", f: lakeSolution },
+  },
+  lessons: LESSONS,
+};

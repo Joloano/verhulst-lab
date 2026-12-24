@@ -1,6 +1,11 @@
+import re
+from pathlib import Path
 from typing import Any
 
+from app.db.models import LessonPath
 from tests.conftest import Account, ClassroomFixture
+
+FRONTEND = Path(__file__).parents[2] / "frontend/src"
 
 
 def path(classroom: ClassroomFixture, suffix: str = "") -> str:
@@ -8,7 +13,7 @@ def path(classroom: ClassroomFixture, suffix: str = "") -> str:
 
 
 async def send(
-    account: Account, classroom: ClassroomFixture, where: str = "1/taxa", **changes: Any
+    account: Account, classroom: ClassroomFixture, where: str = "logistica/1/taxa", **changes: Any
 ) -> Any:
     body = {"answer": 5, "correct": True, "finished": True, "hints_used": 0, "label": "5"}
     return await account.http.put(
@@ -29,28 +34,80 @@ async def test_attempts_are_counted_and_solving_is_final(classroom: ClassroomFix
     assert first["first_try"] is True
 
     mine = (await classroom.student.get(path(classroom))).json()
-    assert mine["released"] == 1
+    assert mine["released"] == {"logistica": 1}
     assert len(mine["responses"]) == 1
-    overview = (await classroom.professor.get(path(classroom, "/overview"))).json()
+    overview = (await classroom.professor.get(path(classroom, "/logistica/overview"))).json()
     assert [s["name"] for s in overview["students"]] == ["ana", "bruno"]
     by_user = {r["user_id"]: r for r in overview["responses"]}
     assert by_user[classroom.student.id]["wrong_answers"] == ["0,5", "20"]
 
 
-async def test_professor_sets_the_pace(classroom: ClassroomFixture) -> None:
-    assert (await send(classroom.student, classroom, "2/limite")).status_code == 403
-    release = f"/api/v1{path(classroom, '/release')}"
-    denied = await classroom.student.http.put(release, json={"released": 8})
-    assert denied.status_code == 403
-    assert (await classroom.professor.http.put(release, json={"released": 2})).status_code == 200
-    assert (await send(classroom.student, classroom, "2/limite")).status_code == 200
+async def test_professor_sets_the_pace_of_each_path(classroom: ClassroomFixture) -> None:
+    async def release(account: Account, lessons: str, released: int) -> int:
+        url = f"/api/v1{path(classroom, '/release')}"
+        body = {"path": lessons, "released": released}
+        return (await account.http.put(url, json=body)).status_code
+
+    async def try_step(where: str) -> int:
+        answered: int = (await send(classroom.student, classroom, where)).status_code
+        return answered
+
+    assert await try_step("logistica/2/limite") == 403
+    assert await try_step("decaimento/1/previsao") == 403
+    assert await release(classroom.student, "logistica", 8) == 403
+    assert await release(classroom.professor, "logistica", 2) == 200
+    assert await try_step("logistica/2/limite") == 200
+    # Abrir um percurso não abre nem fecha os outros.
+    assert await try_step("decaimento/1/previsao") == 403
+    assert await release(classroom.professor, "decaimento", 1) == 200
+    assert await try_step("decaimento/1/previsao") == 200
+    assert await try_step("massa-mola/1/previsao") == 403
+    assert await release(classroom.professor, "astrologia", 1) == 422
+    assert await try_step("astrologia/1/previsao") == 422
+
+    released = (await classroom.student.get(path(classroom))).json()["released"]
+    assert released == {"logistica": 2, "decaimento": 1}
+    assert await release(classroom.professor, "decaimento", 0) == 200
+    assert await try_step("decaimento/1/outra") == 403
+
+
+async def test_each_path_keeps_its_own_answers(classroom: ClassroomFixture) -> None:
+    url = f"/api/v1{path(classroom, '/release')}"
+    await classroom.professor.http.put(url, json={"path": "decaimento", "released": 1})
+    # A mesma etapa de duas aulas de mesmo número são duas respostas.
+    await send(classroom.student, classroom, "logistica/1/previsao", answer="lago")
+    await send(classroom.student, classroom, "decaimento/1/previsao", answer="césio")
+
+    async def mine() -> list[Any]:
+        found: list[Any] = (await classroom.student.get(path(classroom))).json()["responses"]
+        return found
+
+    expected = [("logistica", "lago"), ("decaimento", "césio")]
+    assert [(r["path"], r["answer"]) for r in await mine()] == expected
+    # A mais recente vem por último, mesmo que a resposta já existisse.
+    await send(classroom.student, classroom, "logistica/1/previsao", answer="lago")
+    assert [(r["path"], r["answer"]) for r in await mine()] == expected[::-1]
+    seen = (await classroom.professor.get(path(classroom, "/decaimento/overview"))).json()
+    assert [r["answer"] for r in seen["responses"]] == ["césio"]
+    feedback = (
+        f"/api/v1{path(classroom, f'/decaimento/1/previsao/feedback/{classroom.student.id}')}"
+    )
+    await classroom.professor.http.put(feedback, json={"body": "Boa previsão."})
+    assert {r["path"]: r["feedback"] for r in await mine()} == {
+        "logistica": None,
+        "decaimento": "Boa previsão.",
+    }
 
 
 async def test_open_answers_receive_feedback(classroom: ClassroomFixture) -> None:
     await send(
-        classroom.student, classroom, "1/por-que", answer="Porque acaba o espaço", correct=None
+        classroom.student,
+        classroom,
+        "logistica/1/por-que",
+        answer="Porque acaba o espaço",
+        correct=None,
     )
-    url = f"/api/v1{path(classroom, f'/1/por-que/feedback/{classroom.student.id}')}"
+    url = f"/api/v1{path(classroom, f'/logistica/1/por-que/feedback/{classroom.student.id}')}"
     denied = await classroom.other_student.http.put(url, json={"body": "x"})
     assert denied.status_code == 403
     given = await classroom.professor.http.put(url, json={"body": "Boa! E a comida?"})
@@ -65,10 +122,17 @@ async def test_open_answers_receive_feedback(classroom: ClassroomFixture) -> Non
 
 async def test_access_and_limits(classroom: ClassroomFixture) -> None:
     for account in (classroom.student, classroom.outsider):
-        assert (await account.get(path(classroom, "/overview"))).status_code == 403
+        assert (await account.get(path(classroom, "/logistica/overview"))).status_code == 403
     assert (await classroom.outsider.get(path(classroom))).status_code == 403
     assert (await send(classroom.outsider, classroom)).status_code == 403
     assert (await send(classroom.professor, classroom)).status_code == 403
     assert (await send(classroom.student, classroom, answer="x" * 11_000)).status_code == 422
-    assert (await send(classroom.student, classroom, "1/INVALIDO")).status_code == 422
-    assert (await send(classroom.student, classroom, "99/taxa")).status_code == 422
+    assert (await send(classroom.student, classroom, "logistica/1/INVALIDO")).status_code == 422
+    assert (await send(classroom.student, classroom, "logistica/99/taxa")).status_code == 422
+
+
+def test_the_paths_are_the_ones_the_interface_has() -> None:
+    source = (FRONTEND / "api/lessons.ts").read_text("utf-8")
+    declared = re.search(r"export type PathId = (.*?);", source)
+    assert declared is not None
+    assert re.findall(r'"([^"]+)"', declared[1]) == [path.value for path in LessonPath]

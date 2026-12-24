@@ -71,7 +71,7 @@ beforeEach(() => {
   window.location.hash = "mural";
   session.set(null);
   routes = {
-    "GET /classrooms/c/lessons": () => Response.json({ released: 1, responses: [] }),
+    "GET /classrooms/c/lessons": () => Response.json({ released: { logistica: 1 }, responses: [] }),
     "GET /notebooks": () => Response.json([{ feedback_unread: true }, { feedback_unread: false }]),
     "GET /auth/me": () => Response.json(student),
     "GET /auth/signup": () => Response.json({ professor_code_required: true }),
@@ -344,7 +344,8 @@ it("a turma arquivada sai da lista principal e fica só para leitura", async () 
   routes["GET /classrooms/d/conversations"] = () => Response.json([]);
   routes["GET /classrooms/d/conversations/s"] = () =>
     Response.json({ items: [], has_earlier: false, as_of: "2026-12-23T12:00:00Z" });
-  routes["GET /classrooms/d/lessons"] = () => Response.json({ released: 1, responses: [] });
+  routes["GET /classrooms/d/lessons"] = () =>
+    Response.json({ released: { logistica: 1 }, responses: [] });
   render(<App />);
   // A mais nova está arquivada: abre a que está em uso.
   await screen.findByRole("button", { name: /Lista 1/ });

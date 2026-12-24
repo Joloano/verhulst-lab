@@ -92,6 +92,15 @@ async function typeMath(page: Page, field: Locator, ...keys: string[]) {
 }
 
 async function expectAccessible(page: Page) {
+  // No meio de uma transição de cor, como a de um botão que se habilita, o contraste não vale.
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((animation) => animation instanceof CSSTransition)
+        .map(({ finished }) => finished),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
 }
@@ -499,6 +508,58 @@ test("aluno aprende com o erro na aula, e o professor vê o que a turma pensou",
   await professor.getByRole("button", { name: "Todas as aulas" }).click();
   await professor.getByRole("button", { name: "Preparar aula 2" }).click();
   await expect(professor.getByRole("region", { name: "Roteiro do professor" })).toBeVisible();
+  await expectAccessible(professor);
+});
+
+test("o professor abre outro percurso, e o aluno chega à equação pelos dados", async () => {
+  await professor.getByRole("button", { name: "Todas as aulas" }).click();
+  await professor.getByRole("tab", { name: "Decaimento (fechado)" }).click();
+  await professor.getByRole("button", { name: "Abrir para a turma" }).click();
+  await expect(professor.getByRole("tab", { name: "Decaimento", exact: true })).toBeVisible();
+
+  await student.reload();
+  await student.getByRole("tab", { name: "Decaimento", exact: true }).click();
+  await expectAccessible(student);
+  await student.getByRole("button", { name: "Começar a aula 1" }).click();
+  await student.getByText("Prefiro escolher uma forma pronta").click();
+  await student.getByRole("button", { name: "Cai no mesmo ritmo até acabar" }).click();
+  await student.getByRole("button", { name: "Guardar previsão" }).click();
+  await expect(student.getByText("Previsão guardada. Ela volta na aula 2.")).toBeVisible();
+  await student.getByRole("button", { name: "Continuar", exact: true }).click();
+
+  const done = student.getByRole("button", { name: "Terminei" });
+  const roll = student.getByRole("button", { name: /^Lançar os \d+ dados$/ });
+  // O acaso decide quantas vezes: em cem lançamentos, sempre termina.
+  for (let i = 0; i < 100 && (await done.count()) === 0; i += 1) await roll.click();
+  await expectAccessible(student);
+  await done.click();
+  await expect(student.getByText(/Em \d+ lançamentos, sobraram \d+/)).toBeVisible();
+  for (const answer of ["2,3", "1,15"]) {
+    await student.getByRole("button", { name: "Continuar", exact: true }).click();
+    await student.getByRole("textbox", { name: /Sua resposta/ }).last().fill(answer);
+    await student.getByRole("button", { name: "Conferir" }).click();
+  }
+  await student.getByRole("button", { name: "Continuar", exact: true }).click();
+  const equation = student.locator('math-field[aria-label="Sua equação"]');
+  await equation.click();
+  await expectTyping(equation);
+  await student.keyboard.press("End");
+  await typeMath(student, equation, "kN");
+  await student.getByRole("button", { name: "Conferir" }).click();
+  await expect(student.getByText(/Com esse sinal, haveria cada vez/)).toBeVisible();
+  await equation.click();
+  await expectTyping(equation);
+  await student.keyboard.press("Control+a");
+  await typeMath(student, equation, "dN/dt", "ArrowRight", "=-kN");
+  await student.getByRole("button", { name: "Conferir" }).click();
+  const board = student.getByRole("complementary", { name: "No quadro" });
+  await expect(board.getByRole("img", { name: "k igual a 0,023" })).toBeVisible();
+
+  // O professor acompanha só este percurso.
+  await professor.getByRole("button", { name: "Ver como a turma está pensando" }).click();
+  await expect(professor.getByRole("img", { name: "Previsões da turma: 1" })).toBeVisible();
+  await expect(professor.getByRole("img", { name: "Lançamentos da turma: 1" })).toBeVisible();
+  await expect(professor.getByText("Respostas erradas mais comuns")).toBeVisible();
   await expectAccessible(professor);
 });
 

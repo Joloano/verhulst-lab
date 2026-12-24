@@ -3,27 +3,12 @@ import { type FormEvent, type PointerEvent, type ReactNode, useId, useRef, useSt
 
 import { errorMessage } from "../api/client";
 import { parseEquation } from "../api/math";
-import { formatNumber } from "../format";
 import { MathField } from "../math/MathField";
 import { Markdown } from "../math/Markdown";
 import { Button } from "../ui/Button";
 import { FormError, inputClass } from "../ui/form";
 import { Chart, locate } from "./Chart";
-import {
-  checkEquation,
-  checkEuler,
-  checkHarvest,
-  checkNumber,
-  eulerError,
-  eulerTrajectory,
-  FIT_LIMIT,
-  harvestTrajectory,
-  lakeSolution,
-  parseNumber,
-  type Verdict,
-  yeastError,
-} from "./check";
-import { YEAST } from "./content";
+import { checkEquation, checkNumber, parseNumber, type Verdict } from "./check";
 import {
   completeDrawing,
   coverage,
@@ -32,20 +17,17 @@ import {
   EMPTY_DRAWING,
   readDrawing,
   readText,
-  SHAPES,
-  SKETCH,
-  SKETCH_TIMES,
+  timesOf,
 } from "./sketch";
 import type {
   ChoiceStep,
   CompareStep,
   EquationStep,
-  ExperimentStep,
   NumberStep,
   OpenStep,
+  PredictionSpace,
   SketchStep,
 } from "./types";
-import { logisticSolution } from "../engine/integrators";
 
 export interface Attempt {
   answer: unknown;
@@ -54,7 +36,7 @@ export interface Attempt {
   verdict: Verdict | null;
 }
 
-interface ActivityProps<S> {
+export interface ActivityProps<S> {
   step: S;
   previous: unknown;
   onAttempt: (attempt: Attempt) => void;
@@ -172,39 +154,51 @@ export function EquationActivity({ step, onAttempt }: ActivityProps<EquationStep
   );
 }
 
-const lakeAxes = {
-  xMax: SKETCH.tMax,
-  yMax: SKETCH.yMax,
-  xLabel: "anos",
-  yLabel: "mil peixes",
-} as const;
+export const axesOf = ({ tMax, yMin, yMax, xLabel, yLabel }: PredictionSpace) => ({
+  xMax: tMax,
+  yMin,
+  yMax,
+  xLabel,
+  yLabel,
+});
 
-export function SketchActivity({ previous, onAttempt }: ActivityProps<SketchStep>) {
+interface PredictionProps {
+  /** Eixos, formas prontas e curva do modelo do percurso. */
+  space: PredictionSpace;
+}
+
+export function SketchActivity({
+  space,
+  previous,
+  onAttempt,
+}: ActivityProps<SketchStep> & PredictionProps) {
+  const axes = axesOf(space);
+  const times = timesOf(space);
   const [drawing, setDrawing] = useState<Drawing>(readDrawing(previous) ?? EMPTY_DRAWING);
   const last = useRef<{ t: number; y: number } | null>(null);
   const ready = coverage(drawing) >= 0.7;
 
   function start(event: PointerEvent<SVGSVGElement>) {
-    const point = locate(event, SKETCH.tMax, SKETCH.yMax);
+    const point = locate(event, axes);
     if (!point) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     last.current = point;
-    setDrawing((current) => drawSegment(current, point, point));
+    setDrawing((current) => drawSegment(current, space.tMax, point, point));
   }
 
   function move(event: PointerEvent<SVGSVGElement>) {
     const from = last.current;
-    const to = from && locate(event, SKETCH.tMax, SKETCH.yMax);
+    const to = from && locate(event, axes);
     if (!from || !to) return;
     last.current = to;
-    setDrawing((current) => drawSegment(current, from, to));
+    setDrawing((current) => drawSegment(current, space.tMax, from, to));
   }
 
-  const drawn = drawing.flatMap((y, i) => (y === null ? [] : [{ t: SKETCH_TIMES[i] ?? 0, y }]));
+  const drawn = drawing.flatMap((y, i) => (y === null ? [] : [{ t: times[i] ?? 0, y }]));
   return (
     <div className="space-y-3">
       <Chart
-        {...lakeAxes}
+        {...axes}
         label="Área para desenhar a sua previsão"
         legend={false}
         lines={[
@@ -237,8 +231,8 @@ export function SketchActivity({ previous, onAttempt }: ActivityProps<SketchStep
       <details>
         <summary className="text-sm">Prefiro escolher uma forma pronta</summary>
         <div className="mt-2 flex flex-wrap gap-2">
-          {SHAPES.map(({ id, label, f }) => (
-            <Button key={id} size="sm" onClick={() => setDrawing(SKETCH_TIMES.map(f))}>
+          {space.shapes.map(({ id, label, f }) => (
+            <Button key={id} size="sm" onClick={() => setDrawing(times.map(f))}>
               {label}
             </Button>
           ))}
@@ -263,7 +257,7 @@ export function SketchActivity({ previous, onAttempt }: ActivityProps<SketchStep
           Apagar
         </Button>
         {!ready && drawn.length > 0 && (
-          <span className="text-sm text-muted">Leve o traço até perto de 20 anos.</span>
+          <span className="text-sm text-muted">Leve o traço até perto do fim do gráfico.</span>
         )}
       </div>
     </div>
@@ -271,6 +265,7 @@ export function SketchActivity({ previous, onAttempt }: ActivityProps<SketchStep
 }
 
 const MIN_TEXT = 15;
+export const MODEL_POINTS = 240;
 
 function TextForm(props: { initial: string; placeholder: string; onSend: (text: string) => void }) {
   const [text, setText] = useState(props.initial);
@@ -310,15 +305,17 @@ export const OpenActivity = ({ step, previous, onAttempt }: ActivityProps<OpenSt
   />
 );
 
-export function PredictionChart({ drawing }: { drawing: number[] | null }) {
+function PredictionChart({ space, drawing }: PredictionProps & { drawing: number[] | null }) {
+  // O traço tem poucos pontos; a curva do modelo, os que precisar para não ter quinas.
+  const fine = Array.from({ length: MODEL_POINTS + 1 }, (_, i) => (i * space.tMax) / MODEL_POINTS);
   const model = {
-    t: SKETCH_TIMES,
-    y: SKETCH_TIMES.map(lakeSolution),
+    t: fine,
+    y: fine.map(space.model.f),
     color: "var(--curve-rk4)",
-    label: "Modelo logístico",
+    label: space.model.label,
   };
   const own = drawing && {
-    t: SKETCH_TIMES,
+    t: timesOf(space),
     y: drawing,
     color: "var(--curve-euler)",
     dashed: true,
@@ -326,21 +323,22 @@ export function PredictionChart({ drawing }: { drawing: number[] | null }) {
   };
   return (
     <Chart
-      {...lakeAxes}
-      label="Sua previsão e o modelo logístico"
+      {...axesOf(space)}
+      label={`Sua previsão e o ${space.model.label.toLowerCase()}`}
       lines={own ? [own, model] : [model]}
     />
   );
 }
 
 export function CompareActivity({
+  space,
   previous,
   drawing,
   onAttempt,
-}: ActivityProps<CompareStep> & { drawing: number[] | null }) {
+}: ActivityProps<CompareStep> & PredictionProps & { drawing: number[] | null }) {
   return (
     <div className="space-y-3">
-      <PredictionChart drawing={drawing} />
+      <PredictionChart space={space} drawing={drawing} />
       {!drawing && (
         <p className="text-sm text-muted">
           Você não guardou uma previsão na primeira aula. Compare com o que imaginava.
@@ -351,212 +349,6 @@ export function CompareActivity({
         placeholder="Acertei que… Eu mudaria… porque…"
         onSend={(text) => onAttempt({ answer: { text }, label: "", verdict: null })}
       />
-    </div>
-  );
-}
-
-interface SliderProps {
-  name: string;
-  meaning: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  unit: string;
-  onChange: (value: number) => void;
-}
-
-const Slider = ({ name, meaning, value, min, max, step, unit, onChange }: SliderProps) => (
-  <label className="grid grid-cols-[7rem_1fr_7rem] items-center gap-3 text-sm">
-    <span className="leading-tight">
-      <span className="num font-medium">{name}</span>
-      <span className="block text-xs text-muted">{meaning}</span>
-    </span>
-    <input
-      type="range"
-      aria-label={`${name}, ${meaning}`}
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      onChange={(event) => onChange(event.target.valueAsNumber)}
-      className="w-full accent-accent"
-    />
-    <output className="num text-right">
-      {formatNumber(value)} {unit}
-    </output>
-  </label>
-);
-
-const range = (max: number, count = 160) =>
-  Array.from({ length: count + 1 }, (_, i) => (i * max) / count);
-
-function FitExperiment({ onAttempt }: { onAttempt: (attempt: Attempt) => void }) {
-  const [r, setR] = useState(0.3);
-  const [K, setK] = useState(500);
-  const error = yeastError(r, K);
-  const curve = logisticSolution(r, K, YEAST[0]);
-  const times = range(18);
-  return (
-    <>
-      <Chart
-        label="Medidas da levedura e curva logística ajustada"
-        xMax={18}
-        yMax={800}
-        xLabel="horas"
-        yLabel="biomassa"
-        points={YEAST.map((y, t) => ({ t, y }))}
-        lines={[{ t: times, y: times.map(curve), color: "var(--curve-rk4)", label: "Modelo" }]}
-      />
-      <Slider
-        name="r"
-        meaning="por hora"
-        value={r}
-        min={0.1}
-        max={1}
-        step={0.01}
-        unit=""
-        onChange={setR}
-      />
-      <Slider
-        name="K"
-        meaning="capacidade"
-        value={K}
-        min={300}
-        max={800}
-        step={5}
-        unit=""
-        onChange={setK}
-      />
-      <p className="text-sm">
-        Erro típico: <strong className="num">{formatNumber(error)}</strong>
-      </p>
-      <Button
-        variant="primary"
-        onClick={() =>
-          onAttempt({
-            answer: { r, K },
-            label: `r = ${formatNumber(r)}; K = ${formatNumber(K)}`,
-            verdict: {
-              correct: error <= FIT_LIMIT,
-              feedback:
-                error <= FIT_LIMIT
-                  ? "Ótimo ajuste!"
-                  : `O erro ainda é ${formatNumber(error)}. ${K < 645 || K > 690 ? "Olhe o final da curva: o $K$ está bom?" : "O final está bom. Ajuste o $r$."}`,
-            },
-          })
-        }
-      >
-        Conferir ajuste
-      </Button>
-    </>
-  );
-}
-
-function HarvestExperiment({ onAttempt }: { onAttempt: (attempt: Attempt) => void }) {
-  const [h, setH] = useState(5);
-  const { t, y, collapsed } = harvestTrajectory(h);
-  return (
-    <>
-      <Chart
-        label="População do lago com pesca"
-        xMax={100}
-        yMax={120}
-        xLabel="anos"
-        yLabel="mil peixes"
-        legend={false}
-        lines={[
-          {
-            t,
-            y,
-            color: collapsed ? "var(--equilibrium-unstable)" : "var(--curve-rk4)",
-            label: "População",
-          },
-        ]}
-      />
-      <p role="status" className="text-sm font-medium">
-        {collapsed
-          ? "O lago se esgota."
-          : `O lago se mantém: ${formatNumber(y.at(-1) ?? 0)} mil peixes após 100 anos.`}
-      </p>
-      <Slider
-        name="h"
-        meaning="cota de pesca"
-        value={h}
-        min={0}
-        max={20}
-        step={0.5}
-        unit="mil/ano"
-        onChange={setH}
-      />
-      <Button
-        variant="primary"
-        onClick={() =>
-          onAttempt({ answer: { h }, label: `h = ${formatNumber(h)}`, verdict: checkHarvest(h) })
-        }
-      >
-        Esta é a cota limite
-      </Button>
-    </>
-  );
-}
-
-function EulerExperiment({ onAttempt }: { onAttempt: (attempt: Attempt) => void }) {
-  const [dt, setDt] = useState(1);
-  const euler = eulerTrajectory(dt);
-  const times = range(60);
-  return (
-    <>
-      <Chart
-        label="Euler e a solução exata"
-        xMax={60}
-        yMax={160}
-        xLabel="anos"
-        yLabel="mil peixes"
-        lines={[
-          {
-            t: times,
-            y: times.map(lakeSolution),
-            color: "var(--curve-analytic)",
-            dashed: true,
-            label: "Solução exata",
-          },
-          { ...euler, color: "var(--curve-euler)", label: "Euler" },
-        ]}
-      />
-      <Slider
-        name="Δt"
-        meaning="tamanho do passo"
-        value={dt}
-        min={0.5}
-        max={5.5}
-        step={0.25}
-        unit="anos"
-        onChange={setDt}
-      />
-      <p className="text-sm">
-        Maior erro: <strong className="num">{formatNumber(eulerError(dt))}</strong> mil peixes
-      </p>
-      <Button
-        variant="primary"
-        onClick={() =>
-          onAttempt({ answer: { dt }, label: `Δt = ${formatNumber(dt)}`, verdict: checkEuler(dt) })
-        }
-      >
-        Aqui ele não se acomoda
-      </Button>
-    </>
-  );
-}
-
-const EXPERIMENTS = { fit: FitExperiment, harvest: HarvestExperiment, euler: EulerExperiment };
-
-export function ExperimentActivity({ step, onAttempt }: ActivityProps<ExperimentStep>) {
-  const Experiment = EXPERIMENTS[step.experiment];
-  return (
-    <div className="space-y-3">
-      <p className="text-sm font-medium">{step.goal}</p>
-      <Experiment onAttempt={onAttempt} />
     </div>
   );
 }

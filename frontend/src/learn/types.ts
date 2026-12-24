@@ -1,3 +1,5 @@
+import type { PathId } from "../api/lessons";
+
 /** Texto em Markdown, com fórmulas entre `$`. */
 type Text = string;
 
@@ -31,10 +33,17 @@ export interface NumberStep extends BaseStep {
 
 export interface EquationStep extends BaseStep {
   kind: "equation";
-  type: "ODE_1ST" | "EXPLICIT_FN";
+  type: "ODE_1ST" | "ODE_2ND" | "EXPLICIT_FN";
+  /** A função procurada, como `P`. Ela depende sempre do tempo, `t`. */
+  unknown: string;
   expected: string;
-  /** Valores para comparar a equação do aluno com a esperada. */
+  /** Letras que podem aparecer, com valores para comparar a equação do aluno com a esperada. */
   values: Record<string, number>;
+  /**
+   * Onde comparar, em pontos com significado na história: valores da função ou, se ela é
+   * explícita, instantes. O primeiro em que as duas diferem é mostrado à pessoa.
+   */
+  probes: readonly number[];
   /** LaTeX inicial, em geral só o lado esquerdo. */
   start: string;
   mistakes?: { expression: string; feedback: Text }[];
@@ -42,6 +51,8 @@ export interface EquationStep extends BaseStep {
 
 export interface SketchStep extends BaseStep {
   kind: "sketch";
+  /** Aula em que a previsão volta, ao lado do modelo. */
+  comparedIn: number;
 }
 
 export interface CompareStep extends BaseStep {
@@ -57,7 +68,7 @@ export interface OpenStep extends BaseStep {
 
 export interface ExperimentStep extends BaseStep {
   kind: "experiment";
-  experiment: "fit" | "harvest" | "euler";
+  experiment: "fit" | "harvest" | "euler" | "dice" | "damper";
   /** O que precisa ser alcançado nos controles. */
   goal: string;
 }
@@ -85,4 +96,30 @@ export interface Lesson {
     questions: string[];
     watch: string;
   };
+}
+
+/** Onde a previsão é desenhada e com o que ela é comparada depois. */
+export interface PredictionSpace {
+  tMax: number;
+  yMin: number;
+  yMax: number;
+  xLabel: string;
+  yLabel: string;
+  /** Alternativa ao desenho, para quem usa teclado ou leitor de tela. */
+  shapes: readonly { id: string; label: string; f: (t: number) => number }[];
+  model: { label: string; f: (t: number) => number };
+}
+
+/** Aulas em sequência, em torno do mesmo problema. */
+export interface LessonPath {
+  id: PathId;
+  /** Nome curto, para a aba. */
+  name: string;
+  title: string;
+  /** O que o aluno lê antes de começar. */
+  invitation: string;
+  /** Do que trata, para o professor decidir quando abrir. */
+  overview: string;
+  prediction: PredictionSpace;
+  lessons: readonly Lesson[];
 }

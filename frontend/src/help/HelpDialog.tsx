@@ -9,7 +9,7 @@ interface Task {
 const LEARN: Task = {
   title: "Aprender com as aulas",
   steps:
-    "Na aba Aulas, responda uma etapa por vez. Errar faz parte: cada resposta traz um retorno, e há dicas. O que você descobre fica anotado no quadro ao lado.",
+    "Na aba Aulas, escolha um percurso e responda uma etapa por vez. Errar faz parte: cada resposta traz um retorno, e há dicas. O que você descobre fica anotado no quadro ao lado.",
 };
 
 const ASK: Task = {
@@ -45,7 +45,7 @@ const ROUND_TEACHER: Task = {
 const TEACH: Task = {
   title: "Conduzir as aulas",
   steps:
-    "Prepare a aula, com roteiro e respostas, e abra para a turma. Depois, veja em Como a turma está pensando os erros mais comuns e as previsões, com nomes ocultos para projetar.",
+    "Na aba Aulas, escolha um percurso, prepare a aula, com roteiro e respostas, e abra para a turma. Depois, veja em Como a turma está pensando os erros mais comuns e as previsões, com nomes ocultos para projetar.",
 };
 
 const NOTICES: Task = {

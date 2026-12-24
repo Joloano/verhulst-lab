@@ -1,13 +1,6 @@
 import type { ParsedEquation } from "../api/math";
 import { compileExpression, type RhsFunction } from "../engine/evaluator";
-import {
-  errorMetrics,
-  integrateEuler,
-  integrateRk4,
-  logisticSolution,
-} from "../engine/integrators";
-import { formatNumber } from "../format";
-import { LAKE, YEAST } from "./content";
+import { formatList, formatNumber } from "../format";
 import type { EquationStep, NumberStep } from "./types";
 
 export interface Verdict {
@@ -33,7 +26,9 @@ export function checkNumber(step: NumberStep, value: number): Verdict {
     (mistake) => Math.abs(value - mistake.value) <= Math.max(1e-9, Math.abs(mistake.value) * 0.005),
   );
   if (known) return { correct: false, feedback: known.feedback };
-  if (value === -step.answer) return { correct: false, feedback: "Confira o sinal." };
+  if (Math.abs(value + step.answer) <= step.tolerance) {
+    return { correct: false, feedback: "Confira o sinal." };
+  }
   return {
     correct: false,
     feedback:
@@ -43,109 +38,72 @@ export function checkNumber(step: NumberStep, value: number): Verdict {
   };
 }
 
-/** Pontos de teste com significado na história: lago vazio, começo, meio, cheio e lotado. */
-const PROBES = [0, 10, 50, 100, 120];
+/** Um estado em que as equações são comparadas: instante, valor da função e velocidade. */
+interface Probe {
+  t: number;
+  y: number;
+  v: number;
+}
 
 const close = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
 
-function agrees(f: RhsFunction, g: RhsFunction, explicit: boolean): boolean {
+function probesOf({ type, probes }: EquationStep): { shown: Probe[]; all: Probe[] } {
+  const at = (value: number, v = 0): Probe =>
+    type === "EXPLICIT_FN" ? { t: value, y: 0, v } : { t: 0, y: value, v };
+  // Em segunda ordem, a aceleração também pode depender da velocidade.
+  const rates = type === "ODE_2ND" ? [0, 1, -0.6] : [0];
+  const shown = rates.flatMap((v) => probes.map((value) => at(value, v)));
   // Pontos quebrados evitam coincidências entre expressões diferentes.
-  const points = [...PROBES, 3.7, 27.3, 81.9];
-  return points.every((p) => {
-    const x = explicit ? p / 10 : 0;
-    const y = explicit ? 0 : p;
-    return close(f(x, y), g(x, y));
-  });
+  const size = Math.max(...probes.map(Math.abs));
+  const broken = [0.037, 0.273, 0.819].map((part) => at(part * size, rates.at(-1)));
+  return { shown, all: [...shown, ...broken] };
 }
+
+/** Em uma fórmula, a vírgula solta ganharia um espaço depois dela. */
+const inMath = (value: number) => formatNumber(value).replace(",", "{,}");
 
 /** Compara pelo comportamento, não pela escrita: qualquer forma equivalente é aceita. */
 export function checkEquation(step: EquationStep, parsed: ParsedEquation): Verdict {
   const no = (feedback: string): Verdict => ({ correct: false, feedback });
-  if (parsed.equation_type !== step.type) {
-    return no(
-      step.type === "ODE_1ST"
-        ? "Comece por $dP/dt$: queremos a regra do **ritmo**."
-        : "Agora queremos a função: comece por $P(t)=$, sem derivada.",
-    );
+  const { type, unknown: y } = step;
+  if (parsed.equation_type !== type) {
+    const expectedForm = {
+      ODE_1ST: `Comece por $d${y}/dt$: queremos a regra do **ritmo**.`,
+      ODE_2ND: `Use a aceleração, $${y}''$: queremos a regra que ela segue.`,
+      EXPLICIT_FN: `Agora queremos a função: comece por $${y}(t)=$, sem derivada.`,
+    };
+    return no(expectedForm[type]);
   }
-  if (parsed.dependent_var !== "P") return no("Use $P$ para a quantidade.");
-  const compile = (expression: string) => compileExpression(expression, "t", "P");
-  const unknown = parsed.detected_parameters.find(({ name }) => !(name in step.values));
-  if (unknown) {
-    const letters = Object.keys(step.values).map((name) => `$${name}$`);
-    return no(
-      `Não sei o que é $${unknown.name}$ neste problema. Use $P$${step.type === "EXPLICIT_FN" ? ", $t$" : ""} e ${letters.join(", ")}.`,
-    );
+  if (parsed.dependent_var !== y) return no(`Use $${y}$ para o que muda com o tempo.`);
+  const strange = parsed.detected_parameters.find(({ name }) => !(name in step.values));
+  if (strange) {
+    const letters = [type === "EXPLICIT_FN" ? "t" : y, ...Object.keys(step.values)];
+    const allowed = formatList(letters.map((name) => `$${name}$`));
+    return no(`Não sei o que é $${strange.name}$ neste problema. Use ${allowed}.`);
   }
-  const f = compile(parsed.rhs_expression).bind(step.values);
-  const expected = compile(step.expected).bind(step.values);
-  const explicit = step.type === "EXPLICIT_FN";
-  if (agrees(f, expected, explicit)) return { correct: true, feedback: "Isso!" };
-  const known = step.mistakes?.find(({ expression }) =>
-    agrees(f, compile(expression).bind(step.values), explicit),
-  );
+  const bind = (expression: string) =>
+    compileExpression(expression, "t", y, `${y}_dot`).bind(step.values);
+  const { shown, all } = probesOf(step);
+  const agrees = (f: RhsFunction, g: RhsFunction) =>
+    all.every((at) => close(f(at.t, at.y, at.v), g(at.t, at.y, at.v)));
+
+  const f = bind(parsed.rhs_expression);
+  const expected = bind(step.expected);
+  if (agrees(f, expected)) return { correct: true, feedback: "Isso!" };
+  const known = step.mistakes?.find(({ expression }) => agrees(f, bind(expression)));
   if (known) return no(known.feedback);
 
   // Sem erro previsto, mostra um caso concreto em que a equação falha.
-  for (const probe of PROBES) {
-    const [x, y] = explicit ? [probe / 10, 0] : [0, probe];
-    const [got, want] = [f(x, y), expected(x, y)];
+  for (const at of shown) {
+    const [got, want] = [f(at.t, at.y, at.v), expected(at.t, at.y, at.v)];
     if (close(got, want)) continue;
-    const where = explicit ? `$t=${formatNumber(x)}$` : `$P=${probe}$`;
+    const where = {
+      ODE_1ST: `$${y}=${inMath(at.y)}$`,
+      ODE_2ND: `$${y}=${inMath(at.y)}$ e $${y}'=${inMath(at.v)}$`,
+      EXPLICIT_FN: `$t=${inMath(at.t)}$`,
+    };
     const result = Number.isFinite(got) ? `dá ${formatNumber(got)}` : "não tem valor";
-    return no(`Teste em ${where}: a sua ${result}, e deveria dar ${formatNumber(want)}.`);
+    return no(`Teste em ${where[type]}: a sua ${result}, e deveria dar ${formatNumber(want)}.`);
   }
-  return no("Ainda não é equivalente. Teste com alguns valores de $P$.");
-}
-
-export const FIT_LIMIT = 12;
-
-/** Raiz do erro quadrático médio entre a logística e os dados da levedura. */
-export function yeastError(r: number, K: number): number {
-  const curve = logisticSolution(r, K, YEAST[0]);
-  return Math.sqrt(YEAST.reduce((sum, y, t) => sum + (curve(t) - y) ** 2, 0) / YEAST.length);
-}
-
-export const CRITICAL_HARVEST = (LAKE.r * LAKE.K) / 4;
-
-export function harvestTrajectory(h: number) {
-  const f = (_t: number, P: number) => LAKE.r * P * (1 - P / LAKE.K) - h;
-  const { t, y } = integrateRk4({ f, y0: LAKE.K, dt: 0.05, tMax: 100 });
-  // Depois de zerar não há mais o que pescar: a curva para no zero.
-  const end = y.findIndex((P) => P <= 0);
-  return end === -1
-    ? { t, y, collapsed: false }
-    : { t: [...t.slice(0, end + 1), 100], y: [...y.slice(0, end), 0, 0], collapsed: true };
-}
-
-/** A maior cota segura é 12,5; o controle anda de 0,5 em 0,5. */
-export function checkHarvest(h: number): Verdict {
-  if (h === CRITICAL_HARVEST) return { correct: true, feedback: "Isso! É o limite exato." };
-  return {
-    correct: false,
-    feedback:
-      h > CRITICAL_HARVEST
-        ? "Com essa cota o lago acaba. Reduza."
-        : "Com essa cota o lago se mantém, mas dá para retirar mais. Continue aumentando.",
-  };
-}
-
-const lakeRate = (_t: number, P: number) => LAKE.r * P * (1 - P / LAKE.K);
-export const lakeSolution = logisticSolution(LAKE.r, LAKE.K, LAKE.P0);
-export const eulerTrajectory = (dt: number) =>
-  integrateEuler({ f: lakeRate, y0: LAKE.P0, dt, tMax: 60 });
-
-export function eulerError(dt: number): number {
-  return errorMetrics(eulerTrajectory(dt), lakeSolution)?.max ?? NaN;
-}
-
-export function checkEuler(dt: number): Verdict {
-  if (LAKE.r * dt > 2) return { correct: true, feedback: "Isso! Euler não se acomoda mais." };
-  return {
-    correct: false,
-    feedback:
-      LAKE.r * dt > 1
-        ? "Ele já ultrapassa 100 mil, mas ainda se acomoda. Aumente mais."
-        : "Euler ainda acompanha bem a solução exata. Aumente o passo.",
-  };
+  return no(`Ainda não é equivalente. Teste com alguns valores de $${y}$.`);
 }
