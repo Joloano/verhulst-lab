@@ -12,7 +12,7 @@ vi.mock("../documents/DocumentViewer", () => ({
   ),
 }));
 
-const ana: User = { id: "a", name: "Ana", role: "STUDENT", email: "a@example.com", registration: "20260001", must_change_password: false, created_by_id: null  };
+const ana: User = { id: "a", name: "Ana", role: "STUDENT", email: "a@example.com", registration: "20260001", must_change_password: false, created_by_id: null, muted_notices: []  };
 const bruno = { id: "b", name: "Bruno", role: "STUDENT" as const };
 const classroom: Classroom = {
   id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", archived_at: null, professor: bruno,

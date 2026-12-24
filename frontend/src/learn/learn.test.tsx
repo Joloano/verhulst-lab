@@ -18,7 +18,7 @@ vi.mock("../math/MathField", () => ({
 }));
 
 const professor = { id: "p", name: "Helena", role: "PROFESSOR" as const };
-const account = { email: null, registration: "1", must_change_password: false, created_by_id: null };
+const account = { email: null, registration: "1", must_change_password: false, created_by_id: null, muted_notices: [] };
 const student: User = { id: "s", name: "Ana", role: "STUDENT", ...account };
 const classroom: Classroom = {
   id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", archived_at: null, professor,

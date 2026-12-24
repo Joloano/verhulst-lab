@@ -56,6 +56,12 @@ async function signIn(page: Page, login: string, password: string) {
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
 }
 
+/** Mensagens que o servidor de teste gravou em vez de enviar. */
+const emails = () =>
+  readdirSync(OUTBOX, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((file) => readFileSync(join(OUTBOX, file.name), "utf8"));
+
 /** O editor de contas recebe o teclado alguns milissegundos depois de ganhar o foco. */
 async function expectTyping(field: Locator) {
   await expect
@@ -368,12 +374,7 @@ test("professor esquece a senha e escolhe outra pelo link do e-mail", async ({ b
   await page.getByRole("button", { name: "Enviar link" }).click();
   await expect(page.getByRole("heading", { name: "Confira seu e-mail" })).toBeVisible();
 
-  const links = () => {
-    const files = readdirSync(OUTBOX, { withFileTypes: true }).filter((entry) => entry.isFile());
-    return files
-      .map((file) => readFileSync(join(OUTBOX, file.name), "utf8"))
-      .flatMap((text) => /http\S+#redefinir=\S+/.exec(text) ?? []);
-  };
+  const links = () => emails().flatMap((text) => /http\S+#redefinir=\S+/.exec(text) ?? []);
   // O envio acontece depois da resposta.
   await expect.poll(() => links().length).toBe(1);
   await page.goto(links()[0] ?? "");
@@ -460,6 +461,14 @@ test("aluno tira uma dúvida em particular, e o professor responde", async () =>
   // A resposta chega sem recarregar a página.
   await expect(log).toContainText("Porque ali a taxa se anula.");
   await expect(log).toContainText("lida");
+
+  // Ela prefere não receber e-mail sobre dúvidas.
+  await student.getByRole("button", { name: "Minha conta" }).click();
+  await student.getByRole("tab", { name: "Avisos" }).click();
+  await student.getByRole("checkbox", { name: /Dúvida respondida/ }).uncheck();
+  await expectAccessible(student);
+  await student.getByRole("button", { name: "Salvar avisos" }).click();
+  await expect(student.getByText("Avisos atualizados.")).toBeVisible();
 });
 
 test("aluno estuda uma vibração de segunda ordem no plano de fase", async () => {
@@ -525,8 +534,14 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   await expect(professor.getByText("Ainda sem entrega: Ana")).toBeVisible();
   await expectAccessible(professor);
 
+  // Ana é avisada por e-mail, sem o enunciado, e o link abre a rodada na turma certa.
+  const notices = () =>
+    emails().filter((text) => text.startsWith("Para: ana@example.com\nAssunto: Nova rodada em EDO I\n"));
+  await expect.poll(() => notices().length).toBe(1);
+  expect(notices()[0]).not.toContain("carbono-14");
   const received = student.waitForResponse(/\/rounds$/);
-  await student.getByRole("tab", { name: "Rodadas" }).click();
+  await student.goto(/http\S+#rodadas\/\S+/.exec(notices()[0] ?? "")?.[0] ?? "");
+  await expect(student).toHaveURL(/#rodadas$/);
   // Nem a equação nem a constante, que o problema pede para encontrar, chegam ao navegador.
   expect(await (await received).text()).not.toMatch(/kN|0\.12097/);
   await expect(student.getByText(/Soluções em sigilo até/)).toBeVisible();

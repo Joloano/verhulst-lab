@@ -8,6 +8,9 @@ export interface Author {
   role: Role;
 }
 
+/** Avisos por e-mail que um aluno pode receber. */
+export type NoticeKind = "round" | "deadline" | "reply" | "feedback";
+
 export interface User extends Author {
   /** SIAPE ou matrícula; nulo em contas anteriores a este campo. */
   registration: string | null;
@@ -15,6 +18,8 @@ export interface User extends Author {
   must_change_password: boolean;
   /** Professor que cadastrou o aluno. */
   created_by_id: string | null;
+  /** Avisos que a pessoa não quer. */
+  muted_notices: NoticeKind[];
 }
 
 export interface Classroom {

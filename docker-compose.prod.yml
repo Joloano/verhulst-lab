@@ -37,6 +37,7 @@ x-api: &api
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
     SMTP_SECURITY: ${SMTP_SECURITY:-starttls}
     PUBLIC_URL: ${PUBLIC_URL:-}
+    TIMEZONE: ${TIMEZONE:-America/Sao_Paulo}
     OCR_PROVIDER: ${OCR_PROVIDER:-local_onnx}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   logging: *logging

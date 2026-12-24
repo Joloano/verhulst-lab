@@ -36,7 +36,7 @@ vi.mock("./library/Library", () => ({
 }));
 
 const professor = { id: "p", name: "Helena", role: "PROFESSOR" as const };
-const student = { id: "s", name: "Ana", role: "STUDENT" as const, email: "ana@example.com", registration: "20260001", must_change_password: false, created_by_id: null  };
+const student = { id: "s", name: "Ana", role: "STUDENT" as const, email: "ana@example.com", registration: "20260001", must_change_password: false, created_by_id: null, muted_notices: []  };
 const classroom = {
   id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", archived_at: null, professor,
 };
@@ -241,6 +241,27 @@ it("o endereço de outra turma leva a ela", async () => {
   expect(screen.getByLabelText("Turma")).toHaveDisplayValue("EDO I");
 });
 
+it("o link de um e-mail abre a seção na turma certa, e o endereço volta ao normal", async () => {
+  signIn();
+  localStorage.setItem("verhulst.classroom", "d");
+  routes["GET /classrooms"] = () =>
+    Response.json([{ ...classroom, id: "d", title: "Cálculo" }, classroom]);
+  routes["GET /classrooms/d/conversations"] = () => Response.json([]);
+  routes["GET /classrooms/c/conversations/s"] = () =>
+    Response.json({ items: [], has_earlier: false, as_of: "2026-12-23T12:00:00Z" });
+  window.location.hash = "duvidas/c";
+  render(<App />);
+  expect(await screen.findByRole("region", { name: "Conversa com Helena" })).toBeInTheDocument();
+  expect(screen.getByLabelText("Turma")).toHaveDisplayValue("EDO I");
+  expect(window.location.hash).toBe("#duvidas");
+  // Quem saiu da turma fica na que estava.
+  await userEvent.selectOptions(screen.getByLabelText("Turma"), "Cálculo");
+  routes["GET /classrooms/d/conversations/s"] = routes["GET /classrooms/c/conversations/s"];
+  window.location.hash = "duvidas/outra";
+  await waitFor(() => expect(window.location.hash).toBe("#duvidas"));
+  expect(screen.getByLabelText("Turma")).toHaveDisplayValue("Cálculo");
+});
+
 it("explica quando o exercício do endereço não existe mais e oferece saída", async () => {
   signIn();
   routes["GET /exercises/e"] = () =>
@@ -254,7 +275,7 @@ it("explica quando o exercício do endereço não existe mais e oferece saída",
 
 it("mostra publicação de exercício só ao dono e exibe erros do servidor no formulário", async () => {
   signIn();
-  routes["GET /auth/me"] = () => Response.json({ ...professor, email: "h@example.com", registration: "20260001", must_change_password: false, created_by_id: null  });
+  routes["GET /auth/me"] = () => Response.json({ ...professor, email: "h@example.com", registration: "20260001", must_change_password: false, created_by_id: null, muted_notices: []  });
   routes["POST /classrooms/c/exercises"] = () =>
     Response.json({ detail: "Envie um arquivo PDF, PNG, JPEG ou WebP." }, { status: 422 });
   render(<App />);

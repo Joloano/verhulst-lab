@@ -47,6 +47,15 @@ class EquationKind(enum.StrEnum):
     EXPLICIT_FN = "EXPLICIT_FN"
 
 
+class NoticeKind(enum.StrEnum):
+    """Avisos por e-mail. Cada pessoa escolhe quais receber."""
+
+    ROUND = "round"
+    DEADLINE = "deadline"
+    REPLY = "reply"
+    FEEDBACK = "feedback"
+
+
 class Identified:
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     created_at: Mapped[datetime] = mapped_column(
@@ -69,6 +78,23 @@ class User(Identified, Base):
     # Aumentar invalida todos os tokens já emitidos.
     token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Avisos que a pessoa não quer. Um tipo novo começa ligado para todos.
+    muted_notices: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+
+
+class SentNotice(Base):
+    """Aviso que já saiu, para não ser repetido."""
+
+    __tablename__ = "sent_notices"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), primary_key=True)
+    subject: Mapped[str] = mapped_column(String(120), primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp(), index=True
+    )
 
 
 class RefreshSession(Identified, Base):

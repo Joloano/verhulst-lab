@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 
-import { fetchResetRules, requestPasswordReset } from "../api/account";
+import { fetchEmailRules, requestPasswordReset } from "../api/account";
 import { Button } from "../ui/Button";
 import { Field, FormError, inputClass } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
@@ -21,7 +21,7 @@ function WithoutEmail() {
 }
 
 export function ForgotPassword({ onBack }: { onBack: () => void }) {
-  const rules = useResource("reset", fetchResetRules);
+  const rules = useResource("reset", fetchEmailRules);
   const { pending, error, run } = useAction();
   const [sent, setSent] = useState(false);
 

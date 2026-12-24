@@ -9,7 +9,7 @@
 - Qualidade: `ruff`, `mypy --strict` (em `app/services/`), `pytest` + `pytest-asyncio` + `httpx`
 
 ## 2. Schema PostgreSQL (Resumo Canônico)
-- `users (id UUID PK, name, registration VARCHAR(20) UNIQUE NULL, email UNIQUE NULL, password_hash, role ENUM('PROFESSOR','STUDENT'), created_by_id FK->users NULL, must_change_password, token_version, deleted_at NULL, created_at)`. `registration` é o SIAPE (7 dígitos) do professor ou a matrícula do aluno.
+- `users (id UUID PK, name, registration VARCHAR(20) UNIQUE NULL, email UNIQUE NULL, password_hash, role ENUM('PROFESSOR','STUDENT'), created_by_id FK->users NULL, must_change_password, token_version, deleted_at NULL, muted_notices JSONB, created_at)`. `registration` é o SIAPE (7 dígitos) do professor ou a matrícula do aluno.
 - `classrooms (id UUID PK, title, description, invite_code VARCHAR(12) UNIQUE, professor_id FK->users, archived_at NULL, created_at)`
 - `classroom_members (classroom_id FK, user_id FK, joined_at, PK(classroom_id, user_id))`
 - `rounds (id UUID PK, classroom_id FK, title, focus, deadline, meeting_at NULL, meeting_place, created_at)`
@@ -19,6 +19,7 @@
 - `saved_graphs (id UUID PK, classroom_id FK, author_id FK, exercise_id FK NULLABLE, source_attachment_id FK NULLABLE, source_page_number INT NULL, crop_rect JSONB NULL, raw_ocr_latex TEXT NULL, confirmed_latex TEXT NOT NULL, equation_type ENUM('ODE_1ST','EXPLICIT_FN'), rhs_expression TEXT NOT NULL, params_json JSONB NOT NULL, view_config_json JSONB NOT NULL, snapshot_storage_key TEXT NOT NULL, title VARCHAR(160), created_at)`
 - `refresh_sessions (id UUID PK, user_id FK, token_hash UNIQUE, previous_hash, rotated_at, expires_at)`
 - `rate_limits (key PK, hits, expires_at)`: `key` é um hash, porque a chave pode conter IP ou matrícula
+- `sent_notices (user_id FK, kind, subject, sent_at, PK(user_id, kind, subject))`: avisos que já saíram, guardados por 14 dias para não se repetirem
 - `password_resets (id UUID PK, user_id FK, token_hash UNIQUE, account_state, expires_at, created_at)`
 - `activity_responses (classroom_id FK, user_id FK, lesson, step, answer JSONB, solved, finished, first_try, attempts, hints_used, wrong_answers JSONB, feedback, updated_at, PK(classroom_id, user_id, lesson, step))`
 - `messages (id UUID PK, classroom_id FK, student_id FK, author_id FK, body TEXT, read_at NULL, created_at)`: uma conversa por aluno em cada turma, visível só a ele e ao professor
@@ -31,6 +32,12 @@ Regras de uma entrega por problema:
 - Com a rodada aberta, um segundo `POST` do aluno para o mesmo problema recebe 409: a correção é por `PUT`. O que o professor publica não é entrega.
 - Com ela encerrada, a entrega não muda mais (`locked`, 409 no `PUT`). Uma nova versão vai para o mural como outro envio.
 - A lista da rodada mostra uma por aluno em cada problema: a última dentro do prazo ou, sem nenhuma, a última. Quem publica depois de ver as soluções dos colegas não troca a que chegou a tempo.
+
+Avisos por e-mail (`app/services/notices.py`):
+- Um ciclo, a cada cinco minutos, procura o que já devia ter sido avisado: rodada aberta com problemas, véspera de prazo para quem ainda deve uma entrega, resposta do professor não lida e devolutiva não aberta. Não há fila: o que decide é o estado do banco, e uma parada do servidor só atrasa os avisos.
+- Os avisos esperam dez minutos, para o professor terminar a rodada e para quem está com a tela aberta ler antes.
+- Vão só a alunos com e-mail, que os desligam um a um em `PUT /auth/me/notices`. Nenhum traz o conteúdo da mensagem.
+- `sent_notices` impede a repetição, e uma trava do PostgreSQL deixa um processo por vez enviar.
 
 Turma arquivada:
 - Fica só para leitura: `member_classroom` recusa (409) todo `POST`, `PUT` e `PATCH`, e por isso uma rota nova já nasce recusando. Quem precisa de exceção pede `even_archived`: marcar mensagens como lidas, reabrir a turma e cuidar das contas dos alunos.
