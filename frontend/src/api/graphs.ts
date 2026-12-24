@@ -28,7 +28,8 @@ export interface SavedGraph {
   crop_rect: CropRect | null;
   raw_ocr_latex: string | null;
   confirmed_latex: string;
-  equation_type: ParsedEquation["equation_type"];
+  /** `PDE` é um estudo de calor ou de corda, que está inteiro em `params_json.field`. */
+  equation_type: ParsedEquation["equation_type"] | "PDE";
   rhs_expression: string;
   params_json: Record<string, unknown>;
   view_config_json: Record<string, unknown>;

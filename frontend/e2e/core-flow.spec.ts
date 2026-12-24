@@ -516,6 +516,21 @@ test("aluno estuda o calor em uma barra e publica o estudo", async () => {
   await student.getByRole("slider", { name: "passo da malha" }).fill("0.6");
   await expect(student.getByText(/As diferenças finitas explodiram/)).toBeVisible();
   await expectAccessible(student);
+
+  // A figura com os instantes sobrepostos vai para a biblioteca e reabre nesta tela.
+  await student.getByRole("tab", { name: "Instantes sobrepostos" }).click();
+  await expect(student.getByRole("img", { name: /em t = 25, 100, 400/ })).toBeVisible();
+  await expect(student.locator(".main-svg").first()).toBeVisible();
+  await expectAccessible(student);
+  await student.getByRole("button", { name: "Salvar gráfico" }).click();
+  const naming = student.getByRole("dialog");
+  await naming.getByLabel("Nome do gráfico").fill("Barra no gelo");
+  await naming.getByRole("button", { name: "Salvar gráfico" }).click();
+  await expect(student.getByText("Gráfico salvo na biblioteca da turma.")).toBeVisible();
+  await student.getByRole("tab", { name: /Gráficos$/ }).click();
+  const saved = student.getByRole("listitem").filter({ hasText: "Barra no gelo" });
+  await saved.getByRole("button", { name: "Abrir no Estúdio" }).click();
+  await expect(student.getByRole("slider", { name: "passo da malha" })).toHaveValue("0.6");
   await student.getByRole("tab", { name: "Corda vibrante" }).click();
   await expect(student.getByRole("row", { name: /Período, 2L\/c 4,54/ })).toBeVisible();
   await student.getByRole("button", { name: "Publicar no mural" }).click();
@@ -817,6 +832,8 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
   await parts.getByRole("button", { name: "Figuras" }).click();
   await student.getByRole("button", { name: "Usar Questão 1" }).click();
   await student.getByLabel("Legenda da figura 1").fill("A população se aproxima de K quando t → ∞.");
+  await student.getByRole("button", { name: "Usar Barra no gelo" }).click();
+  await expect(student.getByText("Figura 2: Barra no gelo")).toBeVisible();
   await expectAccessible(student);
   await student.getByLabel(/Deixar o professor de EDO I ler/).check();
   await expect(student.getByText("Salvo", { exact: true })).toBeVisible();

@@ -14,6 +14,7 @@ from app.api.schemas import (
     LongText,
     OptionalId,
     Title,
+    is_field_study,
     json_object,
 )
 from app.core.errors import Forbidden, Invalid, NotFound
@@ -94,11 +95,15 @@ async def save_graph(
         db, user, classroom_id, source_attachment_id, source_page_number, crop_rect
     )
     params, view_config = json_object(params_json), json_object(view_config_json)
-    try:
-        # Tipo e expressão vêm do parser do servidor, não do cliente.
-        parsed = await read_latex(confirmed_latex, user.id)
-    except MathParseError as error:
-        raise Invalid(str(error)) from error
+    equation_type, rhs_expression = EquationKind.PDE, ""
+    if not is_field_study(params):
+        try:
+            # Tipo e expressão vêm do parser do servidor, não do cliente.
+            parsed = await read_latex(confirmed_latex, user.id)
+        except MathParseError as error:
+            raise Invalid(str(error)) from error
+        equation_type = EquationKind(parsed.equation_type)
+        rhs_expression = parsed.rhs_expression
     await request.app.state.upload_limiter.check(str(user.id))
     image = await validate_upload(snapshot, settings.max_upload_mb)
     if image.mime_type != "image/png":
@@ -114,8 +119,8 @@ async def save_graph(
         crop_rect=rect,
         raw_ocr_latex=raw_ocr_latex,
         confirmed_latex=confirmed_latex,
-        equation_type=EquationKind(parsed.equation_type),
-        rhs_expression=parsed.rhs_expression,
+        equation_type=equation_type,
+        rhs_expression=rhs_expression,
         params_json=params,
         view_config_json=view_config,
         snapshot_storage_key=key,

@@ -13,5 +13,8 @@ export const COLORS = {
   unstable: "#B42318",
 } as const;
 
+/** Do instante mais cedo ao mais tarde: um só tom, do claro ao escuro, legível também em cinza. */
+export const INSTANTS = ["#4F9BAC", "#23758A", "#083E4B"] as const;
+
 export const FONT_SANS = 'ui-sans-serif, system-ui, "Segoe UI", sans-serif';
 export const FONT_MONO = 'ui-monospace, "Cascadia Mono", Consolas, monospace';

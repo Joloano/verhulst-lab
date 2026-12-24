@@ -27,6 +27,8 @@ export interface FieldSnapshot {
   terms: number;
   /** Razão da malha numérica. */
   ratio: number;
+  /** Instantes da figura, além do início; vazio enquanto a pessoa não escolhe. */
+  instants: number[];
 }
 
 export const HEAT: FieldSnapshot = {
@@ -41,6 +43,7 @@ export const HEAT: FieldSnapshot = {
   tMax: 400,
   terms: 20,
   ratio: 0.4,
+  instants: [],
 };
 
 export const WAVE: FieldSnapshot = {
@@ -59,8 +62,22 @@ export const EQUATIONS = {
   wave: String.raw`\frac{\partial^2 u}{\partial t^2}=c^2\frac{\partial^2 u}{\partial x^2}`,
 } as const;
 
+/** Quantos instantes a figura sobrepõe ao inicial. */
+export const FIGURE_INSTANTS = 3;
+
+/** Instantes que mostram o fenômeno: a barra que esfria, ou a corda que vai até o outro lado. */
+export function instantsOf({ model, instants, length, speed, tMax }: FieldSnapshot): number[] {
+  if (instants.length > 0) return [...new Set(instants)].sort((a, b) => a - b);
+  // Em meio período, L/c, a corda chega à forma oposta. O calor muda mais no começo.
+  const end = model === "wave" ? Math.min(length / speed, tMax) : tMax;
+  const parts = model === "wave" ? [1 / 4, 1 / 2, 1] : [1 / 16, 1 / 4, 1];
+  return parts.map((part) => Number((end * part).toPrecision(3)));
+}
+
 const positive = (value: unknown, fallback: number) =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+
+const isInstant = (value: unknown): value is number => positive(value, 0) > 0;
 
 /** Lê o estudo guardado em `params_json.field`; `null` se não for um deles. */
 export function restoreField(params: unknown): FieldSnapshot | null {
@@ -80,5 +97,8 @@ export function restoreField(params: unknown): FieldSnapshot | null {
     tMax: positive(source.tMax, base.tMax),
     terms: Math.min(50, Math.max(1, Math.round(positive(source.terms, base.terms)))),
     ratio: Math.min(1.2, positive(source.ratio, base.ratio)),
+    instants: Array.isArray(source.instants)
+      ? source.instants.filter(isInstant).slice(0, FIGURE_INSTANTS)
+      : [],
   };
 }

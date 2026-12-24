@@ -1,5 +1,5 @@
-import { Send, Undo2 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { Undo2 } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 
 import type { Classroom, Submission, User } from "../api/classrooms";
 import { useReadOnly } from "../classroom/readOnly";
@@ -8,6 +8,9 @@ import { MathField } from "../math/MathField";
 import { MathView } from "../math/MathView";
 import { DraftGate, DraftLabel, DraftNotice, type OpenDraft, useDraft } from "../studio/DraftGate";
 import { ExerciseStatement, RecoveredNotice } from "../studio/notices";
+import { composeStudy } from "../studio/publish";
+import { ReportActions } from "../studio/ReportActions";
+import { SaveGraphDialog } from "../studio/SaveGraphDialog";
 import type { StudioSeed } from "../studio/seed";
 import { SendDialog } from "../studio/SendDialog";
 import { StepsEditor } from "../studio/StepsEditor";
@@ -16,12 +19,19 @@ import { Button } from "../ui/Button";
 import { FormError, inputClass } from "../ui/form";
 import { Tabs } from "../ui/Tabs";
 import { FieldGraph } from "./FieldGraph";
+import { InstantsPanel } from "./InstantsPanel";
+import { fieldReport, instantsFigure } from "./report";
 import { EQUATIONS, type FieldSnapshot, HEAT, restoreField, SHAPES, WAVE } from "./snapshot";
 import { useField } from "./useField";
 
 const MODELS = [
   { id: "heat", label: "Calor em uma barra" },
   { id: "wave", label: "Corda vibrante" },
+] as const;
+
+const VIEWS = [
+  { id: "motion", label: "Animação" },
+  { id: "instants", label: "Instantes sobrepostos" },
 ] as const;
 
 /** u depende de x e de t; nas contas dos coeficientes, a integral é em x. */
@@ -93,6 +103,7 @@ interface Props {
   classroom: Classroom | undefined;
   seed: StudioSeed;
   onSent: (submission: Submission) => void;
+  onGraphSaved: () => void;
   /** Volta ao Estúdio de equações ordinárias. */
   onLeave: () => void;
 }
@@ -112,7 +123,7 @@ export function FieldStudio(props: Props) {
 }
 
 function Desk(props: Props & { draft: OpenDraft<Work> }) {
-  const { user, classroom, seed, onSent, onLeave } = props;
+  const { user, classroom, seed, onSent, onGraphSaved, onLeave } = props;
   const { opened, start } = props.draft;
   const { exercise } = seed;
   const readOnly = useReadOnly();
@@ -120,9 +131,15 @@ function Desk(props: Props & { draft: OpenDraft<Work> }) {
   const [found, setFound] = useState(opened.work !== start);
   const [work, setWork] = useState(opened.work);
   const draft = useDraft(props.draft, work);
-  const [sending, setSending] = useState(false);
-  const { field } = work;
+  const [dialog, setDialog] = useState<"send" | "save" | null>(null);
+  const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("motion");
+  const { field, title, steps } = work;
   const { result, error } = useField(field);
+  const statement = exercise?.statement_md ?? "";
+  const report = useMemo(
+    () => result && fieldReport(field, result, { title, statement, steps }),
+    [field, result, title, statement, steps],
+  );
   const { height, length, speed, peak, ends } = field;
   const coefs = result?.coefs;
   const judge = useCallback(
@@ -162,12 +179,13 @@ function Desk(props: Props & { draft: OpenDraft<Work> }) {
           <Undo2 size={16} aria-hidden="true" />
           Equações ordinárias
         </Button>
-        {classroom && !readOnly && (
-          <Button variant="primary" disabled={!result} onClick={() => setSending(true)}>
-            <Send size={16} aria-hidden="true" />
-            {correcting && !correcting.locked ? "Salvar correção" : "Publicar no mural"}
-          </Button>
-        )}
+        <ReportActions
+          report={report}
+          canShare={Boolean(classroom) && !readOnly}
+          sendLabel={correcting && !correcting.locked ? "Salvar correção" : "Publicar no mural"}
+          onSave={() => setDialog("save")}
+          onSend={() => setDialog("send")}
+        />
       </div>
       <DraftNotice draft={draft} />
       {found && (
@@ -337,7 +355,18 @@ function Desk(props: Props & { draft: OpenDraft<Work> }) {
           className="min-w-0 border border-border bg-surface lg:overflow-y-auto"
         >
           {result ? (
-            <FieldGraph snapshot={field} result={result} />
+            <>
+              <Tabs label="Gráfico" options={VIEWS} value={view} onChange={setView} />
+              {view === "motion" ? (
+                <FieldGraph snapshot={field} result={result} />
+              ) : (
+                <InstantsPanel
+                  snapshot={field}
+                  figure={instantsFigure(field, result)}
+                  onChange={(instants) => change({ instants })}
+                />
+              )}
+            </>
           ) : (
             <p className="p-4 text-sm text-muted">
               {error ? "Corrija f(x) para ver a solução." : "Lendo f(x)…"}
@@ -345,22 +374,34 @@ function Desk(props: Props & { draft: OpenDraft<Work> }) {
           )}
         </section>
       </div>
-      {sending && classroom && (
+      {dialog === "send" && classroom && report && (
         <SendDialog
           user={user}
           classroom={classroom}
           exercise={exercise}
           correcting={correcting}
-          title={work.title}
-          formats={[]}
-          compose={async () => ({
-            steps_md: work.steps,
-            params_json: JSON.stringify({ field: work.field }),
-          })}
-          onClose={() => setSending(false)}
+          title={title}
+          compose={(kind, text) =>
+            composeStudy(report, { params_json: JSON.stringify({ field }) }, kind, text)
+          }
+          onClose={() => setDialog(null)}
           onSent={(submission) => {
             draft.finish();
             onSent(submission);
+          }}
+        />
+      )}
+      {dialog === "save" && classroom && report && (
+        <SaveGraphDialog
+          user={user}
+          classroom={classroom}
+          exercise={exercise}
+          report={report}
+          study={{ confirmed_latex: EQUATIONS[field.model], params: { field }, viewConfig: {} }}
+          onClose={() => setDialog(null)}
+          onSaved={() => {
+            setDialog(null);
+            onGraphSaved();
           }}
         />
       )}

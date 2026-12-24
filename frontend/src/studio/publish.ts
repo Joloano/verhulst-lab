@@ -1,13 +1,6 @@
 import type { SubmissionKind } from "../api/classrooms";
 import { type Report, reportFilename } from "../export/report";
-import { type LabSnapshot, paramsOf } from "../lab/snapshot";
-import type { Format, Study } from "./SendDialog";
-
-export const FORMATS: readonly Format[] = [
-  { id: "INTERACTIVE", label: "Interativa", hint: "A turma abre no Estúdio e move os sliders." },
-  { id: "PDF", label: "PDF", hint: "Enunciado, passos, parâmetros e gráfico." },
-  { id: "IMAGE", label: "Foto (PNG)", hint: "Cartão com equação, parâmetros e gráfico." },
-];
+import type { Study } from "./SendDialog";
 
 export async function renderReport(report: Report, format: "pdf" | "png"): Promise<Blob> {
   return format === "pdf"
@@ -18,15 +11,11 @@ export async function renderReport(report: Report, format: "pdf" | "png"): Promi
 /** Conteúdo de uma publicação do Estúdio, com o arquivo gerado se o formato pede um. */
 export async function composeStudy(
   report: Report,
-  snapshot: LabSnapshot,
+  reopening: Pick<Study, "equation_latex" | "params_json">,
   kind: SubmissionKind,
   text: { title: string; theory: string },
 ): Promise<Study> {
-  const study = {
-    steps_md: report.steps,
-    equation_latex: snapshot.latex,
-    params_json: JSON.stringify(paramsOf(snapshot)),
-  };
+  const study = { steps_md: report.steps, ...reopening };
   if (kind === "INTERACTIVE") return study;
   const format = kind === "PDF" ? "pdf" : "png";
   const blob = await renderReport({ ...report, ...text }, format);

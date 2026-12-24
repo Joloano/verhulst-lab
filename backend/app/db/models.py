@@ -45,6 +45,8 @@ class EquationKind(enum.StrEnum):
     ODE_1ST = "ODE_1ST"
     ODE_2ND = "ODE_2ND"
     EXPLICIT_FN = "EXPLICIT_FN"
+    # Calor em uma barra ou corda vibrante: o estudo inteiro está em `params_json["field"]`.
+    PDE = "PDE"
 
 
 class NoticeKind(enum.StrEnum):

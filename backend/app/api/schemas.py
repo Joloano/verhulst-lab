@@ -63,6 +63,12 @@ def json_object(text: str) -> dict[str, Any]:
     return value
 
 
+def is_field_study(params: dict[str, Any]) -> bool:
+    """Calor e corda não têm equação ordinária: o estudo vai inteiro nos parâmetros."""
+    field = params.get("field")
+    return isinstance(field, dict) and field.get("model") in ("heat", "wave")
+
+
 class Out(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

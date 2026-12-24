@@ -1,10 +1,9 @@
 import type { FormEvent } from "react";
 
 import type { Classroom, Exercise, User } from "../api/classrooms";
-import { type SavedGraph, saveGraph } from "../api/graphs";
+import { type GraphDraft, type SavedGraph, saveGraph } from "../api/graphs";
 import { dataUrlToBlob, type Report } from "../export/report";
 import { figureToPng } from "../lab/Plot";
-import { graphConfigOf, type LabSnapshot } from "../lab/snapshot";
 import { useProblemChoice } from "../rounds/problemChoice";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -16,13 +15,14 @@ interface Props {
   classroom: Classroom;
   exercise: Exercise | null;
   report: Report;
-  snapshot: LabSnapshot;
+  /** O que reabre o gráfico no Estúdio. */
+  study: Pick<GraphDraft, "confirmed_latex" | "params" | "viewConfig">;
   onClose: () => void;
   onSaved: (graph: SavedGraph) => void;
 }
 
 export function SaveGraphDialog(props: Props) {
-  const { user, classroom, exercise, report, snapshot, onClose, onSaved } = props;
+  const { user, classroom, exercise, report, study, onClose, onSaved } = props;
   const { pending, error, run } = useAction();
   const problem = useProblemChoice({
     user,
@@ -37,13 +37,10 @@ export function SaveGraphDialog(props: Props) {
     const title = String(new FormData(event.currentTarget).get("title") ?? "");
     void run(async () => {
       const png = await figureToPng(report.figure, { width: 640, height: 400, scale: 2 });
-      const { params, viewConfig } = graphConfigOf(snapshot);
       onSaved(
         await saveGraph(classroom.id, {
+          ...study,
           title,
-          confirmed_latex: snapshot.latex,
-          params,
-          viewConfig,
           exerciseId: problem.exercise?.id ?? null,
           snapshot: dataUrlToBlob(png),
         }),
