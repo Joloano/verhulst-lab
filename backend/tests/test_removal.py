@@ -6,9 +6,13 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import select
 
+from app.db.models import ActivityResponse
 from tests.conftest import Account, ClassroomFixture
+from tests.test_accounts import PASSWORD
 from tests.test_classroom_flow import LATEX, PDF, png
+from tests.test_lessons import send as answer_lesson
 from tests.test_rounds import close, open_round, solve
 
 RECT = {"x": 0.15, "y": 0.2, "w": 0.4, "h": 0.1}
@@ -194,3 +198,30 @@ async def test_a_file_that_cannot_be_erased_does_not_undo_the_deletion(
     # Com a chave, quem administra o servidor apaga o que ficou.
     assert record["event"] == "storage.delete_failed"
     assert record["key"].startswith(classroom.id)
+
+
+async def test_closing_an_account_erases_what_was_only_ours(
+    app: FastAPI, classroom: ClassroomFixture, tmp_path: Path
+) -> None:
+    ana, bruno, helena = classroom.student, classroom.other_student, classroom.professor
+    private = await send(classroom, ana, visibility="PRIVATE")
+    await crop(classroom, ana, private)
+    public, other = await send(classroom, ana), await send(classroom, bruno)
+    for account in (ana, bruno):
+        await answer_lesson(account, classroom)
+
+    proof = {"current_password": PASSWORD}
+    assert (await ana.post("/auth/me/delete", json=proof)).status_code == 204
+    feed = (await helena.get(f"/classrooms/{classroom.id}/feed")).json()["items"]
+    seen = [(i["id"], i["author"]["name"], i["attachments"][0]["original_filename"]) for i in feed]
+    # O nome de um arquivo costuma ter o da pessoa. O dos outros não muda.
+    assert seen == [
+        (other["id"], "bruno", "rg.png"),
+        (public["id"], "Conta excluída", "solucao.png"),
+    ]
+    assert await graphs(classroom, helena) == []
+    # A tela do professor já não mostra quem saiu: vale o que ficou no banco.
+    async with app.state.sessions() as db:
+        answers = (await db.scalars(select(ActivityResponse.user_id))).all()
+    assert [str(user_id) for user_id in answers] == [bruno.id]
+    assert len(stored(tmp_path)) == 2
