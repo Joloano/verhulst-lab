@@ -543,7 +543,21 @@ test("na rodada, as soluções ficam em sigilo até o prazo e depois são aprese
   // O gabarito nunca vai junto com o problema.
   await expect(student.getByText("Para o professor")).toHaveCount(0);
   await student.getByRole("button", { name: "Explicar" }).click();
-  await student.getByRole("textbox", { name: "Passo 1, explicação" }).fill("Separei as variáveis.");
+  const explanation = { name: "Passo 1, explicação" };
+  await student.getByRole("textbox", explanation).fill("Separei.");
+  // Em outro computador, com a mesma conta, o trabalho continua. Ao sair, nada dele fica lá.
+  await expect(student.getByText("Rascunho salvo")).toBeVisible();
+  const home = await browser.newContext();
+  const elsewhere = await home.newPage();
+  await elsewhere.goto(student.url());
+  await signIn(elsewhere, "20260001", PASSWORD);
+  await expect(elsewhere.getByRole("textbox", explanation)).toHaveValue("Separei.");
+  await elsewhere.getByRole("textbox", explanation).fill("Separei as variáveis.");
+  await elsewhere.getByRole("button", { name: "Sair" }).click();
+  await expect(elsewhere.getByLabel("Senha")).toBeVisible();
+  const kept = () => Object.keys(localStorage).filter((key) => key.startsWith("verhulst.draft"));
+  expect(await elsewhere.evaluate(kept)).toEqual([]);
+  await home.close();
   // Recarregar, como o celular faz ao descartar a aba, reabre o mesmo problema com o rascunho.
   await student.reload();
   await expect(student.getByText(/a sua solução fica em sigilo até/)).toBeVisible();

@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { Exercise, Submission } from "./api/classrooms";
 import { session } from "./api/session";
 import { App } from "./App";
+import { FakeDrafts } from "./studio/fakeDrafts";
 
 vi.mock("plotly.js-basic-dist-min", () => ({
   default: { react: vi.fn(), purge: vi.fn(), toImage: vi.fn(), relayout: vi.fn() },
@@ -59,10 +60,12 @@ beforeAll(async () => {
 }, 30_000);
 
 let routes: Record<string, Handler>;
+let drafts: FakeDrafts;
 const calls: string[] = [];
 
 beforeEach(() => {
   calls.length = 0;
+  drafts = new FakeDrafts();
   localStorage.clear();
   window.location.hash = "mural";
   session.set(null);
@@ -81,6 +84,8 @@ beforeEach(() => {
     const path = input.replace("/api/v1", "").split("?")[0];
     const key = `${init.method ?? "GET"} ${path}`;
     calls.push(key);
+    const draft = drafts.answer(input, init);
+    if (draft) return draft;
     const handler = routes[key];
     if (!handler) throw new Error(`Rota não simulada: ${key}`);
     return handler((init.body as FormData | string) ?? null, new Headers(init.headers));

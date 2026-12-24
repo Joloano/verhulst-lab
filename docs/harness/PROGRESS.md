@@ -158,6 +158,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | Na rodada aberta, vale uma entrega por problema, corrigida no lugar; depois do prazo, ela não muda | As versões repetidas abriam juntas. Depois do prazo, os colegas já viram as soluções uns dos outros |
 | 2026-12-24 | Um envio aceita várias fotos | Quem resolve no papel tem mais de uma página, e com uma entrega por problema a segunda tomaria o lugar da primeira |
 | 2026-12-24 | Turma arquivada recusa mudanças, mas deixa excluir e redefinir a senha dos alunos | Um documento enviado por engano precisa sair a qualquer momento, e quem esquece a senha precisa de uma nova para consultar a turma |
+| 2026-12-24 | O rascunho do Estúdio fica no servidor, com a mesma gravação automática do caderno | Quem começa no laboratório continua em casa. Um só código cuida de rede ruim, de duas abas e da saída da conta |
 
 ## Ainda não verificado
 

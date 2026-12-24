@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 
 import { Button } from "../ui/Button";
-import type { SaveState } from "./useAutosave";
-import { SECTION_LIMIT, SECTION_WARNING } from "./work";
+import type { SyncState } from "../sync/useSync";
+import { SECTION_LIMIT, SECTION_WARNING, type Work } from "./work";
 
 const count = new Intl.NumberFormat("pt-BR");
 
-export function saveLabel(state: SaveState, pending: boolean, partial: boolean): string {
+export function saveLabel(state: SyncState<Work>, pending: boolean, partial: boolean): string {
   if (state.kind === "retrying") return "Sem conexão";
   if (state.kind !== "idle") return "Não salvo";
   if (partial) return "Salvo em parte";
@@ -24,7 +24,7 @@ function Notice(props: { children: ReactNode; actions?: ReactNode; tone?: string
 }
 
 interface Props {
-  state: SaveState;
+  state: SyncState<Work>;
   oversized: { id: string; title: string; excess: number }[];
   recovered: boolean;
   busy: boolean;

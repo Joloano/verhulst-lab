@@ -5,7 +5,7 @@ import type { Classroom, Submission, User } from "../api/classrooms";
 import { useReadOnly } from "../classroom/readOnly";
 import { MathField } from "../math/MathField";
 import { MathView } from "../math/MathView";
-import { readDraft, useSavedDraft } from "../studio/draft";
+import { DraftGate, DraftLabel, DraftNotice, type OpenDraft, useDraft } from "../studio/DraftGate";
 import { ExerciseStatement, RecoveredNotice } from "../studio/notices";
 import type { StudioSeed } from "../studio/seed";
 import { SendDialog } from "../studio/SendDialog";
@@ -89,15 +89,28 @@ interface Props {
 }
 
 /** Estúdio das equações parciais: a solução depende da posição e do tempo. */
-export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
+export function FieldStudio(props: Props) {
+  const { user, classroom, seed } = props;
+  return (
+    <DraftGate
+      place={classroom ? { userId: user.id, classroomId: classroom.id, slot: seed.draft } : null}
+      start={{ title: seed.title, steps: seed.steps, field: seed.field ?? HEAT }}
+      restore={restoreWork}
+    >
+      {(draft) => <Desk {...props} draft={draft} />}
+    </DraftGate>
+  );
+}
+
+function Desk(props: Props & { draft: OpenDraft<Work> }) {
+  const { user, classroom, seed, onSent, onLeave } = props;
+  const { opened, start } = props.draft;
   const { exercise } = seed;
   const readOnly = useReadOnly();
   const correcting = seed.submission?.author.id === user.id ? seed.submission : null;
-  const key = classroom ? `verhulst.field.${user.id}.${classroom.id}.${seed.draft}` : null;
-  const start: Work = { title: seed.title, steps: seed.steps, field: seed.field ?? HEAT };
-  const [draft, setDraft] = useState(() => readDraft(key, restoreWork));
-  const [work, setWork] = useState(draft ?? start);
-  const clearDraft = useSavedDraft(key, work, start);
+  const [found, setFound] = useState(opened.work !== start);
+  const [work, setWork] = useState(opened.work);
+  const draft = useDraft(props.draft, work);
   const [sending, setSending] = useState(false);
   const { field } = work;
   const { result, error } = useField(field);
@@ -116,6 +129,7 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
           onChange={(event) => setWork({ ...work, title: event.target.value })}
           className="h-9 min-w-full flex-1 rounded border border-border px-2 text-sm font-medium placeholder:font-normal placeholder:text-muted sm:min-w-48"
         />
+        <DraftLabel draft={draft} />
         <Button onClick={onLeave}>
           <Undo2 size={16} aria-hidden="true" />
           Equações ordinárias
@@ -127,10 +141,11 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
           </Button>
         )}
       </div>
-      {draft && (
+      <DraftNotice draft={draft} />
+      {found && (
         <RecoveredNotice
           onDiscard={() => {
-            setDraft(null);
+            setFound(false);
             setWork(start);
           }}
         />
@@ -314,7 +329,7 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
           })}
           onClose={() => setSending(false)}
           onSent={(submission) => {
-            clearDraft();
+            draft.finish();
             onSent(submission);
           }}
         />

@@ -17,6 +17,7 @@ from app.db.models import (
     Classroom,
     ClassroomMember,
     Comment,
+    Draft,
     Message,
     Notebook,
     NotebookImage,
@@ -198,6 +199,7 @@ async def close_account(db: AsyncSession, user: User) -> list[str]:
     images = {*snapshots, *figures}
     await db.execute(delete(SavedGraph).where(private_graphs))
     await db.execute(delete(ActivityResponse).where(ActivityResponse.user_id == user.id))
+    await db.execute(delete(Draft).where(Draft.user_id == user.id))
     # Dúvidas e cadernos são particulares, ao contrário do que foi publicado no mural.
     await db.execute(delete(Message).where(Message.student_id == user.id))
     await db.execute(delete(Notebook).where(Notebook.author_id == user.id))

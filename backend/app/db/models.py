@@ -316,6 +316,26 @@ class ActivityResponse(Base):
     )
 
 
+class Draft(Base):
+    """Trabalho em andamento no Estúdio, visível só a quem o faz."""
+
+    __tablename__ = "drafts"
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    classroom_id: Mapped[UUID] = mapped_column(
+        ForeignKey("classrooms.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    # De onde o trabalho partiu: um exercício, uma solução, um gráfico ou um estudo livre.
+    slot: Mapped[str] = mapped_column(String(50), primary_key=True)
+    # JSON da tela, guardado como chegou: só o Estúdio o interpreta.
+    content: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
 class Comment(Identified, Base):
     __tablename__ = "comments"
 

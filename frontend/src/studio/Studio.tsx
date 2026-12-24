@@ -13,7 +13,7 @@ import { useLaboratory } from "../lab/useLaboratory";
 import { Button } from "../ui/Button";
 import { HandwritingDialog } from "../writing/HandwritingDialog";
 import { RichText } from "../writing/RichText";
-import { readDraft, useSavedDraft } from "./draft";
+import { DraftGate, DraftLabel, DraftNotice, type OpenDraft, useDraft } from "./DraftGate";
 import { ExerciseStatement, RecoveredNotice } from "./notices";
 import { SaveGraphDialog } from "./SaveGraphDialog";
 import { composeStudy, FORMATS, renderReport } from "./publish";
@@ -70,26 +70,50 @@ function restoreWork(value: unknown): Work | null {
   return { title, statement, steps, snapshot: restoreSnapshot(latex, snapshot), solved };
 }
 
+/** O trabalho antes de qualquer mudança. */
+const startOf = ({ title, steps, snapshot }: StudioSeed): Work => ({
+  title,
+  statement: "",
+  steps,
+  snapshot: { ...DEFAULT_SNAPSHOT, ...snapshot },
+  solved: false,
+});
+
 export function Studio(props: Props) {
-  const { user, classroom, seed = BLANK_SEED, onSent, onGraphSaved, onOpenField, onLeave } = props;
+  const { user, classroom, seed = BLANK_SEED } = props;
+  return (
+    <DraftGate
+      place={
+        user && classroom ? { userId: user.id, classroomId: classroom.id, slot: seed.draft } : null
+      }
+      start={startOf(seed)}
+      restore={restoreWork}
+    >
+      {(draft) => <Desk {...props} seed={seed} draft={draft} />}
+    </DraftGate>
+  );
+}
+
+function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
+  const { user, classroom, seed, onSent, onGraphSaved, onOpenField, onLeave } = props;
+  const { opened, start } = props.draft;
   const { exercise } = seed;
   const readOnly = useReadOnly();
   const correcting = seed.submission?.author.id === user?.id ? (seed.submission ?? null) : null;
-  const key = user && classroom ? `verhulst.draft.${user.id}.${classroom.id}.${seed.draft}` : null;
-  const [draft, setDraft] = useState(() => readDraft(key, restoreWork));
-  const [solved, setSolved] = useState(draft?.solved ?? false);
+  const [found, setFound] = useState(opened.work !== start);
+  const [solved, setSolved] = useState(opened.work.solved);
   const withheld = solved ? null : withheldReason(exercise);
   /** Chegar à equação faz parte do problema, então não se oferecem modelos prontos. */
   const seeksModel = exercise?.model_hidden === true && exercise.canonical_latex === null;
-  const lab = useLaboratory(draft?.snapshot ?? seed.snapshot, { hidesExact: withheld !== null });
-  const [title, setTitle] = useState(draft?.title ?? seed.title);
+  const lab = useLaboratory(opened.work.snapshot, { hidesExact: withheld !== null });
+  const [title, setTitle] = useState(opened.work.title);
   const [dialog, setDialog] = useState<"send" | "save" | "write" | null>(null);
-  const [ownStatement, setStatement] = useState(draft?.statement ?? "");
+  const [ownStatement, setStatement] = useState(opened.work.statement);
   const statement = exercise?.statement_md ?? ownStatement;
   /** O editor só é baixado se a pessoa abrir esta parte. */
   const [statementOpened, setStatementOpened] = useState(false);
   const [statementVersion, setStatementVersion] = useState(0);
-  const [steps, setSteps] = useState(draft?.steps ?? seed.steps);
+  const [steps, setSteps] = useState(opened.work.steps);
   const attempt = useAttempt(lab);
   // Só uma solução tem curva; uma equação equivalente também confere, mas não basta.
   if (!solved && attempt.verdict?.status === "correct" && attempt.verdict.curve) setSolved(true);
@@ -111,18 +135,11 @@ export function Studio(props: Props) {
     snapshot: lab.chosen,
     solved,
   };
-  const start: Work = {
-    title: seed.title,
-    statement: "",
-    steps: seed.steps,
-    snapshot: { ...DEFAULT_SNAPSHOT, ...seed.snapshot },
-    solved: false,
-  };
-  const clearDraft = useSavedDraft(key, work, start);
+  const draft = useDraft(props.draft, work);
 
   function discardDraft() {
     attempt.clear();
-    setDraft(null);
+    setFound(false);
     setTitle(start.title);
     setStatement(start.statement);
     setStatementVersion((n) => n + 1);
@@ -176,6 +193,7 @@ export function Studio(props: Props) {
           onChange={(event) => setTitle(event.target.value)}
           className="h-9 min-w-full flex-1 sm:min-w-48 rounded border border-border px-2 text-sm font-medium placeholder:font-normal placeholder:text-muted"
         />
+        <DraftLabel draft={draft} />
         {exportError && (
           <span role="alert" className="text-sm text-danger">
             {exportError}
@@ -183,7 +201,7 @@ export function Studio(props: Props) {
         )}
         {!report && (
           <span className="text-sm text-muted">
-            {lab.status === "empty" ? "Escreva" : "Corrija"} a equação para baixar ou publicar.
+            {lab.status === "empty" ? "Escreva" : "Corrija"} a equação para publicar.
           </span>
         )}
         {onLeave && (
@@ -214,7 +232,8 @@ export function Studio(props: Props) {
         )}
       </div>
 
-      {draft && <RecoveredNotice onDiscard={discardDraft} />}
+      <DraftNotice draft={draft} />
+      {found && <RecoveredNotice onDiscard={discardDraft} />}
 
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)]">
         <section
@@ -341,7 +360,7 @@ export function Studio(props: Props) {
           compose={(kind, text) => composeStudy(report, lab.snapshot, kind, text)}
           onClose={() => setDialog(null)}
           onSent={(submission) => {
-            clearDraft();
+            draft.finish();
             setDialog(null);
             onSent?.(submission);
           }}
