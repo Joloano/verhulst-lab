@@ -952,7 +952,9 @@ test("quem sai da turma continua com o próprio caderno, inclusive as figuras", 
   const files: string[] = [];
   student.on("download", (download) => files.push(download.suggestedFilename()));
   await student.getByRole("button", { name: "Baixar LaTeX" }).click();
-  await expect.poll(() => files.sort()).toEqual(["datacao-por-carbono-14.tex", "figura-1.png"]);
+  await expect
+    .poll(() => files.sort())
+    .toEqual(["datacao-por-carbono-14.tex", "figura-1.png", "figura-2.png"]);
 });
 
 test("a barra superior cabe em uma linha a partir de 1024 px", async () => {
