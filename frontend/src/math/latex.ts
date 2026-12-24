@@ -25,6 +25,8 @@ export interface MathSvg {
   /** Dimensões em em; 1 em = 1000 unidades do viewBox. */
   width: number;
   height: number;
+  /** Parte da altura que fica abaixo da linha de base. */
+  depth: number;
   viewBox: string;
 }
 
@@ -35,8 +37,16 @@ export function latexToSvg(latex: string, display = true): MathSvg | null {
   const markup = adaptor.outerHTML(root);
   if (markup.includes("data-mjx-error")) return null;
   const viewBox = String(root.attributes["viewBox"]);
-  const [, , width = 0, height = 0] = viewBox.split(" ").map(Number);
-  return { markup, root, width: width / 1000, height: height / 1000, viewBox };
+  // O zero do viewBox é a linha de base.
+  const [, top = 0, width = 0, height = 0] = viewBox.split(" ").map(Number);
+  return {
+    markup,
+    root,
+    width: width / 1000,
+    height: height / 1000,
+    depth: (height + top) / 1000,
+    viewBox,
+  };
 }
 
 /** A fórmula como árvore, para descrevê-la em palavras; `null` se o MathJax não a entende. */

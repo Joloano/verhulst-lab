@@ -3,10 +3,12 @@ import { Document, Image, Page, pdf, StyleSheet, Text, View } from "@react-pdf/r
 import type { Notebook } from "../api/notebooks";
 import { BOLD, loadFonts, SANS } from "../export/fonts";
 import { PdfMarkdown, TextLine } from "../export/PdfMarkdown";
+import type { TextSetting } from "../export/PdfMath";
 import { type Byline, bylineOf, bylineText } from "./authorship";
 import { SECTIONS, sortReferences } from "./structure";
 
 const CM = 28.35;
+const TEXT: TextSetting = { fontSize: 11, lineHeight: 1.5, width: 595 - 5 * CM };
 const centered = { justifyContent: "center" } as const;
 const styles = StyleSheet.create({
   // Margens usuais em trabalhos acadêmicos no Brasil.
@@ -16,8 +18,8 @@ const styles = StyleSheet.create({
     paddingRight: 2 * CM,
     paddingBottom: 2 * CM,
     fontFamily: SANS,
-    fontSize: 11,
-    lineHeight: 1.5,
+    fontSize: TEXT.fontSize,
+    lineHeight: TEXT.lineHeight,
   },
   heading: { fontFamily: BOLD, fontSize: 12, marginTop: 12, marginBottom: 6 },
   number: { position: "absolute", top: 1.8 * CM, right: 2 * CM, fontSize: 9 },
@@ -65,7 +67,7 @@ export function NotebookDocument({ notebook, images, byline = bylineOf(notebook)
               <Text style={styles.heading} minPresenceAhead={40}>
                 {numbered ? `${number} ${name}` : name}
               </Text>
-              {text && <PdfMarkdown source={text} />}
+              {text && <PdfMarkdown source={text} setting={TEXT} />}
               {figures.map(({ graph_id, caption }, i) => {
                 const image = images[i];
                 return image ? (
@@ -86,7 +88,7 @@ export function NotebookDocument({ notebook, images, byline = bylineOf(notebook)
               Referências
             </Text>
             {sortReferences(content.references).map((reference) => (
-              <PdfMarkdown key={reference} source={reference} />
+              <PdfMarkdown key={reference} source={reference} setting={TEXT} />
             ))}
           </View>
         )}
