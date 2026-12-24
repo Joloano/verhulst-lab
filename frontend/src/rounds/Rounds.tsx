@@ -13,6 +13,7 @@ import { useState } from "react";
 
 import { type Author, type Classroom, type Exercise, leaveRound, type User } from "../api/classrooms";
 import { type Delivery, deleteRound, listRounds, type Round } from "../api/rounds";
+import { useReadOnly } from "../classroom/readOnly";
 import { DeleteExerciseDialog, DeleteSubmissionDialog } from "../mural/deleteDialogs";
 import { ExerciseDialog } from "../mural/ExerciseDialog";
 import { formatDate } from "../mural/format";
@@ -88,6 +89,7 @@ function Deliveries(props: {
   const { round, exercise, user, students, onPresent, onCorrect, onWithdraw } = props;
   const deliveries = round.deliveries.filter((d) => d.exercise_id === exercise.id);
   const missing = students.filter((s) => !deliveries.some((d) => d.author.id === s.id));
+  const readOnly = useReadOnly();
   return (
     <div className="mt-2 text-sm">
       {deliveries.length > 0 ? (
@@ -114,10 +116,12 @@ function Deliveries(props: {
               </Button>
               {delivery.author.id === user.id && round.is_open && (
                 <>
-                  <Button size="sm" onClick={() => onCorrect(delivery)}>
-                    <Pencil size={14} aria-hidden="true" />
-                    Corrigir <span className="sr-only">a entrega de {exercise.title}</span>
-                  </Button>
+                  {!readOnly && (
+                    <Button size="sm" onClick={() => onCorrect(delivery)}>
+                      <Pencil size={14} aria-hidden="true" />
+                      Corrigir <span className="sr-only">a entrega de {exercise.title}</span>
+                    </Button>
+                  )}
                   <Button size="sm" onClick={() => onWithdraw(delivery)}>
                     <Undo2 size={14} aria-hidden="true" />
                     Retirar <span className="sr-only">a entrega de {exercise.title}</span>
@@ -189,6 +193,8 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
   );
   const [open, setOpen] = useState<Open>(null);
   const isTeacher = classroom.professor.id === user.id;
+  const readOnly = useReadOnly();
+  const manages = isTeacher && !readOnly;
 
   function done(message: string) {
     setOpen(null);
@@ -208,7 +214,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
             ? "Proponha problemas com um prazo. Até lá, cada um resolve por conta própria; depois, as soluções abrem juntas e são apresentadas à turma."
             : "Resolva por conta própria até o prazo. Depois, as soluções abrem juntas, e você apresenta a sua à turma, destacando a teoria que usou."}
         </p>
-        {isTeacher && (
+        {manages && (
           <Button variant="primary" className="mt-3" onClick={() => setOpen({ type: "round" })}>
             Nova rodada
           </Button>
@@ -217,9 +223,11 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
 
       {numbered.length === 0 && (
         <p className="border border-border bg-surface p-4 text-sm text-muted">
-          {isTeacher
-            ? "Nenhuma rodada ainda. Crie a primeira e adicione os problemas."
-            : "O professor ainda não abriu nenhuma rodada."}
+          {readOnly
+            ? "Nenhuma rodada nesta turma."
+            : isTeacher
+              ? "Nenhuma rodada ainda. Crie a primeira e adicione os problemas."
+              : "O professor ainda não abriu nenhuma rodada."}
         </p>
       )}
 
@@ -248,7 +256,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
               </p>
               <Meeting round={round} />
             </div>
-            {isTeacher && (
+            {manages && (
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => setOpen({ type: "round", round })}>
                   <Pencil size={14} aria-hidden="true" />
@@ -278,7 +286,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                   <h4 className="min-w-full font-medium sm:min-w-0 sm:flex-1">
                     <span className="num text-muted">{i + 1}.</span> {exercise.title}
                   </h4>
-                  {(isTeacher || !hasDelivered(round, exercise, user)) && (
+                  {!readOnly && (isTeacher || !hasDelivered(round, exercise, user)) && (
                     <Button
                       size="sm"
                       variant={isTeacher || !round.is_open ? "secondary" : "primary"}
@@ -287,13 +295,13 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                       Resolver no Estúdio
                     </Button>
                   )}
-                  {!isTeacher && !hasDelivered(round, exercise, user) && (
+                  {!readOnly && !isTeacher && !hasDelivered(round, exercise, user) && (
                     <Button size="sm" onClick={() => setOpen({ type: "upload", exercise })}>
                       <Upload size={14} aria-hidden="true" />
                       Enviar foto ou PDF
                     </Button>
                   )}
-                  {isTeacher && (
+                  {manages && (
                     <Button size="sm" onClick={() => setOpen({ type: "leave", round, exercise })}>
                       Tirar da rodada <span className="sr-only">o problema {exercise.title}</span>
                     </Button>
@@ -317,7 +325,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
               </li>
             ))}
           </ol>
-          {isTeacher && (
+          {manages && (
             <Button className="mt-3" onClick={() => setOpen({ type: "exercise", round })}>
               Adicionar problema
             </Button>

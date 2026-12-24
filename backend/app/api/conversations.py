@@ -68,5 +68,5 @@ async def send(
 
 @router.post("/{student_id}/read", status_code=204)
 async def read(classroom_id: UUID, student_id: UUID, user: CurrentUser, db: Db) -> None:
-    await conversation_student(db, user, classroom_id, student_id)
+    await conversation_student(db, user, classroom_id, student_id, even_archived=True)
     await mark_read(db, user, classroom_id, student_id)

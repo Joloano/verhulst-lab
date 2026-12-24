@@ -2,6 +2,7 @@ import { Send, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import type { Classroom, Submission, User } from "../api/classrooms";
+import { useReadOnly } from "../classroom/readOnly";
 import { MathField } from "../math/MathField";
 import { MathView } from "../math/MathView";
 import { readDraft, useSavedDraft } from "../studio/draft";
@@ -90,6 +91,7 @@ interface Props {
 /** Estúdio das equações parciais: a solução depende da posição e do tempo. */
 export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
   const { exercise } = seed;
+  const readOnly = useReadOnly();
   const correcting = seed.submission?.author.id === user.id ? seed.submission : null;
   const key = classroom ? `verhulst.field.${user.id}.${classroom.id}.${seed.draft}` : null;
   const start: Work = { title: seed.title, steps: seed.steps, field: seed.field ?? HEAT };
@@ -118,7 +120,7 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
           <Undo2 size={16} aria-hidden="true" />
           Equações ordinárias
         </Button>
-        {classroom && (
+        {classroom && !readOnly && (
           <Button variant="primary" disabled={!result} onClick={() => setSending(true)}>
             <Send size={16} aria-hidden="true" />
             {correcting && !correcting.locked ? "Salvar correção" : "Publicar no mural"}

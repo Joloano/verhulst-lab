@@ -25,7 +25,10 @@ def get_storage(request: Request) -> StorageService:
 
 
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
-    async with request.app.state.sessions() as session:
+    # As regras de acesso recusam mudanças em uma turma arquivada. Excluir continua possível: quem
+    # enviou um documento por engano precisa poder tirá-lo.
+    changes = request.method in ("POST", "PUT", "PATCH")
+    async with request.app.state.sessions(info={"changes": changes}) as session:
         yield session
 
 

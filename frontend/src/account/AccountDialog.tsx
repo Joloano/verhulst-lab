@@ -119,7 +119,7 @@ function DeleteForm({ user }: { user: User }) {
     <form onSubmit={submit} className="space-y-4 text-sm">
       <p>
         {user.role === "PROFESSOR"
-          ? "Suas turmas serão excluídas com tudo o que há nelas, menos os cadernos de pesquisa dos alunos, que continuam com eles. Turmas com alunos impedem a exclusão: remova-os antes."
+          ? "Suas turmas serão excluídas com tudo o que há nelas, menos os cadernos de pesquisa dos alunos, que continuam com eles. Turmas com alunos impedem a exclusão: exclua-as ou remova os alunos antes."
           : "Você sai de todas as turmas. O que a turma já via continua no mural, sem o seu nome. Se ele aparece dentro de uma publicação, exclua-a antes no Mural."}{" "}
         <strong>Não dá para desfazer.</strong>
       </p>

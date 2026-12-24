@@ -21,7 +21,7 @@ const professor = { id: "p", name: "Helena", role: "PROFESSOR" as const };
 const account = { email: null, registration: "1", must_change_password: false, created_by_id: null };
 const student: User = { id: "s", name: "Ana", role: "STUDENT", ...account };
 const classroom: Classroom = {
-  id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", professor,
+  id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", archived_at: null, professor,
 };
 const done = (step: string, lesson = 1): StepResponse => ({
   lesson, step, answer: null, solved: true, finished: true, first_try: true,

@@ -37,7 +37,7 @@ vi.mock("./library/Library", () => ({
 const professor = { id: "p", name: "Helena", role: "PROFESSOR" as const };
 const student = { id: "s", name: "Ana", role: "STUDENT" as const, email: "ana@example.com", registration: "20260001", must_change_password: false, created_by_id: null  };
 const classroom = {
-  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", professor,
+  id: "c", title: "EDO I", description: "", invite_code: "EDO-7K2M", archived_at: null, professor,
 };
 const exercise: Exercise = {
   type: "EXERCISE", id: "e", classroom_id: "c", author: professor, title: "Lista 1",
@@ -291,12 +291,48 @@ it("obriga a trocar a senha provisória antes de entrar", async () => {
   expect(session.get()?.access_token).toBe("b");
 });
 
-it("mostra a aba Alunos só ao dono da turma", async () => {
+it("mostra a aba Turma só ao dono da turma", async () => {
   signIn();
-  window.location.hash = "alunos";
+  window.location.hash = "turma";
   render(<App />);
   expect(await screen.findByRole("heading", { name: "Do problema à equação logística" })).toBeInTheDocument();
-  expect(screen.queryByRole("tab", { name: "Alunos" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("tab", { name: "Turma" })).not.toBeInTheDocument();
+});
+
+it("a turma arquivada sai da lista principal e fica só para leitura", async () => {
+  signIn();
+  const old = { ...classroom, id: "d", title: "EDO I, 2025", archived_at: "2026-07-01T12:00:00Z" };
+  routes["GET /classrooms"] = () => Response.json([old, classroom]);
+  const done = { ...exercise, classroom_id: "d" };
+  routes["GET /classrooms/d/feed"] = () => Response.json({ items: [done], next_cursor: null });
+  routes["GET /exercises/e"] = () => Response.json(done);
+  routes["GET /classrooms/d/conversations"] = () => Response.json([]);
+  routes["GET /classrooms/d/conversations/s"] = () =>
+    Response.json({ items: [], has_earlier: false, as_of: "2026-12-23T12:00:00Z" });
+  routes["GET /classrooms/d/lessons"] = () => Response.json({ released: 1, responses: [] });
+  render(<App />);
+  // A mais nova está arquivada: abre a que está em uso.
+  await screen.findByRole("button", { name: /Lista 1/ });
+  const select = screen.getByLabelText("Turma");
+  expect(select).toHaveDisplayValue("EDO I");
+  expect(within(select).getByRole("group", { name: "Arquivadas" })).toHaveTextContent("EDO I, 2025");
+  expect(screen.getAllByRole("button", { name: "Enviar foto ou PDF" })).not.toHaveLength(0);
+
+  await userEvent.selectOptions(select, "EDO I, 2025");
+  expect(await screen.findByText(/Turma arquivada em .*, só para leitura/)).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("button", { name: /Lista 1/ }));
+  for (const name of ["Enviar foto ou PDF", "Tirar dúvida", /^Copiar código/]) {
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Abrir no Estúdio" }));
+  await screen.findByRole("slider", { name: "r" });
+  expect(screen.getByRole("button", { name: "Baixar PNG" })).toBeEnabled();
+  for (const name of ["Publicar no mural", "Salvar gráfico"]) {
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  }
+  await userEvent.click(screen.getByRole("tab", { name: /^Dúvidas/ }));
+  expect(await screen.findByText("Nenhuma mensagem nesta conversa.")).toBeInTheDocument();
+  expect(screen.queryByRole("textbox", { name: "Mensagem" })).not.toBeInTheDocument();
 });
 
 it("recupera a sessão pelo cookie e não guarda token no navegador", async () => {

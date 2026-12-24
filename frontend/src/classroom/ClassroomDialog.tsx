@@ -6,6 +6,7 @@ import { Dialog } from "../ui/Dialog";
 import { Field, FormError, inputClass } from "../ui/form";
 import { useAction } from "../ui/hooks";
 import { Tabs } from "../ui/Tabs";
+import { ClassroomFields, readFields } from "./ClassroomFields";
 
 interface Props {
   user: User;
@@ -25,14 +26,11 @@ export function ClassroomDialog({ user, onClose, onReady }: Props) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const text = (name: string) => String(form.get(name) ?? "");
+    const form = event.currentTarget;
+    const code = String(new FormData(form).get("code") ?? "");
+    const fields = readFields(form);
     void run(async () => {
-      onReady(
-        mode === "create"
-          ? await createClassroom({ title: text("title"), description: text("description") })
-          : await joinClassroom(text("code")),
-      );
+      onReady(mode === "create" ? await createClassroom(fields) : await joinClassroom(code));
     });
   }
 
@@ -45,14 +43,7 @@ export function ClassroomDialog({ user, onClose, onReady }: Props) {
           </div>
         )}
         {mode === "create" ? (
-          <>
-            <Field label="Nome da turma">
-              <input name="title" required maxLength={160} className={inputClass} />
-            </Field>
-            <Field label="Descrição (opcional)">
-              <textarea name="description" rows={3} className={inputClass} />
-            </Field>
-          </>
+          <ClassroomFields />
         ) : (
           <Field label="Código de convite" hint="O professor da turma tem este código.">
             <input

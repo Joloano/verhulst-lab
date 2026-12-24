@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Attachment, Classroom, User } from "../api/classrooms";
 import { type CropRect, listAttachmentGraphs, type SavedGraph } from "../api/graphs";
+import { useReadOnly } from "../classroom/readOnly";
 import { Button } from "../ui/Button";
 import { FormError } from "../ui/form";
 import { useAction, useResource } from "../ui/hooks";
@@ -66,9 +67,11 @@ export function DocumentViewer(props: Props) {
     return () => observer.disconnect();
   }, []);
 
+  const readOnly = useReadOnly();
+  const canCrop = source !== null && !readOnly;
   const toggleCrop = useCallback(() => {
-    if (source) setCropping((active) => !active);
-  }, [source]);
+    if (canCrop) setCropping((active) => !active);
+  }, [canCrop]);
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
@@ -178,17 +181,19 @@ export function DocumentViewer(props: Props) {
             <Plus size={16} aria-hidden="true" />
           </button>
         </div>
-        <Button
-          variant="primary"
-          aria-pressed={cropping}
-          aria-keyshortcuts="S"
-          disabled={!source}
-          onClick={toggleCrop}
-        >
-          <CropIcon size={16} aria-hidden="true" />
-          {cropping ? "Cancelar recorte" : "Recortar equação"}
-          {!cropping && <kbd className="num hidden text-xs opacity-80 lg:inline">S</kbd>}
-        </Button>
+        {!readOnly && (
+          <Button
+            variant="primary"
+            aria-pressed={cropping}
+            aria-keyshortcuts="S"
+            disabled={!canCrop}
+            onClick={toggleCrop}
+          >
+            <CropIcon size={16} aria-hidden="true" />
+            {cropping ? "Cancelar recorte" : "Recortar equação"}
+            {!cropping && <kbd className="num hidden text-xs opacity-80 lg:inline">S</kbd>}
+          </Button>
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">

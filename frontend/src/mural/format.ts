@@ -4,6 +4,8 @@ import type { FeedItem, SubmissionKind } from "../api/classrooms";
 
 const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 export const formatDate = (iso: string) => date.format(new Date(iso));
+const day = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
+export const formatDay = (iso: string) => day.format(new Date(iso));
 
 const KINDS: Record<SubmissionKind, string> = {
   INTERACTIVE: "Solução interativa",

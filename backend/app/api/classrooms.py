@@ -1,16 +1,27 @@
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, Db, Professor
-from app.api.schemas import ClassroomIn, ClassroomOut, FeedOut, JoinIn, feed_item
-from app.core.errors import NotFound
+from app.api.deps import CurrentUser, Db, Professor, Storage
+from app.api.schemas import (
+    ClassroomIn,
+    ClassroomOut,
+    ClassroomPatch,
+    FeedOut,
+    JoinIn,
+    feed_item,
+)
+from app.core.audit import audit
+from app.core.errors import Conflict, NotFound
 from app.db.models import Classroom, ClassroomMember
 from app.services.access import member_classroom, owned_classroom
+from app.services.accounts import remove_classroom
 from app.services.classrooms import add_member, create_classroom, new_invite_code
 from app.services.feed import FeedFilter, load_feed
+from app.services.storage import delete_files
 
 router = APIRouter(prefix="/classrooms", tags=["classrooms"])
 
@@ -30,6 +41,8 @@ async def join(request: Request, payload: JoinIn, user: CurrentUser, db: Db) -> 
     classroom = await db.scalar(query)
     if classroom is None:
         raise NotFound("Código de convite não encontrado.")
+    if classroom.archived_at is not None:
+        raise Conflict("Esta turma está arquivada e não recebe novos alunos.")
     await add_member(db, classroom, user)
     await db.commit()
     return ClassroomOut.model_validate(classroom)
@@ -49,6 +62,30 @@ async def list_mine(user: CurrentUser, db: Db) -> list[ClassroomOut]:
 @router.get("/{classroom_id}")
 async def detail(classroom_id: UUID, user: CurrentUser, db: Db) -> ClassroomOut:
     return ClassroomOut.model_validate(await member_classroom(db, user, classroom_id))
+
+
+@router.patch("/{classroom_id}")
+async def update(
+    classroom_id: UUID, payload: ClassroomPatch, user: CurrentUser, db: Db
+) -> ClassroomOut:
+    classroom = await owned_classroom(db, user, classroom_id, even_archived=True)
+    if payload.title is not None:
+        classroom.title = payload.title
+    if payload.description is not None:
+        classroom.description = payload.description
+    if payload.archived is not None:
+        classroom.archived_at = datetime.now(UTC) if payload.archived else None
+    await db.commit()
+    return ClassroomOut.model_validate(classroom)
+
+
+@router.delete("/{classroom_id}", status_code=204)
+async def remove(classroom_id: UUID, user: CurrentUser, db: Db, storage: Storage) -> None:
+    """Apaga tudo o que há na turma. Os cadernos continuam com quem os escreveu."""
+    classroom = await owned_classroom(db, user, classroom_id)
+    files = await remove_classroom(db, user, classroom)
+    audit("classroom.deleted", user_id=user.id, classroom_id=classroom_id)
+    await delete_files(storage, files)
 
 
 @router.post("/{classroom_id}/invite-code")

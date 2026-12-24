@@ -20,17 +20,24 @@ from app.db.models import (
 )
 
 
-async def member_classroom(db: AsyncSession, user: User, classroom_id: UUID) -> Classroom:
+async def member_classroom(
+    db: AsyncSession, user: User, classroom_id: UUID, *, even_archived: bool = False
+) -> Classroom:
+    """Toda rota de turma passa por aqui, então uma nova já nasce recusando mudar a arquivada."""
     classroom = await db.get(Classroom, classroom_id)
     if classroom is None:
         raise NotFound("Turma não encontrada.")
     if await db.get(ClassroomMember, (classroom_id, user.id)) is None:
         raise Forbidden("Você não participa desta turma.")
+    if classroom.archived_at is not None and db.info.get("changes") and not even_archived:
+        raise Conflict("Esta turma está arquivada, só para leitura.")
     return classroom
 
 
-async def owned_classroom(db: AsyncSession, user: User, classroom_id: UUID) -> Classroom:
-    classroom = await member_classroom(db, user, classroom_id)
+async def owned_classroom(
+    db: AsyncSession, user: User, classroom_id: UUID, *, even_archived: bool = False
+) -> Classroom:
+    classroom = await member_classroom(db, user, classroom_id, even_archived=even_archived)
     if classroom.professor_id != user.id:
         raise Forbidden("Apenas o professor da turma pode fazer isso.")
     return classroom
@@ -45,10 +52,15 @@ async def check_author_or_professor(
 
 
 async def conversation_student(
-    db: AsyncSession, user: User, classroom_id: UUID, student_id: UUID
+    db: AsyncSession,
+    user: User,
+    classroom_id: UUID,
+    student_id: UUID,
+    *,
+    even_archived: bool = False,
 ) -> User:
     """Dono da conversa, se quem pede é ele ou o professor da turma."""
-    classroom = await member_classroom(db, user, classroom_id)
+    classroom = await member_classroom(db, user, classroom_id, even_archived=even_archived)
     if user.id not in (student_id, classroom.professor_id):
         raise Forbidden("Esta conversa é particular.")
     student = await db.get(User, student_id)

@@ -114,6 +114,8 @@ class Classroom(Identified, Base):
     professor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
     # O professor dita o ritmo: as aulas de 1 até este número estão abertas à turma.
     released_lessons: Mapped[int] = mapped_column(default=1, server_default="1")
+    # Arquivada, fica só para leitura. Ainda dá para excluir o que há nela.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     professor: Mapped[User] = relationship(lazy="joined", innerjoin=True)
 

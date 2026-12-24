@@ -84,7 +84,13 @@ const WRITE: Task = {
 const PROFESSOR: Task = {
   title: "Trazer a turma",
   steps:
-    "Na aba Alunos, cadastre cada um pela matrícula e entregue a senha provisória. Ou envie o código EDO ao lado do nome da turma, para eles entrarem sozinhos.",
+    "Na aba Turma, cadastre cada um pela matrícula e entregue a senha provisória. Ou envie o código EDO ao lado do nome da turma, para eles entrarem sozinhos. Se o código vazar, troque-o ali mesmo.",
+};
+
+const ARCHIVE: Task = {
+  title: "Encerrar o semestre",
+  steps:
+    "Na aba Turma, clique em Arquivar: a turma sai da lista principal e fica só para leitura, para você e para os alunos. Dá para reabrir quando quiser.",
 };
 
 const SHORTCUTS = [
@@ -94,7 +100,7 @@ const SHORTCUTS = [
 ] as const;
 
 export function HelpDialog({ role, onClose }: { role: Role; onClose: () => void }) {
-  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ...COMMON] : [LEARN, ROUND_STUDENT, WRITE_PAPER, ASK, ...COMMON];
+  const tasks = role === "PROFESSOR" ? [ROUND_TEACHER, TEACH, PROFESSOR, WRITE, ANSWER, ARCHIVE, ...COMMON] : [LEARN, ROUND_STUDENT, WRITE_PAPER, ASK, ...COMMON];
   return (
     <Dialog title="Como fazer" onClose={onClose}>
       <dl className="space-y-3 text-sm">

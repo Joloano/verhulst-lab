@@ -2,7 +2,7 @@
 
 import re
 import secrets
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -28,7 +28,7 @@ from app.db.models import (
     Visibility,
 )
 from app.services.notebooks import unused_files
-from app.services.removal import delete_submissions
+from app.services.removal import delete_classrooms, delete_submissions
 from app.services.sessions import close_all_sessions
 
 SIAPE = re.compile(r"\d{7}")
@@ -124,38 +124,44 @@ def check_managed(professor: User, student: User) -> None:
         raise Forbidden("Esta conta foi criada pelo próprio aluno, e só ele pode alterá-la.")
 
 
-async def _has_content(db: AsyncSession, user_id: UUID) -> bool:
-    checks = [
-        exists().where(model.author_id == user_id)
+async def _delete_unused(db: AsyncSession, professor: User, students: Iterable[UUID]) -> bool:
+    """Exclui, destas, as contas que o professor criou e que ficaram sem turma e sem nada feito."""
+    work = [
+        exists().where(model.author_id == User.id)
         for model in (Submission, Comment, SavedGraph, Message, Notebook)
     ]
     # As respostas das aulas também são trabalho do aluno e do professor.
-    checks.append(exists().where(ActivityResponse.user_id == user_id))
-    return bool(await db.scalar(select(or_(*checks))))
+    work.append(exists().where(ActivityResponse.user_id == User.id))
+    in_use = or_(exists().where(ClassroomMember.user_id == User.id), *work)
+    mine = User.id.in_(list(students)) & (User.created_by_id == professor.id)
+    deleted = await db.scalars(delete(User).where(mine, ~in_use).returning(User.id))
+    return bool(deleted.all())
 
 
 async def remove_student(
     db: AsyncSession, professor: User, classroom: Classroom, student: User
 ) -> bool:
-    """Tira o aluno da turma. Devolve `True` se a conta também foi excluída.
-
-    A conta só é excluída se foi criada por este professor e ficou sem uso: sem outra turma e
-    sem nada publicado, porque as publicações continuam no mural.
-    """
+    """Tira o aluno da turma. Devolve `True` se a conta, sem uso, também foi excluída."""
     await db.execute(
         delete(ClassroomMember).where(
             ClassroomMember.classroom_id == classroom.id, ClassroomMember.user_id == student.id
         )
     )
-    in_other_classroom = await db.scalar(
-        select(exists().where(ClassroomMember.user_id == student.id))
-    )
-    unused = not in_other_classroom and not await _has_content(db, student.id)
-    delete_account = unused and student.created_by_id == professor.id
-    if delete_account:
-        await db.delete(student)
+    account_deleted = await _delete_unused(db, professor, [student.id])
     await db.commit()
-    return delete_account
+    return account_deleted
+
+
+async def remove_classroom(db: AsyncSession, professor: User, classroom: Classroom) -> list[str]:
+    """Apaga a turma e devolve as chaves de arquivos a apagar do storage."""
+    members = await db.scalars(
+        select(ClassroomMember.user_id).where(ClassroomMember.classroom_id == classroom.id)
+    )
+    students = members.all()
+    keys = await delete_classrooms(db, Classroom.id == classroom.id)
+    await _delete_unused(db, professor, students)
+    await db.commit()
+    return keys
 
 
 async def close_account(db: AsyncSession, user: User) -> list[str]:
@@ -173,24 +179,9 @@ async def close_account(db: AsyncSession, user: User) -> list[str]:
         )
     )
     if has_students:
-        raise Conflict("Suas turmas ainda têm alunos. Remova-os antes de excluir a conta.")
+        raise Conflict("Suas turmas ainda têm alunos. Exclua-as ou remova os alunos antes.")
     private_work = Submission.visibility == Visibility.PRIVATE
     keys = await delete_submissions(db, (Submission.author_id == user.id) & private_work)
-    keys += await db.scalars(
-        select(Attachment.storage_key).where(Attachment.classroom_id.in_(owned))
-    )
-    private_graphs = (SavedGraph.author_id == user.id) & SavedGraph.private
-    snapshots = await db.scalars(
-        select(SavedGraph.snapshot_storage_key).where(
-            SavedGraph.classroom_id.in_(owned) | private_graphs
-        )
-    )
-    figures = await db.scalars(
-        select(NotebookImage.storage_key).join(Notebook).where(Notebook.author_id == user.id)
-    )
-    images = {*snapshots, *figures}
-    await db.execute(delete(SavedGraph).where(private_graphs))
-    await db.execute(delete(ActivityResponse).where(ActivityResponse.user_id == user.id))
     # O nome do arquivo costuma ter o da pessoa. A extensão é a que o sistema deu ao guardá-lo.
     sent = select(Submission.id).where(Submission.author_id == user.id)
     extension = func.substring(Attachment.storage_key, r"\.\w+$")
@@ -199,13 +190,20 @@ async def close_account(db: AsyncSession, user: User) -> list[str]:
         .where(Attachment.owner_type == OwnerType.SUBMISSION, Attachment.owner_id.in_(sent))
         .values(original_filename=func.concat("solucao", extension))
     )
-    # Os cadernos dos alunos ficam com eles, sem a turma; só os do próprio dono são apagados.
-    await db.execute(delete(Classroom).where(Classroom.professor_id == user.id))
-    await db.execute(delete(ClassroomMember).where(ClassroomMember.user_id == user.id))
+    private_graphs = (SavedGraph.author_id == user.id) & SavedGraph.private
+    snapshots = await db.scalars(select(SavedGraph.snapshot_storage_key).where(private_graphs))
+    figures = await db.scalars(
+        select(NotebookImage.storage_key).join(Notebook).where(Notebook.author_id == user.id)
+    )
+    images = {*snapshots, *figures}
+    await db.execute(delete(SavedGraph).where(private_graphs))
+    await db.execute(delete(ActivityResponse).where(ActivityResponse.user_id == user.id))
     # Dúvidas e cadernos são particulares, ao contrário do que foi publicado no mural.
     await db.execute(delete(Message).where(Message.student_id == user.id))
     await db.execute(delete(Notebook).where(Notebook.author_id == user.id))
     keys += await unused_files(db, images)
+    keys += await delete_classrooms(db, Classroom.professor_id == user.id)
+    await db.execute(delete(ClassroomMember).where(ClassroomMember.user_id == user.id))
     await close_all_sessions(db, user.id)
     user.name = "Conta excluída"
     user.email = None

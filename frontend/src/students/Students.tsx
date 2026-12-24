@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { listStudents, type Student } from "../api/account";
 import type { Classroom } from "../api/classrooms";
+import { useReadOnly } from "../classroom/readOnly";
 import { Button } from "../ui/Button";
 import { inputClass } from "../ui/form";
 import { useResource } from "../ui/hooks";
@@ -38,6 +39,7 @@ export function Students({ classroom }: { classroom: Classroom }) {
   const { data, error, loading, reload } = useResource(`students:${classroom.id}`, () =>
     listStudents(classroom.id),
   );
+  const readOnly = useReadOnly();
   const [search, setSearch] = useState("");
   const [dialog, setDialog] = useState<OpenDialog>(null);
   const close = () => setDialog(null);
@@ -48,7 +50,7 @@ export function Students({ classroom }: { classroom: Classroom }) {
   );
 
   return (
-    <div className="m-3 max-w-6xl border border-border bg-surface lg:m-4">
+    <section aria-label="Alunos" className="border border-border bg-surface">
       <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
         <h2 className="text-lg font-semibold">Alunos</h2>
         <input
@@ -64,18 +66,26 @@ export function Students({ classroom }: { classroom: Classroom }) {
             {students.length} de {data.length}
           </span>
         )}
-        <Button variant="primary" className="ml-auto" onClick={() => setDialog({ type: "form" })}>
-          <UserPlus size={16} aria-hidden="true" />
-          Novo aluno
-        </Button>
+        {!readOnly && (
+          <Button variant="primary" className="ml-auto" onClick={() => setDialog({ type: "form" })}>
+            <UserPlus size={16} aria-hidden="true" />
+            Novo aluno
+          </Button>
+        )}
       </div>
 
       {loading && <Loading label="Carregando alunos…" />}
       {error && <LoadError message={error} onRetry={reload} />}
       {data?.length === 0 && (
         <p className="p-4 text-sm">
-          Nenhum aluno ainda. Cadastre um aqui ou envie o código{" "}
-          <strong className="num">{classroom.invite_code}</strong> para eles entrarem sozinhos.
+          {readOnly ? (
+            "Nenhum aluno nesta turma."
+          ) : (
+            <>
+              Nenhum aluno ainda. Cadastre um aqui ou envie o código{" "}
+              <strong className="num">{classroom.invite_code}</strong> para eles entrarem sozinhos.
+            </>
+          )}
         </p>
       )}
       {data && data.length > 0 && students.length === 0 && (
@@ -173,6 +183,6 @@ export function Students({ classroom }: { classroom: Classroom }) {
           }}
         />
       )}
-    </div>
+    </section>
   );
 }

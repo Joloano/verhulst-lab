@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 
 import type { Classroom } from "../api/classrooms";
 import { fetchOverview, type Overview, sendFeedback, type StudentResponse } from "../api/lessons";
+import { useReadOnly } from "../classroom/readOnly";
 import { Markdown } from "../math/Markdown";
 import { Button } from "../ui/Button";
 import { FormError, inputClass } from "../ui/form";
@@ -26,6 +27,7 @@ function FeedbackForm(props: {
   const [body, setBody] = useState(response.feedback ?? "");
   const { pending, error, run } = useAction();
   const unchanged = body.trim() === (response.feedback ?? "");
+  const readOnly = useReadOnly();
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -36,6 +38,9 @@ function FeedbackForm(props: {
     });
   }
 
+  if (readOnly) {
+    return response.feedback && <p className="mt-1 text-sm">Devolutiva: {response.feedback}</p>;
+  }
   return (
     <form onSubmit={submit} className="mt-2 flex flex-wrap items-end gap-2">
       <textarea
@@ -285,7 +290,7 @@ export function ClassProgress({ classroom, initialLesson, onBack }: Props) {
 
       {data.students.length === 0 ? (
         <p className="border border-border bg-surface p-4 text-sm">
-          A turma ainda não tem alunos. Cadastre-os na aba Alunos ou envie o código{" "}
+          A turma ainda não tem alunos. Cadastre-os na aba Turma ou envie o código{" "}
           <strong className="num">{classroom.invite_code}</strong>.
         </p>
       ) : (

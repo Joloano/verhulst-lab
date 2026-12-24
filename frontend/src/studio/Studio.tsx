@@ -2,6 +2,7 @@ import { ChartLine, FileDown, FilePlus, ImageDown, PenLine, RotateCcw, Send } fr
 import { useState } from "react";
 
 import type { Classroom, Exercise, Submission, User } from "../api/classrooms";
+import { useReadOnly } from "../classroom/readOnly";
 import { buildReport, downloadBlob, reportFilename } from "../export/report";
 import { Controls } from "../lab/Controls";
 import { EquationEditor } from "../lab/EquationEditor";
@@ -72,6 +73,7 @@ function restoreWork(value: unknown): Work | null {
 export function Studio(props: Props) {
   const { user, classroom, seed = BLANK_SEED, onSent, onGraphSaved, onOpenField, onLeave } = props;
   const { exercise } = seed;
+  const readOnly = useReadOnly();
   const correcting = seed.submission?.author.id === user?.id ? (seed.submission ?? null) : null;
   const key = user && classroom ? `verhulst.draft.${user.id}.${classroom.id}.${seed.draft}` : null;
   const [draft, setDraft] = useState(() => readDraft(key, restoreWork));
@@ -198,7 +200,7 @@ export function Studio(props: Props) {
           <FileDown size={16} aria-hidden="true" />
           {exporting === "pdf" ? "Gerando PDF…" : "Baixar PDF"}
         </Button>
-        {user && classroom && (
+        {user && classroom && !readOnly && (
           <>
             <Button disabled={!report} onClick={() => setDialog("save")}>
               <ChartLine size={16} aria-hidden="true" />

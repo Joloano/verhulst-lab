@@ -13,6 +13,7 @@ import {
 import type { ReactNode } from "react";
 
 import type { Attachment, FeedItem, User } from "../api/classrooms";
+import { useReadOnly } from "../classroom/readOnly";
 import { EQUATIONS, restoreField } from "../field/snapshot";
 import { Markdown } from "../math/Markdown";
 import { MathView } from "../math/MathView";
@@ -22,6 +23,7 @@ import { formatDate, formatSize, kindLabel } from "./format";
 
 function AttachmentRow({ attachment, onOpen }: { attachment: Attachment; onOpen: () => void }) {
   const pages = attachment.page_count;
+  const readOnly = useReadOnly();
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-border py-2 text-sm">
       <FileText size={16} aria-hidden="true" className="text-muted" />
@@ -31,8 +33,14 @@ function AttachmentRow({ attachment, onOpen }: { attachment: Attachment; onOpen:
         {formatSize(attachment.size_bytes)}
       </span>
       <Button onClick={onOpen}>
-        <Crop size={16} aria-hidden="true" />
-        Abrir e recortar equação
+        {readOnly ? (
+          "Abrir"
+        ) : (
+          <>
+            <Crop size={16} aria-hidden="true" />
+            Abrir e recortar equação
+          </>
+        )}
       </Button>
     </li>
   );
@@ -65,13 +73,14 @@ export function ItemDetail(props: Props) {
     (isExercise ? item.canonical_latex : item.equation_latex) ??
     (field && !isExercise ? EQUATIONS[field.model] : null);
   const isMine = item.author.id === user.id;
-  const canCorrect = isMine && !isExercise && !item.locked;
+  const readOnly = useReadOnly();
+  const canCorrect = isMine && !isExercise && !item.locked && !readOnly;
   const actions: ReactNode[] = [];
   if (isExercise || latex) {
     actions.push(
       <Button key="studio" variant="primary" onClick={onOpenInStudio}>
         <FlaskConical size={16} aria-hidden="true" />
-        {isExercise
+        {isExercise && !readOnly
           ? "Resolver no Estúdio"
           : canCorrect
             ? "Corrigir no Estúdio"
@@ -94,7 +103,7 @@ export function ItemDetail(props: Props) {
       </Button>,
     );
   }
-  if (isExercise) {
+  if (isExercise && !readOnly) {
     actions.push(
       <Button key="upload" onClick={onUpload}>
         <Upload size={16} aria-hidden="true" />

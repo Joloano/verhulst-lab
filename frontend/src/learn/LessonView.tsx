@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { type AnswerDraft, sendAnswer, type StepResponse } from "../api/lessons";
 import { errorMessage } from "../api/client";
+import { useReadOnly } from "../classroom/readOnly";
 import { Markdown } from "../math/Markdown";
 import { Button } from "../ui/Button";
 import { readDrawing } from "./sketch";
@@ -49,6 +50,7 @@ function TeacherNotes({ lesson }: { lesson: Lesson }) {
 
 export function LessonView(props: Props) {
   const { classroomId, lesson, isTeacher, responses, onResponse, onBack, next } = props;
+  const readOnly = useReadOnly();
   const [local, setLocal] = useState<Record<string, StepResponse>>({});
   const [failed, setFailed] = useState<{
     step: string;
@@ -99,7 +101,7 @@ export function LessonView(props: Props) {
         feedback: previous?.feedback ?? null,
       },
     }));
-    if (!isTeacher) void save(step, draft);
+    if (!isTeacher && !readOnly) void save(step, draft);
   }
 
   const drawing = readDrawing(find(1, "previsao")?.answer);

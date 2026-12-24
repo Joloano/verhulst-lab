@@ -12,6 +12,7 @@ import {
   type Submission,
   type User,
 } from "../api/classrooms";
+import { useReadOnly } from "../classroom/readOnly";
 import { DocumentViewer } from "../documents/DocumentViewer";
 import { Presentation } from "../rounds/Presentation";
 import type { StudioSource } from "../studio/source";
@@ -68,6 +69,7 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
     fetchFeed(classroom.id, filter),
   );
   const isOwner = classroom.professor.id === user.id;
+  const readOnly = useReadOnly();
 
   const pages = data ? [data, ...(extra?.base === data ? extra.pages : [])] : [];
   const items = pages.flatMap((page) => page.items);
@@ -107,14 +109,16 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
         aria-label="Publicações"
         className={`max-h-full self-start border border-border bg-surface lg:overflow-y-auto ${selected ? "hidden lg:block" : ""}`}
       >
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          {isOwner && (
-            <Button variant="primary" onClick={() => setDialog({ type: "exercise" })}>
-              Novo exercício
-            </Button>
-          )}
-          <Button onClick={() => setDialog({ type: "upload" })}>Enviar foto ou PDF</Button>
-        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            {isOwner && (
+              <Button variant="primary" onClick={() => setDialog({ type: "exercise" })}>
+                Novo exercício
+              </Button>
+            )}
+            <Button onClick={() => setDialog({ type: "upload" })}>Enviar foto ou PDF</Button>
+          </div>
+        )}
         <div className="border-b border-border px-1">
           <Tabs label="Filtro do mural" options={FILTERS} value={filter} onChange={setFilter} />
         </div>
@@ -124,9 +128,11 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
           <p className="p-4 text-sm text-muted">
             {filter !== "all"
               ? "Nada neste filtro."
-              : isOwner
-                ? "O mural está vazio. Publique o primeiro exercício da turma."
-                : "O mural está vazio. Os exercícios do professor aparecem aqui."}
+              : readOnly
+                ? "O mural está vazio."
+                : isOwner
+                  ? "O mural está vazio. Publique o primeiro exercício da turma."
+                  : "O mural está vazio. Os exercícios do professor aparecem aqui."}
           </p>
         )}
         <ul>
