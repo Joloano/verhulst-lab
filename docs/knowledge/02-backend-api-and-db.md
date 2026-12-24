@@ -26,6 +26,11 @@
 - `notebook_images (notebook_id FK, graph_id, title, storage_key, PK(notebook_id, graph_id))`: gráfico usado como figura. Aponta para o mesmo arquivo do gráfico, que só é apagado quando nem gráfico nem figura o usam (`unused_files`, em `services/notebooks.py`)
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
 
+Fotos e PDFs recebidos (`app/services/uploads.py`):
+- Dois arquivos são tratados por vez. Os demais esperam sem ser lidos: o corpo do pedido fica em `/tmp`.
+- A foto perde os metadados na mesma imagem aberta, sem cópia. Um JPEG acima de 25 megapixels é guardado na metade da resolução.
+- O leitor local de equações lê uma por vez.
+
 Regras de exclusão (`app/services/removal.py`):
 - Excluir não revela nada: o que a turma não via continua sem ver. Os gráficos recortados de um envio privado ou em sigilo ficam com `private`. Excluir um problema de rodada aberta torna privadas as soluções dele, porque o professor pode publicá-lo de novo.
 - Um envio leva junto o arquivo e os comentários. Um exercício não leva as soluções: elas perdem só o vínculo.

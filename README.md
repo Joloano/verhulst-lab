@@ -157,6 +157,8 @@ Copy-Item .env.prod.example .env.prod
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
+O servidor precisa de 2 GB de memória. Com o leitor local de equações, use 3 GB e `API_MEMORY=1536m`. Cada contêiner tem um limite, para nenhum deles derrubar os outros; se a API reiniciar sozinha, aumente o dela.
+
 Preencha o `.env.prod` antes do segundo comando. O sistema fica em `127.0.0.1:8080`, e um proxy com HTTPS deve publicá-lo. A API se recusa a iniciar com segredos padrão, sem código de cadastro de professor ou com OCR simulado.
 
 O proxy precisa informar em `X-Forwarded-For` o IP de quem acessa, que os limites de tentativas usam. Caddy, Traefik e Apache já fazem isso; no nginx, inclua `proxy_set_header X-Forwarded-For $remote_addr;`. Para conferir, entre no sistema e veja se o `ip` do evento `login` é o seu:

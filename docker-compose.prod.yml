@@ -40,6 +40,8 @@ x-api: &api
     OCR_PROVIDER: ${OCR_PROVIDER:-local_onnx}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
   logging: *logging
+  # Medido com 40 fotos de celular chegando juntas. O leitor local de equações pede mais.
+  mem_limit: ${API_MEMORY:-1g}
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
 
@@ -53,6 +55,7 @@ services:
       POSTGRES_DB: verhulst
     volumes: ["db_data:/var/lib/postgresql/data"]
     logging: *logging
+    mem_limit: ${DB_MEMORY:-512m}
     # Sem `ports`: o banco só é alcançado pela API.
     networks: [internal]
     healthcheck:
@@ -86,6 +89,7 @@ services:
     image: ${COMPOSE_PROJECT_NAME}-web
     restart: unless-stopped
     logging: *logging
+    mem_limit: 128m
     # Só na própria máquina: publique por um proxy com HTTPS.
     ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
     networks: [internal, outbound]

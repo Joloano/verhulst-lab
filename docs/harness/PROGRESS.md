@@ -153,6 +153,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | Sessões e links de recuperação ficam fora da cópia | Restaurados, dariam acesso a quem já tinha saído do sistema |
 | 2026-12-24 | Excluir um problema de rodada aberta torna privadas as soluções já entregues; tirá-lo da rodada as abre, com aviso | Quem exclui costuma publicar o problema de novo, corrigido, e as soluções entregariam a resposta |
 | 2026-12-24 | O professor exclui qualquer envio ou comentário da turma, e a exclusão fica na auditoria | Um comentário ofensivo ou um documento pessoal precisa sair na hora, e o aluno pode perguntar o que houve |
+| 2026-12-24 | Duas fotos são tratadas por vez, e a API tem 1 GB de memória em produção | Medido com 40 fotos chegando juntas: a API chega a 545 MB com fotos de 12 megapixels e a 900 MB com as de 24. Antes, com o mesmo limite, ela caía |
+| 2026-12-24 | JPEG acima de 25 megapixels é guardado na metade da largura e da altura | Uma foto de 48 megapixels ocupava 600 MB ao ser aberta. A metade ainda dá uns 340 pontos por polegada em uma folha A4 |
 
 ## Ainda não verificado
 
