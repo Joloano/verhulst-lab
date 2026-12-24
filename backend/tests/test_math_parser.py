@@ -66,6 +66,28 @@ def test_letters_that_look_like_a_function_are_not_a_product(latex: str, message
         parse_equation(latex)
 
 
+@pytest.mark.parametrize(
+    "latex", ["X'' = 6m/4X^2", "y = 1/2x", r"y = 1/2\sin x", "dP/dt = rP/K(K-P)", "y = a/|x|x"]
+)
+def test_an_unclear_denominator_is_not_guessed(latex: str) -> None:
+    with pytest.raises(MathParseError, match="onde o denominador acaba"):
+        parse_equation(latex)
+
+
+@pytest.mark.parametrize(
+    ("latex", "expected"),
+    [
+        ("y = x/2 + 1", "x / 2 + 1"),
+        (r"y = x/2\cdot a", "x / 2 * a"),
+        ("y = a/(2x)", "a / (2 * x)"),
+        ("y = |x/2|a", "abs(x / 2) * a"),
+        ("y = ax/2", "a * x / 2"),
+    ],
+)
+def test_a_slash_with_a_clear_end_is_read(latex: str, expected: str) -> None:
+    assert parse_equation(latex).rhs_expression == expected
+
+
 @pytest.mark.parametrize("product", ["mgt", "rKt", "abe", "xet", "kmP", "LCt", "text"])
 def test_ordinary_products_are_still_products(product: str) -> None:
     assert parse_equation(f"y = {product}").rhs_expression == " * ".join(product)

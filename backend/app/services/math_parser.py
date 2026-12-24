@@ -377,6 +377,10 @@ def _word_tokens(word: str, *, strict: bool, before_paren: bool) -> Iterator[Tok
 # --------------------------------------------------------------------------- análise sintática
 
 
+UNCLEAR_SLASH = (
+    "Depois de uma barra, não dá para saber onde o denominador acaba. "
+    "Use uma fração ou parênteses, como em 1/(2x)."
+)
 # O que vem depois do argumento de uma função escrita sem parênteses, como em `\ln P dP`.
 _ENDS = {"fn", "int", "diff"}
 
@@ -452,6 +456,10 @@ class Parser:
                 node = self._node(Bin("*", node, self._signed_power()))
             elif self._accept("/"):
                 node = self._node(Bin("/", node, self._signed_power()))
+                # Em Gm/4x², quem escreve põe o x² no denominador, e a regra o deixa fora.
+                following = self._peek() if self._starts_factor() else None
+                if following is not None and following.kind != "diff":
+                    raise MathParseError(UNCLEAR_SLASH)
             elif self._starts_factor():
                 node = self._node(Bin("*", node, self._power()))
             else:

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { ApiError } from "../api/client";
+import { ApiError, isTemporary } from "../api/client";
 import { parseEquation, type ParsedEquation } from "../api/math";
 import { buildFigure, type Figure } from "./figure";
 import { simulate, type SimulationResult } from "./simulation";
@@ -11,6 +11,12 @@ const PARSE_DEBOUNCE_MS = 300;
 interface Parsed {
   latex: string;
   equation: ParsedEquation;
+}
+
+interface Failure {
+  latex: string;
+  message: string;
+  canRetry: boolean;
 }
 
 export interface Laboratory {
@@ -25,7 +31,8 @@ export interface Laboratory {
   figure: Figure | null;
   status: "empty" | "loading" | "ready" | "error";
   error: string | null;
-  retry: () => void;
+  /** `null` quando o erro está na equação: tentar de novo daria no mesmo. */
+  retry: (() => void) | null;
 }
 
 export function useLaboratory(
@@ -38,7 +45,7 @@ export function useLaboratory(
     ...initial,
   }));
   const [parsed, setParsed] = useState<Parsed | null>(null);
-  const [failure, setFailure] = useState<{ latex: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [attempt, setAttempt] = useState(0);
   const latex = snapshot.latex.trim();
 
@@ -55,7 +62,7 @@ export function useLaboratory(
         (error: unknown) => {
           if (controller.signal.aborted) return;
           const message = error instanceof ApiError ? error.message : "Falha ao ler a equação.";
-          setFailure({ latex, message });
+          setFailure({ latex, message, canRetry: isTemporary(error) });
         },
       );
     }, PARSE_DEBOUNCE_MS);
@@ -104,7 +111,8 @@ export function useLaboratory(
     setAttempt((n) => n + 1);
   }, []);
 
-  const error = failure?.latex === latex ? failure.message : null;
+  const current = failure?.latex === latex ? failure : null;
+  const error = current?.message ?? null;
   const status = !latex ? "empty" : error ? "error" : parsedLatex === latex ? "ready" : "loading";
   return {
     snapshot: { ...snapshot, values },
@@ -116,6 +124,6 @@ export function useLaboratory(
     figure,
     status,
     error,
-    retry,
+    retry: current?.canRetry ? retry : null,
   };
 }

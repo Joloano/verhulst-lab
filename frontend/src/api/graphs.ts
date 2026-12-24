@@ -57,6 +57,10 @@ export interface GraphDraft {
 export const readEquation = (image: Blob) =>
   sendForm<OcrResult>("/ocr/equation", { image: new File([image], "recorte.png") });
 
+/** Os avisos da leitura, sem o último quando a equação não serviu: o campo mostra esse motivo. */
+export const readingNotes = ({ warnings, parsed_math }: OcrResult): string[] =>
+  parsed_math === null ? warnings.slice(0, -1) : warnings;
+
 export const saveGraph = (classroomId: string, { anchor, ...draft }: GraphDraft) =>
   sendForm<SavedGraph>(`/classrooms/${classroomId}/graphs`, {
     title: draft.title,

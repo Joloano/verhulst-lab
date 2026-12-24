@@ -162,6 +162,12 @@ Defina `OCR_PROVIDER` no `.env` e reinicie a API:
 | `gemini` | Lê manuscritos, lousas e PDFs. Exige `GEMINI_API_KEY`. **O recorte é enviado ao Google.** |
 | `local_onnx` | Roda em CPU, melhor para texto tipografado. Exige `pip install -e "./backend[local-ocr]"`. |
 
+Crie a chave do Gemini no [Google AI Studio](https://aistudio.google.com/apikey). Antes de usá-la com uma turma:
+
+- **Privacidade.** Com uma chave gratuita, o Google pode usar os recortes para melhorar os produtos dele, inclusive com leitura por pessoas, e pede que não se envie dado pessoal. Os [termos](https://ai.google.dev/gemini-api/terms) dizem que isso não vale para o serviço pago.
+- **Limites.** Em dezembro de 2026, a chave gratuita aceitava 15 leituras por minuto e algumas centenas por dia, somando todo o sistema. Com um modelo maior, como o `gemini-flash-latest`, eram 20 por dia. Para trocar, use `GEMINI_MODEL`.
+- **Confira a leitura.** Em um teste com 177 imagens, todas as equações impressas saíram certas, e das escritas à mão, sete em cada dez. O erro comum é trocar letras parecidas, como `x` e `X`.
+
 Na lista de exemplo, o leitor local levou cerca de 0,7 s por equação, com 350 MB de memória, em um notebook. Ele erra alguns símbolos, como o "1" em itálico, que vira "I": confira a leitura no campo antes de salvar. O primeiro uso baixa 180 MB de modelos; em produção, eles já vêm na imagem se `BACKEND_EXTRAS=s3,local-ocr`.
 
 ## Em produção

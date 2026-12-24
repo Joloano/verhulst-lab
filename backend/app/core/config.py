@@ -61,7 +61,7 @@ class Settings(BaseSettings):
 
     ocr_provider: Literal["mock", "gemini", "local_onnx"] = "mock"
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-flash-latest"
+    gemini_model: str = "gemini-flash-lite-latest"
 
     @model_validator(mode="after")
     def _check_ocr(self) -> Self:

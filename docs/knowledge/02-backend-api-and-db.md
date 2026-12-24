@@ -109,6 +109,11 @@ Motor Matemático & Recorte OCR:
 Interface abstrata:
 `async def extract_latex(self, image_bytes: bytes) -> OCRResult`
 Implementações obrigatórias:
-1. `GeminiVisionOCRProvider` (`OCR_PROVIDER=gemini`): envia o recorte PNG com prompt estrito pedindo JSON `{ "latex": "...", "confidence": 0.95 }` sem markdown extra; excelente para manuscrito de caderno, lousa e PDF escaneado.
+1. `GeminiVisionOCRProvider` (`OCR_PROVIDER=gemini`): envia o recorte PNG com prompt estrito pedindo JSON `{ "latex": "...", "confidence": 0.95 }` sem markdown extra; excelente para manuscrito de caderno, lousa e PDF escaneado. O que a API real ensinou, medido em `PROGRESS.md`:
+   - O padrão é o `gemini-flash-lite-latest`. O modelo maior acertou o mesmo, levou dez vezes mais tempo e tem uma cota gratuita de 20 leituras por dia.
+   - Ela recusa com 503 em picos de uso, e uma nova tentativa segundos depois costuma passar. São até três, em no máximo 45 s, porque o nginx desiste em 60.
+   - 429 pode ser o limite do minuto, que vira 503 e "Tente de novo", ou o do dia, que vira 403. A interface oferece tentar de novo só no que é passageiro (`isTemporary`, em `api/client.ts`).
+   - `confidence` só ajuda porque o prompt diz o que ela significa. Abaixo de 0,9 (`LOW_CONFIDENCE`), a tela avisa que a leitura é incerta. Mudou o prompt ou o modelo? Meça de novo.
+   - A barra de um comando pode vir sem escape no JSON, e `\frac` chega como um caractere de controle e `rac`. `_LOST_BACKSLASH` a devolve.
 2. `LocalOnnxOCRProvider` (`OCR_PROVIDER=local_onnx`): adaptador opcional para `rapid-latex-ocr` em CPU (bom para PDFs tipografados, sem custo de API).
 3. `MockOCRProvider` (`OCR_PROVIDER=mock`): determinístico para CI, testes de integração e desenvolvimento offline; suporta cabeçalho `X-Mock-Latex` em ambiente de teste para simular qualquer equação ou falha de leitura.

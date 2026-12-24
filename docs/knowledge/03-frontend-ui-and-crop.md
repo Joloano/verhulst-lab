@@ -61,7 +61,7 @@ Regras visuais estritas:
    - O cursor muda para mira (`crosshair`) sobre um `<canvas>` de overlay transparente.
    - O usuário arrasta um retângulo sobre qualquer equação na página.
    - Ao soltar o mouse, o frontend calcula `crop_rect` normalizado `[0, 1]` e extrai a sub-imagem da fonte em alta resolução (para PDF, re-renderiza a região ou usa canvas em escala >= 2.0x; para imagem, recorta das dimensões `naturalWidth x naturalHeight`).
-4. Envia o PNG recortado para `POST /api/v1/ocr/equation` mostrando estado de carregamento inline ("Lendo equação…"). Um sistema volta sempre como `\begin{cases}`, qualquer que seja o leitor (`services/ocr/systems.py`).
+4. Envia o PNG recortado para `POST /api/v1/ocr/equation` mostrando estado de carregamento inline ("Lendo equação…"). Um sistema volta sempre como `\begin{cases}`, qualquer que seja o leitor (`services/ocr/systems.py`). Sem leitura, o campo abre vazio, para digitar; se a falha for passageira, há também `Ler de novo`.
 5. Um **Drawer lateral** abre à direita sem tirar o PDF de vista contendo:
    - Miniatura do recorte + campo `MathLive` editável com o LaTeX reconhecido (editar recalcula via `/math/parse` com debounce de 300ms).
    - Gráfico interativo ao vivo com sliders gerados automaticamente para os parâmetros detectados.

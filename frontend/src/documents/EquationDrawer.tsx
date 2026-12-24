@@ -1,12 +1,13 @@
-import { FlaskConical, Trash2, X } from "lucide-react";
+import { FlaskConical, RotateCcw, Trash2, X } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { errorMessage } from "../api/client";
+import { errorMessage, isTemporary } from "../api/client";
 import {
   type CropRect,
   deleteGraph,
   type OcrResult,
   readEquation,
+  readingNotes,
   type SavedGraph,
   saveGraph,
 } from "../api/graphs";
@@ -83,30 +84,47 @@ interface CropProps {
   onSaved: (graph: SavedGraph) => void;
 }
 
+interface Reading {
+  result: OcrResult | null;
+  notes: string[];
+  canRetry: boolean;
+}
+
 /** Recorte novo: lê a equação e abre o gráfico editável. */
 export function CropDrawer(props: CropProps) {
   const { crop, onClose } = props;
-  const [reading, setReading] = useState<{ result: OcrResult | null; notes: string[] } | null>(
-    null,
-  );
+  const [reading, setReading] = useState<Reading | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     readEquation(crop.image).then(
-      (result) => active && setReading({ result, notes: result.warnings }),
+      (result) => active && setReading({ result, notes: readingNotes(result), canRetry: false }),
       // Sem leitura, o campo abre vazio: a pessoa ainda pode digitar a equação.
-      (error: unknown) => active && setReading({ result: null, notes: [errorMessage(error)] }),
+      (error: unknown) =>
+        active &&
+        setReading({ result: null, notes: [errorMessage(error)], canRetry: isTemporary(error) }),
     );
     return () => {
       active = false;
     };
-  }, [crop]);
+  }, [crop, attempt]);
+
+  function retry() {
+    setReading(null);
+    setAttempt((count) => count + 1);
+  }
 
   return (
     <Panel title="Equação recortada" onClose={onClose}>
       <Thumbnail image={crop.image} />
       {reading ? (
-        <CropForm {...props} rawLatex={reading.result?.raw_latex ?? null} notes={reading.notes} />
+        <CropForm
+          {...props}
+          rawLatex={reading.result?.raw_latex ?? null}
+          notes={reading.notes}
+          onRetry={reading.canRetry ? retry : null}
+        />
       ) : (
         <Loading label="Lendo equação…" />
       )}
@@ -114,8 +132,14 @@ export function CropDrawer(props: CropProps) {
   );
 }
 
-function CropForm(props: CropProps & { rawLatex: string | null; notes: string[] }) {
-  const { crop, classroomId, exerciseId, attachmentId, rawLatex, notes, onSaved } = props;
+interface CropFormProps extends CropProps {
+  rawLatex: string | null;
+  notes: string[];
+  onRetry: (() => void) | null;
+}
+
+function CropForm(props: CropFormProps) {
+  const { crop, classroomId, exerciseId, attachmentId, rawLatex, notes, onRetry, onSaved } = props;
   const lab = useLaboratory({ latex: rawLatex ?? "" });
   const [title, setTitle] = useState(`Equação da página ${crop.page}`);
   const { pending, error, run } = useAction();
@@ -145,11 +169,19 @@ function CropForm(props: CropProps & { rawLatex: string | null; notes: string[] 
   return (
     <>
       {notes.length > 0 && (
-        <ul className="space-y-1 border-b border-border px-4 py-2 text-sm">
-          {notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
+        <div className="space-y-2 border-b border-border px-4 py-2 text-sm">
+          <ul className="space-y-1">
+            {notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+          {onRetry && (
+            <Button size="sm" onClick={onRetry}>
+              <RotateCcw size={14} aria-hidden="true" />
+              Ler de novo
+            </Button>
+          )}
+        </div>
       )}
       <LabBody lab={lab} />
       <form onSubmit={submit} className="space-y-3 border-t border-border p-4">
