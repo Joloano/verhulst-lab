@@ -1,19 +1,24 @@
 import asyncio
 import io
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from typing import Protocol
+from typing import BinaryIO, Protocol
 
 from PIL import Image, ImageOps
 from pypdf import PdfReader
 
 from app.core.errors import Invalid, PayloadTooLarge
 
-CHUNK_SIZE = 256 * 1024
 MAX_PIXELS = 50_000_000
+# Acima disto, um JPEG é lido na metade da largura e da altura, que ainda sobra para uma folha.
+LARGE_JPEG = 25_000_000
+# Uma foto aberta ocupa dezenas de megabytes: só duas por vez. As demais esperam sem ser lidas.
+_workers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="arquivos")
 # Limita os decodificadores do Pillow aos formatos aceitos (sem TIFF, PSD, EPS...).
 PILLOW_FORMATS = ("PNG", "JPEG", "WEBP")
 IMAGE_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
+SAVE_OPTIONS = {"image/png": {}, "image/jpeg": {"quality": 92}, "image/webp": {"quality": 92}}
 EXTENSIONS = {
     "application/pdf": "pdf",
     "image/png": "png",
@@ -26,7 +31,8 @@ class ReadableUpload(Protocol):
     @property
     def filename(self) -> str | None: ...
 
-    async def read(self, size: int = -1, /) -> bytes: ...
+    @property
+    def file(self) -> BinaryIO: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,15 +91,16 @@ def _check_image(data: bytes) -> None:
 def _strip_metadata(data: bytes, mime: str) -> bytes:
     """Regrava a imagem sem metadados: fotos de celular trazem o local onde foram tiradas."""
     with Image.open(io.BytesIO(data), formats=PILLOW_FORMATS) as image:
+        width, height = image.size
+        if width * height > LARGE_JPEG:
+            # Vale para a leitura do JPEG; os outros formatos ignoram.
+            image.draft(None, (width // 2, height // 2))
         # Aplica a orientação antes de descartá-la; senão a foto apareceria deitada.
-        upright = ImageOps.exif_transpose(image)
+        ImageOps.exif_transpose(image, in_place=True)
+        # Daqui o Pillow levaria comentários e perfis para o arquivo novo.
+        image.info.clear()
         output = io.BytesIO()
-        clean = Image.new(upright.mode, upright.size)
-        if upright.mode == "P" and (palette := upright.getpalette()) is not None:
-            clean.putpalette(palette)
-        clean.paste(upright)
-        options = {"image/png": {}, "image/jpeg": {"quality": 92}, "image/webp": {"quality": 92}}
-        clean.save(output, IMAGE_FORMATS[mime], **options[mime])
+        image.save(output, IMAGE_FORMATS[mime], **SAVE_OPTIONS[mime])
         return output.getvalue()
 
 
@@ -103,24 +110,26 @@ def clean_filename(filename: str | None, extension: str) -> str:
     return name[-200:] or f"arquivo.{extension}"
 
 
-async def validate_upload(upload: ReadableUpload, max_mb: int) -> ValidatedFile:
+def _validate(file: BinaryIO, filename: str | None, max_mb: int) -> ValidatedFile:
     limit = max_mb * 1024 * 1024
-    data = bytearray()
-    while chunk := await upload.read(CHUNK_SIZE):
-        data += chunk
-        if len(data) > limit:
-            raise PayloadTooLarge(f"O arquivo passa do limite de {max_mb} MB.")
-    content = bytes(data)
+    content = file.read(limit + 1)
+    if len(content) > limit:
+        raise PayloadTooLarge(f"O arquivo passa do limite de {max_mb} MB.")
     mime = sniff_mime(content)
     if mime is None:
         raise Invalid("Envie um arquivo PDF, PNG, JPEG ou WebP.")
     pages: int | None = None
     if mime == "application/pdf":
-        pages = await asyncio.to_thread(_count_pages, content)
+        pages = _count_pages(content)
     else:
-        await asyncio.to_thread(_check_image, content)
+        _check_image(content)
         try:
-            content = await asyncio.to_thread(_strip_metadata, content, mime)
+            content = _strip_metadata(content, mime)
         except Exception as error:  # imagem truncada passa no verify() e falha ao decodificar
             raise Invalid("Não foi possível ler a imagem.") from error
-    return ValidatedFile(content, clean_filename(upload.filename, EXTENSIONS[mime]), mime, pages)
+    return ValidatedFile(content, clean_filename(filename, EXTENSIONS[mime]), mime, pages)
+
+
+async def validate_upload(upload: ReadableUpload, max_mb: int) -> ValidatedFile:
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_workers, _validate, upload.file, upload.filename, max_mb)

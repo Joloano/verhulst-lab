@@ -32,7 +32,9 @@ class LocalOnnxOCRProvider:
     async def extract_latex(self, image_bytes: bytes) -> OCRResult:
         model = await self._load()
         try:
-            latex, _elapsed = await asyncio.to_thread(model, image_bytes)
+            # O modelo já usa todos os núcleos: ler várias ao mesmo tempo só somaria memória.
+            async with self._lock:
+                latex, _elapsed = await asyncio.to_thread(model, image_bytes)
         except Exception as error:  # o pacote não documenta os tipos de erro
             raise BadGateway("O leitor de equações falhou. Digite a equação.") from error
         if not str(latex).strip():
