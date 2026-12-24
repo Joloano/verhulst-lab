@@ -11,7 +11,7 @@ const logistic: ParsedEquation = {
   dependent_var: "P",
   independent_var: "t",
   rhs_expression: "r * P * (1 - P / K)",
-  analytic_closed_form: "K / (1 + ((K - P0) / P0) * exp(-r * t))",
+  analytic_closed_form: "K / (1 + ((K - P0) / P0) * exp(-r * t))", isolated_latex: null,
   detected_parameters: [],
 };
 const inputs = { values: { r: 0.5, K: 100 }, y0: 10, dt: 0.1, tMax: 20 };
@@ -89,7 +89,7 @@ it("mantém a escala legível quando a colheita causa colapso", () => {
   const harvest = {
     ...logistic,
     rhs_expression: "r * P * (1 - P / K) - h",
-    analytic_closed_form: null,
+    analytic_closed_form: null, isolated_latex: null,
   };
   const sim = run(harvest, { values: { r: 0.5, K: 100, h: 20 } as never, y0: 30, tMax: 60 });
   expect(sim.rk4.status).toBe("DIVERGED");
@@ -135,7 +135,7 @@ it("rotula os equilíbrios e orienta o fluxo na linha de fase", () => {
 it("simula o movimento de segunda ordem e o mostra no plano de fase", () => {
   const spring: ParsedEquation = {
     equation_type: "ODE_2ND", dependent_var: "x", independent_var: "t",
-    rhs_expression: "-b*x_dot/m - k*x/m", analytic_closed_form: null, detected_parameters: [],
+    rhs_expression: "(-b * x_dot - k * x) / m", analytic_closed_form: null, isolated_latex: null, detected_parameters: [],
   };
   const result = simulate(spring, { values: { m: 2, b: 2, k: 50 }, y0: 10, v0: 0, dt: 0.01, tMax: 6 });
   if (!result.ok || result.data.kind !== "motion") throw new Error("movimento esperado");

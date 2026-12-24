@@ -163,6 +163,7 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | Os avisos começam ligados, vão só a alunos e não trazem conteúdo | Quem precisa deles é quem não abre o sistema. O e-mail pode ser lido por outra pessoa |
 | 2026-12-24 | Cada caderno tem uma pessoa que escreve; coautores entram na autoria | Cada gravação leva o caderno inteiro, e dois autores digitando entrariam em conflito a cada frase. Escrever juntos pede salvar por parte ou edição simultânea, com outro serviço no servidor. Vale rever quando um grupo usar o caderno |
 | 2026-12-24 | O LaTeX sai na classe `article`, sem modelos de eventos ou revistas | O CNMAC publica uma classe por edição, e revistas de educação matemática pedem Word ou um arquivo sem nomes. O texto entre `\begin{document}` e `\end{document}` cabe em qualquer modelo, e dá para baixar sem identificação |
+| 2026-12-24 | A derivada é isolada sobre o texto que a pessoa escreveu, e não pelo SymPy | A tela mostra a passagem. O SymPy reordena as letras e divide cada parcela, e o aluno não reconheceria a própria equação |
 
 ## Ainda não verificado
 

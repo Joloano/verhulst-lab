@@ -5,7 +5,7 @@ import { evaluateAttempt } from "./attempt";
 
 const ode = (rhs: string): ParsedEquation => ({
   equation_type: "ODE_1ST", dependent_var: "P", independent_var: "t", rhs_expression: rhs,
-  analytic_closed_form: null, detected_parameters: [],
+  analytic_closed_form: null, isolated_latex: null, detected_parameters: [],
 });
 const solution = (rhs: string): ParsedEquation => ({ ...ode(rhs), equation_type: "EXPLICIT_FN" });
 const logistic = ode("r * P * (1 - P / K)");

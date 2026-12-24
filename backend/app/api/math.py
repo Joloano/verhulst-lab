@@ -33,6 +33,8 @@ class ParsedMathOut(BaseModel):
     rhs_expression: str
     analytic_closed_form: str | None
     detected_parameters: list[ParameterOut]
+    # A equação com a derivada isolada; nulo se ela já foi escrita assim.
+    isolated_latex: str | None
 
 
 @router.post("/parse")

@@ -1,4 +1,4 @@
-r"""Parser seguro de LaTeX para EDOs de 1ª ordem e funções explícitas.
+r"""Parser seguro de LaTeX para equações diferenciais de 1ª e 2ª ordem e funções explícitas.
 
 O texto do usuário nunca chega a `sympify`/`parse_expr`, que usam `eval`. Ele é tokenizado,
 vira uma AST própria restrita à whitelist e só então são construídos objetos SymPy.
@@ -6,9 +6,11 @@ vira uma AST própria restrita à whitelist e só então são construídos objet
 
 from __future__ import annotations
 
+import math
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Literal
 
 import sympy as sp
@@ -20,6 +22,9 @@ MAX_PARAMETERS = 12
 MAX_CONSTANT_EXPONENT = 64
 MAX_CONSTANT = sp.Integer(10) ** 100
 CLOSED_FORM_MAX_NODES = 60
+# Quanto o SymPy pode trabalhar para desfazer os parênteses de uma expressão, pela conta de
+# `_expansion`. (a+b)^3 custa 12; (a+b+c+d)^{20} passaria de 35 mil e de um segundo.
+MAX_EXPANSION = 200
 
 FUNCTIONS = frozenset({"sin", "cos", "tan", "exp", "ln", "log", "sqrt", "abs"})
 # Como se escreve no Brasil. A partir da AST, cada função tem um nome só.
@@ -94,6 +99,8 @@ class ParsedEquation:
     rhs_expression: str
     analytic_closed_form: str | None
     detected_parameters: list[Parameter]
+    # A equação com a derivada isolada, em LaTeX; `None` se ela já foi escrita assim.
+    isolated_latex: str | None = None
 
 
 # --------------------------------------------------------------------------- normalização
@@ -129,17 +136,7 @@ def _normalize(latex: str) -> str:
     return text.strip()
 
 
-_VAR = r"([A-Za-z])"
-_ARG = r"(?:\(([A-Za-z])\))?"
-_LHS_ODE = [
-    # dP/dt em fração, com a função no numerador ou depois do operador
-    (re.compile(rf"\\frac\{{d{_VAR}{_ARG}\}}\{{d{_VAR}\}}"), (1, 3)),
-    (re.compile(rf"\\frac\{{d\}}\{{d{_VAR}\}}{_VAR}{_ARG}"), (2, 1)),
-    (re.compile(rf"d{_VAR}{_ARG}/d{_VAR}"), (1, 3)),
-    (re.compile(rf"{_VAR}'{_ARG}"), (1, 2)),
-    (re.compile(rf"\\dot\{{?{_VAR}\}}?{_ARG}"), (1, 2)),
-]
-_LHS_EXPLICIT = re.compile(rf"{_VAR}{_ARG}")
+_LHS_EXPLICIT = re.compile(r"([A-Za-z])(?:\(([A-Za-z])\))?")
 
 
 def _without_outer_braces(text: str) -> str:
@@ -154,13 +151,11 @@ def _without_outer_braces(text: str) -> str:
     return text
 
 
-def _parse_lhs(lhs: str) -> tuple[EquationType, str, str | None]:
+def _parse_function_name(lhs: str) -> tuple[str, str | None]:
+    """`P(t)` ou só `P`: a função e, se escrita, a variável dela."""
     compact = _without_outer_braces(re.sub(r"\s+", "", lhs))
-    for pattern, (dep_group, indep_group) in _LHS_ODE:
-        if match := pattern.fullmatch(compact):
-            return "ODE_1ST", match.group(dep_group), match.group(indep_group)
     if match := _LHS_EXPLICIT.fullmatch(compact):
-        return "EXPLICIT_FN", match.group(1), match.group(2)
+        return match[1], match[2]
     raise MathParseError(
         "Lado esquerdo não reconhecido. Use, por exemplo, dP/dt = ..., y' = ... ou P(t) = ..."
     )
@@ -184,17 +179,46 @@ class Token:
     value: str
 
 
-# Derivadas de uma equação de segunda ordem, trocadas por um caractere antes da leitura. São de
-# uso privado do Unicode: o texto do usuário não pode contê-las.
+# Derivadas, trocadas por um caractere antes da leitura. São de uso privado do Unicode: o texto do
+# usuário não pode contê-las.
 _SECOND, _FIRST = "\ue002", "\ue001"
 _TWO = r"\^\s*(?:\{\s*2\s*\}|2)\s*"
-_LETTER = r"([A-Za-z])\s*"
-_AT = r"(?:\(\s*([A-Za-z])\s*\))?"
-_SECOND_FORMS = [
-    re.compile(rf"\\frac\s*\{{\s*d\s*{_TWO}{_LETTER}\}}\s*\{{\s*d\s*{_LETTER}{_TWO}\}}"),
-    re.compile(rf"{_LETTER}'\s*'\s*{_AT}"),
-    re.compile(rf"\\ddot\s*\{{?\s*{_LETTER}\}}?\s*{_AT}"),
+_Y = r"(?P<y>[A-Za-z])\s*"
+_T = r"(?P<t>[A-Za-z])\s*"
+_OF = r"(?:\(\s*(?P<of>[A-Za-z])\s*\)\s*)?"
+# No editor, quem digita LdI/dt põe o L dentro da fração.
+_FACTOR = r"(?P<factor>-?(?:\\[A-Za-z]+|[A-Za-z0-9_.\s])*?)"
+# A segunda derivada vem antes: y'' também contém y'.
+_DERIVATIVES = [
+    (mark, re.compile(form))
+    for mark, forms in (
+        (
+            _SECOND,
+            [
+                rf"\\frac\s*\{{\s*{_FACTOR}d\s*{_TWO}{_Y}{_OF}\}}\s*\{{\s*d\s*{_T}{_TWO}\}}",
+                rf"\\frac\s*\{{\s*d\s*{_TWO}\}}\s*\{{\s*d\s*{_T}{_TWO}\}}\s*{_Y}{_OF}",
+                rf"{_Y}'\s*'\s*{_OF}",
+                rf"\\ddot\s*\{{?\s*{_Y}\}}?\s*{_OF}",
+            ],
+        ),
+        (
+            _FIRST,
+            [
+                rf"\\frac\s*\{{\s*{_FACTOR}d\s*{_Y}{_OF}\}}\s*\{{\s*d\s*{_T}\}}",
+                rf"\\frac\s*\{{\s*d\s*\}}\s*\{{\s*d\s*{_T}\}}\s*{_Y}{_OF}",
+                rf"d\s*{_Y}{_OF}/\s*d\s*{_T}",
+                rf"{_Y}'\s*{_OF}",
+                rf"\\dot\s*\{{?\s*{_Y}\}}?\s*{_OF}",
+            ],
+        ),
+    )
+    for form in forms
 ]
+_GREEK_NAME = "|".join(sorted(GREEK, key=len, reverse=True))
+_GREEK_FUNCTION = re.compile(
+    rf"\\(?:{_GREEK_NAME})\s*'|\\d?dot\s*\{{?\s*\\(?:{_GREEK_NAME})"
+    rf"|\{{\s*d\s*(?:{_TWO})?\\(?:{_GREEK_NAME})"
+)
 
 
 def rate_name(dependent: str) -> str:
@@ -202,27 +226,54 @@ def rate_name(dependent: str) -> str:
     return f"{dependent}_dot"
 
 
-def _mark_derivatives(text: str) -> tuple[str, str, str | None] | None:
-    """Troca as derivadas por marcas e devolve também as variáveis; `None` se não há segunda."""
-    found = next((m for form in _SECOND_FORMS if (m := form.search(text))), None)
-    if found is None:
+@dataclass(frozen=True, slots=True)
+class Differential:
+    """Equação diferencial com as derivadas já marcadas."""
+
+    text: str
+    order: Literal[1, 2]
+    dependent: str
+    # `None` quando a notação não a mostra, como em y'.
+    independent: str | None
+    # Como mostrar a derivada mais alta e a primeira, na notação de quem escreveu.
+    latex: tuple[str, str]
+
+
+def _notation(written: str, y: str, t: str | None) -> tuple[str, str]:
+    if re.search(r"\\d?dot", written):
+        return rf"\ddot{{{y}}}", rf"\dot{{{y}}}"
+    if "'" in written or t is None:
+        return f"{y}''", f"{y}'"
+    return rf"\frac{{d^{{2}}{y}}}{{d{t}^{{2}}}}", rf"\frac{{d{y}}}{{d{t}}}"
+
+
+def _marked(mark: str, match: re.Match[str]) -> str:
+    factor = (match.groupdict().get("factor") or "").strip()
+    return f" ({factor} {mark}) " if factor else f" {mark} "
+
+
+def _mark_derivatives(text: str) -> Differential | None:
+    """Troca as derivadas por marcas; `None` se não há nenhuma."""
+    if _GREEK_FUNCTION.search(text):
+        raise MathParseError("Use uma letra comum, como x ou y, para a função.")
+    found: list[tuple[str, re.Match[str]]] = []
+    for mark, form in _DERIVATIVES:
+        found += [(mark, match) for match in form.finditer(text)]
+        text = form.sub(partial(_marked, mark), text)
+    if not found:
         return None
-    dependent, independent = found[1], found[2]
-    for form in _SECOND_FORMS:
-        for match in form.finditer(text):
-            if match[1] != dependent:
-                raise MathParseError("Use uma única função incógnita na equação.")
-            independent = independent or match[2]
-        text = form.sub(f" {_SECOND} ", text)
-    y = re.escape(dependent)
-    first = [
-        rf"\\frac\s*\{{\s*d\s*{y}\s*\}}\s*\{{\s*d\s*{_LETTER}\}}",
-        rf"{y}\s*'\s*{_AT}",
-        rf"\\dot\s*\{{?\s*{y}\s*\}}?\s*{_AT}",
-    ]
-    for pattern in first:
-        text = re.sub(pattern, f" {_FIRST} ", text)
-    return text, dependent, independent
+    if len({match["y"] for _, match in found}) > 1:
+        raise MathParseError("Use uma única função incógnita na equação.")
+    variables = {m.groupdict().get("t") or m["of"] for _, m in found} - {None}
+    if len(variables) > 1:
+        raise MathParseError("Derive sempre em relação à mesma variável.")
+    mark, highest = found[0]
+    dependent, independent = highest["y"], next(iter(variables), None)
+    second, first = _notation(highest[0], dependent, independent)
+    order: Literal[1, 2] = 2 if mark == _SECOND else 1
+    return Differential(
+        text, order, dependent, independent, (second if order == 2 else first, first)
+    )
 
 
 def _tokenize(text: str, dependent: str = "") -> Iterator[Token]:
@@ -544,6 +595,176 @@ def _walk(node: Node) -> Iterator[Node]:
             yield from _walk(right)
 
 
+def to_latex(node: Node, names: dict[str, str]) -> str:
+    """Como a pessoa escreveria à mão. `names` traz a notação da derivada."""
+
+    def wrap(child: Node, *, minimum: int) -> str:
+        text = to_latex(child, names)
+        return text if _precedence(child) >= minimum else rf"\left({text}\right)"
+
+    match node:
+        case Num(text=text):
+            return text.replace(".", "{,}")
+        case Const(name=name):
+            return r"\pi" if name == "pi" else "e"
+        case Sym(name=name):
+            if name in names:
+                return names[name]
+            letter, _, index = name.partition("_")
+            shown = f"\\{letter} " if letter in GREEK else letter
+            return f"{shown}_{{{index}}}" if index else shown
+        case Call(fn="abs", arg=arg):
+            return rf"\left|{to_latex(arg, names)}\right|"
+        case Call(fn="sqrt", arg=arg):
+            return rf"\sqrt{{{to_latex(arg, names)}}}"
+        case Call(fn="exp", arg=arg):
+            return f"e^{{{to_latex(arg, names)}}}"
+        case Call(fn=fn, arg=arg):
+            return rf"\{fn}\left({to_latex(arg, names)}\right)"
+        case Neg(arg=arg):
+            return f"-{wrap(arg, minimum=2)}"
+        case Bin(op="/", left=left, right=right):
+            return rf"\frac{{{to_latex(left, names)}}}{{{to_latex(right, names)}}}"
+        case Bin(op="^", left=left, right=right):
+            return f"{wrap(left, minimum=5)}^{{{to_latex(right, names)}}}"
+        case Bin(op="*", left=left, right=right):
+            factor = wrap(right, minimum=3 if isinstance(right, Bin) and right.op == "*" else 2)
+            # 2 · 3 sem o ponto seria 23.
+            separator = r" \cdot " if factor[0].isdigit() else " "
+            return f"{wrap(left, minimum=2)}{separator}{factor}"
+        case Bin(op=op, left=left, right=right):
+            return f"{wrap(left, minimum=1)} {op} {wrap(right, minimum=2)}"
+
+
+# --------------------------------------------------------------------------- derivada isolada
+
+ONE = Num("1")
+CANNOT_ISOLATE = "Não foi possível isolar a derivada: ela precisa aparecer só multiplicada."
+
+
+def _has(node: Node, name: str) -> bool:
+    return any(isinstance(n, Sym) and n.name == name for n in _walk(node))
+
+
+def _addends(node: Node, sign: int) -> Iterator[tuple[int, Node]]:
+    """Parcelas de uma soma, cada uma com o próprio sinal."""
+    match node:
+        case Neg(arg=arg):
+            yield from _addends(arg, -sign)
+        case Bin(op="+" | "-" as op, left=left, right=right):
+            yield from _addends(left, sign)
+            yield from _addends(right, sign if op == "+" else -sign)
+        case Num(text=text) if float(text) == 0:
+            return
+        case _:
+            yield sign, node
+
+
+def _total(addends: Sequence[tuple[int, Node]]) -> Node:
+    node: Node | None = None
+    for sign, addend in addends:
+        if node is None:
+            node = addend if sign > 0 else Neg(addend)
+        else:
+            node = Bin("+" if sign > 0 else "-", node, addend)
+    return node or Num("0")
+
+
+def _coefficient(node: Node, name: str) -> Node | None:
+    """O que multiplica `name` em um produto; `None` se ele não for um fator simples."""
+    match node:
+        case Sym(name=found) if found == name:
+            return ONE
+        case Neg(arg=arg) if (inner := _coefficient(arg, name)) is not None:
+            return Neg(inner)
+        case Bin(op="*", left=left, right=right):
+            if not _has(right, name) and (inner := _coefficient(left, name)) is not None:
+                return right if inner == ONE else Bin("*", inner, right)
+            if not _has(left, name) and (inner := _coefficient(right, name)) is not None:
+                return left if inner == ONE else Bin("*", left, inner)
+        case Bin(op="/", left=left, right=right) if not _has(right, name):
+            if (inner := _coefficient(left, name)) is not None:
+                return Bin("/", inner, right)
+    return None
+
+
+def _isolate(left: Node, right: Node, name: str) -> Node | None:
+    """Passa os outros termos para o outro lado e divide pelo que multiplica a derivada.
+
+    Trabalha sobre o que a pessoa escreveu, para ela reconhecer cada parte. `None` se a derivada
+    aparece mais de uma vez ou dentro de um parêntese.
+    """
+    with_it, other = (left, right) if _has(left, name) else (right, left)
+    same_side = list(_addends(with_it, 1))
+    chosen = [(sign, node) for sign, node in same_side if _has(node, name)]
+    if _has(other, name) or len(chosen) != 1:
+        return None
+    sign, term = chosen[0]
+    coefficient = _coefficient(term, name)
+    if coefficient is None:
+        return None
+    while isinstance(coefficient, Neg):
+        sign, coefficient = -sign, coefficient.arg
+    if to_sympy(coefficient) == 0:
+        raise MathParseError(CANNOT_ISOLATE)
+    moved = [(-s, node) for s, node in same_side if not _has(node, name)]
+    total = _total([(s * sign, node) for s, node in [*_addends(other, 1), *moved]])
+    if total == Num("0") or coefficient == ONE:
+        return total
+    if isinstance(coefficient, Bin) and coefficient.op == "/":
+        # Dividir por 1/P é multiplicar por P.
+        total = Bin("*", total, coefficient.right)
+        return total if coefficient.left == ONE else Bin("/", total, coefficient.left)
+    return Bin("/", total, coefficient)
+
+
+def _expansion(expression: Any) -> tuple[int, int]:
+    """Parcelas da expressão sem parênteses e o maior trabalho para chegar a elas.
+
+    É medido sobre o SymPy, e não sobre o texto, porque ele junta potências: ((a+b)^{40})^{40} já
+    chega aqui com expoente 1600.
+    """
+    if not expression.args:
+        return 1, 1
+    parts = [_expansion(part) for part in expression.args]
+    sizes = [size for size, _ in parts]
+    work = max(work for _, work in parts)
+    if expression.is_Add:
+        size = sum(sizes)
+    elif expression.is_Mul:
+        size = math.prod(sizes)
+    elif expression.is_Pow and sizes[0] > 1:
+        # Em (a+b)^{n+3}, só o 3 desfaz o parêntese.
+        power = math.ceil(abs(expression.exp.as_coeff_Add()[0]))
+        size = math.comb(sizes[0] + power - 1, power)
+        return size, max(work, size * power)
+    else:
+        size = 1
+    return size, max(work, size)
+
+
+def _is_expandable(expression: Any) -> bool:
+    return _expansion(expression)[1] <= MAX_EXPANSION
+
+
+def _solve(left: Node, right: Node, name: str) -> Any:
+    """Isola a derivada por álgebra, quando ela está em um parêntese, como em 2(y' + y) = x."""
+    derivative = _symbol(name)
+    joined = to_sympy(left) - to_sympy(right)
+    if not _is_expandable(joined):
+        raise MathParseError("Equação complexa demais para isolar a derivada.")
+    difference = sp.expand(joined)
+    slope = difference.coeff(derivative, 1)
+    rest = difference.subs(derivative, 0)
+    if (
+        slope == 0
+        or slope.has(derivative)
+        or sp.expand(difference - slope * derivative - rest) != 0
+    ):
+        raise MathParseError(CANNOT_ISOLATE)
+    return sp.expand(-rest / slope)
+
+
 _SYMPY_FUNCTIONS: dict[str, Any] = {
     "sin": sp.sin,
     "cos": sp.cos,
@@ -697,7 +918,17 @@ def closed_form(rhs: Any, dependent: str, independent: str) -> str | None:
         return None
     if any(p.exp.is_Rational and abs(p.exp) > 3 for p in rhs.atoms(sp.Pow)):
         return None
+    if not _is_expandable(rhs):
+        return None
+    try:
+        return _known_solution(rhs, y, t)
+    except sp.PolynomialError:
+        # Um coeficiente como a^b ou e^{-c}, que o SymPy não trata como número.
+        return None
 
+
+def _known_solution(rhs: Any, y: Any, t: Any) -> str | None:
+    y0 = f"{y.name}0"
     expanded = sp.expand(rhs)
     if expanded.is_polynomial(y):
         degree = sp.degree(expanded, y)
@@ -728,7 +959,7 @@ def closed_form(rhs: Any, dependent: str, independent: str) -> str | None:
         else:
             exponent = _render(rate)
             if exponent is not None:
-                exponent = f"{_wrapped(exponent)} * {independent}"
+                exponent = f"{_wrapped(exponent)} * {t.name}"
         capacity = _render(ratio if kind == "logistic" else sp.simplify(sp.exp(ratio)))
         if exponent is None or capacity is None:
             return None
@@ -772,42 +1003,82 @@ def _independent(explicit: str | None, dependent: str, symbols: list[str]) -> st
     return next((v for v in ("t", "x") if v in symbols and v != dependent), "t")
 
 
-def _parse_second_order(text: str, dependent: str, explicit: str | None) -> ParsedEquation:
-    """Isola a segunda derivada: `mx'' + bx' + kx = F` vira `x'' = (F - bx' - kx)/m`."""
+def _names(trees: Sequence[Node]) -> list[str]:
+    """Letras da equação, na ordem em que aparecem."""
+    found = (n.name for tree in trees for n in _walk(tree) if isinstance(n, Sym))
+    return list(dict.fromkeys(found))
+
+
+def _check_names(dependent: str, independent: str, parameters: list[str]) -> None:
+    if dependent == independent or "e" in (dependent, independent):
+        raise MathParseError("Escolha letras diferentes para as variáveis, exceto 'e'.")
+    if len(parameters) > MAX_PARAMETERS:
+        raise MathParseError(f"A equação tem mais de {MAX_PARAMETERS} parâmetros.")
+
+
+def _sides(text: str) -> list[str]:
     sides = text.split("=")
     if len(sides) != 2:
         raise MathParseError("A equação precisa ter exatamente um sinal de igual.")
-    trees = [_Parser(list(_tokenize(side, dependent)), dependent).parse() for side in sides]
-    rate = rate_name(dependent)
-    symbols = list(
-        dict.fromkeys(n.name for tree in trees for n in _walk(tree) if isinstance(n, Sym))
-    )
-    independent = _independent(explicit, dependent, symbols)
-    if dependent == independent or "e" in (dependent, independent):
-        raise MathParseError("Escolha letras diferentes para as variáveis, exceto 'e'.")
-    names = [n for n in symbols if n not in (dependent, independent, rate, f"{rate}2")]
-    if len(names) > MAX_PARAMETERS:
-        raise MathParseError(f"A equação tem mais de {MAX_PARAMETERS} parâmetros.")
+    return sides
 
-    if trees[0] == Sym(f"{rate}2") and not any(
-        isinstance(n, Sym) and n.name == f"{rate}2" for n in _walk(trees[1])
-    ):
-        expression: str | None = to_expression(trees[1])
+
+def _parse_differential(equation: Differential) -> ParsedEquation:
+    """Lê a equação e isola a derivada: `L dI/dt + RI = E` vira `dI/dt = (E - RI)/L`."""
+    dependent = equation.dependent
+    left, right = (
+        _Parser(list(_tokenize(side, dependent)), dependent).parse()
+        for side in _sides(equation.text)
+    )
+    rate = rate_name(dependent)
+    highest = f"{rate}2" if equation.order == 2 else rate
+    symbols = _names([left, right])
+    independent = _independent(equation.independent, dependent, symbols)
+    names = [n for n in symbols if n not in (dependent, independent, rate, f"{rate}2")]
+    _check_names(dependent, independent, names)
+
+    is_written_so = left == Sym(highest) and not _has(right, highest)
+    tree = right if is_written_so else _isolate(left, right, highest)
+    if tree is not None:
+        rhs, expression = to_sympy(tree), to_expression(tree)
+        shown = to_latex(tree, {rate: equation.latex[1]})
     else:
-        second = _symbol(f"{rate}2")
-        difference = sp.expand(to_sympy(trees[0]) - to_sympy(trees[1]))
-        slope = difference.coeff(second, 1)
-        rest = difference.subs(second, 0)
-        if slope == 0 or sp.expand(difference - slope * second - rest) != 0 or slope.has(second):
-            raise MathParseError("Não foi possível isolar a segunda derivada.")
-        expression = _render(sp.expand(-rest / slope))
-    if expression is None:
-        raise MathParseError("Não foi possível isolar a segunda derivada.")
+        rhs = _solve(left, right, highest)
+        rendered = _render(rhs)
+        if rendered is None:
+            raise MathParseError(CANNOT_ISOLATE)
+        expression = rendered
+        shown = sp.latex(rhs, ln_notation=True, symbol_names={_symbol(rate): equation.latex[1]})
+
+    size = sum(1 for side in (left, right) for _ in _walk(side))
+    is_first = equation.order == 1 and size <= CLOSED_FORM_MAX_NODES
     return ParsedEquation(
-        equation_type="ODE_2ND",
+        equation_type="ODE_2ND" if equation.order == 2 else "ODE_1ST",
         dependent_var=dependent,
         independent_var=independent,
         rhs_expression=expression,
+        analytic_closed_form=closed_form(rhs, dependent, independent) if is_first else None,
+        detected_parameters=_parameters(names),
+        isolated_latex=None if is_written_so else f"{equation.latex[0]} = {shown}",
+    )
+
+
+def _parse_function(text: str) -> ParsedEquation:
+    lhs, rhs = _sides(text)
+    dependent, written = _parse_function_name(lhs)
+    tree = _Parser(list(_tokenize(rhs)), dependent).parse()
+    symbols = _names([tree])
+    independent = _independent(written, dependent, symbols)
+    names = [name for name in symbols if name not in (dependent, independent)]
+    _check_names(dependent, independent, names)
+    if dependent in symbols:
+        raise MathParseError(f"Em uma função explícita, {dependent} não pode estar à direita.")
+    to_sympy(tree)  # Recusa divisões por zero e potências grandes demais.
+    return ParsedEquation(
+        equation_type="EXPLICIT_FN",
+        dependent_var=dependent,
+        independent_var=independent,
+        rhs_expression=to_expression(tree),
         analytic_closed_form=None,
         detected_parameters=_parameters(names),
     )
@@ -821,36 +1092,5 @@ def parse_equation(latex: str) -> ParsedEquation:
     text = _normalize(latex)
     if not text:
         raise MathParseError("Informe uma equação.")
-    if (marked := _mark_derivatives(text)) is not None:
-        return _parse_second_order(*marked)
-    sides = text.split("=")
-    if len(sides) != 2:
-        raise MathParseError("A equação precisa ter exatamente um sinal de igual.")
-
-    equation_type, dependent, explicit_independent = _parse_lhs(sides[0])
-    tree = _Parser(list(_tokenize(sides[1])), dependent).parse()
-
-    symbols = list(dict.fromkeys(n.name for n in _walk(tree) if isinstance(n, Sym)))
-    independent = _independent(explicit_independent, dependent, symbols)
-    if dependent == independent or "e" in (dependent, independent):
-        raise MathParseError("Escolha letras diferentes para as variáveis, exceto 'e'.")
-    if equation_type == "EXPLICIT_FN" and dependent in symbols:
-        raise MathParseError(f"Em uma função explícita, {dependent} não pode estar à direita.")
-
-    names = [name for name in symbols if name not in (dependent, independent)]
-    if len(names) > MAX_PARAMETERS:
-        raise MathParseError(f"A equação tem mais de {MAX_PARAMETERS} parâmetros.")
-
-    rhs = to_sympy(tree)
-    solution = None
-    if equation_type == "ODE_1ST" and sum(1 for _ in _walk(tree)) <= CLOSED_FORM_MAX_NODES:
-        solution = closed_form(rhs, dependent, independent)
-
-    return ParsedEquation(
-        equation_type=equation_type,
-        dependent_var=dependent,
-        independent_var=independent,
-        rhs_expression=to_expression(tree),
-        analytic_closed_form=solution,
-        detected_parameters=_parameters(names),
-    )
+    equation = _mark_derivatives(text)
+    return _parse_function(text) if equation is None else _parse_differential(equation)

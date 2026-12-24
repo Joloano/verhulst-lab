@@ -32,6 +32,7 @@ function parsed(rhs: string, type: ParsedEquation["equation_type"] = "ODE_1ST"):
     independent_var: "t",
     rhs_expression: rhs,
     analytic_closed_form: null,
+    isolated_latex: null,
     detected_parameters: parameters.map((name) => ({ name, default: 1, min: 0, max: 1, step: 1 })),
   };
 }

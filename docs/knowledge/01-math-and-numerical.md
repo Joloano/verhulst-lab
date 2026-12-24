@@ -22,7 +22,7 @@
 5. **Modelo de Gompertz (crescimento tumoral):**
    dP/dt = r * P * ln(K / P)
 6. **EDO geral de 1ª ordem e função explícita:**
-   - Forma EDO: y' = f(t, y) ou dP/dt = f(t, P)
+   - Forma EDO: y' = f(t, y) ou dP/dt = f(t, P). A derivada também pode vir misturada aos outros termos, como em L dI/dt + RI = E ou y' + 2y = x, desde que apareça só multiplicada
    - Forma explícita: y = g(t) ou P(t) = g(t)
 
 ## 2. Especificação dos Integradores (TypeScript puro em `frontend/src/engine/`)
@@ -68,7 +68,10 @@ Pipeline em `backend/app/services/math_parser.py`:
    - `independent_var`: ex. `"t"` ou `"x"`
    - `rhs_expression`: expressão normalizada compatível com o avaliador TS (ex.: `"r * P * (1 - P / K)"`)
    - `analytic_closed_form`: expressão opcional se reconhecida como logística clássica ou resolvida em tempo < 150ms
+   - `isolated_latex`: a equação com a derivada isolada, quando ela não foi escrita assim. A conta é feita sobre a AST (`_isolate`), para a tela mostrar os termos como a pessoa os escreveu; só com a derivada dentro de um parêntese ela passa pelo SymPy (`_solve`)
    - `detected_parameters`: lista ordenada com defaults didáticos (`r -> 0.5`, `K -> 100`, `h -> 5`, `a -> 0.3`, `w -> 1.0`, demais -> `1.0`) e bounds sugeridos `[min, max, step]`.
+
+O SymPy só desfaz parênteses depois de `_is_expandable`, que estima o trabalho. Uma equação de poucos caracteres pode pedir milhões de parcelas.
 
 ## 4. Golden Tests Obrigatórios
 - Logística clássica (r=0.5, K=100, P0=10, t in [0, 20], dt=0.1):

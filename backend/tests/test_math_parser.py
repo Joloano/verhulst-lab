@@ -195,10 +195,12 @@ def test_applied_problems_have_exact_solutions(
         (
             r"m\frac{d^2x}{dt^2}+b\frac{dx}{dt}+kx=F\cos\left(wt\right)",
             ("x", "t"),
-            "F*cos(t*w)/m - b*x_dot/m - k*x/m",
+            "(F * cos(w * t) - b * x_dot - k * x) / m",
         ),
-        (r"mx^{\prime\prime}(t) = -kx(t) - bx^{\prime}(t)", ("x", "t"), "-b*x_dot/m - k*x/m"),
-        (r"x'' + ex = e^{-t}", ("x", "t"), "-e*x + exp(-t)"),
+        (r"mx^{\prime\prime}(t) = -kx(t) - bx^{\prime}(t)", ("x", "t"), "(-k * x - b * x_dot) / m"),
+        (r"x'' + ex = e^{-t}", ("x", "t"), "e^(-t) - e * x"),
+        (r"\frac{d^{2}}{dt^{2}}x + 4x = 0", ("x", "t"), "-4 * x"),
+        (r"\frac{md^2x}{dt^2}+\frac{bdx}{dt}=-kx", ("x", "t"), "(-k * x - b * x_dot) / m"),
     ],
 )
 def test_second_order_is_isolated(latex: str, variables: tuple[str, str], expected: str) -> None:
@@ -217,6 +219,158 @@ def test_second_order_is_isolated(latex: str, variables: tuple[str, str], expect
 def test_second_order_that_cannot_be_isolated(latex: str) -> None:
     with pytest.raises(MathParseError):
         parse_equation(latex)
+
+
+FIRST_ORDER = [
+    # Circuito, queda com resistência do ar e a forma padrão da equação linear.
+    (r"L\frac{dI}{dt}+RI=E", ("I", "t"), "(E - R * I) / L", r"\frac{dI}{dt} = \frac{E - R I}{L}"),
+    (r"L dI/dt + RI = E", ("I", "t"), "(E - R * I) / L", r"\frac{dI}{dt} = \frac{E - R I}{L}"),
+    # Como sai do editor, com o L dentro da fração.
+    (r"\frac{LdI}{dt}+RI=E", ("I", "t"), "(E - R * I) / L", r"\frac{dI}{dt} = \frac{E - R I}{L}"),
+    (
+        r"\frac{0,5m\cdot dv}{dt}=mg",
+        ("v", "t"),
+        "m * g / (0.5 * m)",
+        r"\frac{dv}{dt} = \frac{m g}{0{,}5 m}",
+    ),
+    (
+        r"m\frac{dv}{dt} = mg - kv",
+        ("v", "t"),
+        "(m * g - k * v) / m",
+        r"\frac{dv}{dt} = \frac{m g - k v}{m}",
+    ),
+    (r"y' + 2y = x", ("y", "x"), "x - 2 * y", "y' = x - 2 y"),
+    # Do outro lado, com sinal trocado ou na notação de Newton.
+    (r"E - RI = L\dot{I}", ("I", "t"), "(E - R * I) / L", r"\dot{I} = \frac{E - R I}{L}"),
+    (r"-y' = 2y", ("y", "t"), "-2 * y", "y' = -2 y"),
+    (r"(-2)y' = 4y", ("y", "t"), "(-4 * y) / 2", r"y' = \frac{-4 y}{2}"),
+    (r"\frac{-dP}{dt} = kP", ("P", "t"), "-k * P", r"\frac{dP}{dt} = -k P"),
+    (r"3 - y' - y = 0", ("y", "t"), "3 - y", "y' = 3 - y"),
+    # Sem o ponto, a tela mostraria 32x.
+    (r"y' - 3\cdot 2x = 0", ("y", "x"), "3 * 2 * x", r"y' = 3 \cdot 2 x"),
+    # Separada, como no começo de uma resolução.
+    (
+        r"\frac{1}{P}\frac{dP}{dt} = r\left(1-\frac{P}{K}\right)",
+        ("P", "t"),
+        "r * (1 - P / K) * P",
+        r"\frac{dP}{dt} = r \left(1 - \frac{P}{K}\right) P",
+    ),
+    (r"\frac{P'(t)}{P(t)} = r", ("P", "t"), "r * P", "P' = r P"),
+    (
+        r"\frac{L}{R}\frac{dI}{dt} + I = \frac{E}{R}",
+        ("I", "t"),
+        "(E / R - I) * R / L",
+        r"\frac{dI}{dt} = \frac{\left(\frac{E}{R} - I\right) R}{L}",
+    ),
+    (r"\frac{d}{dt}N = 0", ("N", "t"), "0", None),
+    (
+        r"xy' + y = 0,5\sin(2x)|x|",
+        ("y", "x"),
+        "(0.5 * sin(2 * x) * abs(x) - y) / x",
+        r"y' = \frac{0{,}5 \sin\left(2 x\right) \left|x\right| - y}{x}",
+    ),
+    (
+        r"(1+x^2)y' + \omega y = \sqrt{x}e^{-2x}",
+        ("y", "x"),
+        "(sqrt(x) * e^(-2 * x) - omega * y) / (1 + x^2)",
+        r"y' = \frac{\sqrt{x} e^{-2 x} - \omega  y}{1 + x^{2}}",
+    ),
+]
+
+
+@pytest.mark.parametrize(("latex", "variables", "expected", "shown"), FIRST_ORDER)
+def test_first_order_is_isolated_and_shown(
+    latex: str, variables: tuple[str, str], expected: str, shown: str | None
+) -> None:
+    parsed = parse_equation(latex)
+    assert parsed.equation_type == "ODE_1ST"
+    assert (parsed.dependent_var, parsed.independent_var) == variables
+    assert (parsed.rhs_expression, parsed.isolated_latex) == (expected, shown)
+    assert not {p.name for p in parsed.detected_parameters} & {*variables, f"{variables[0]}_dot"}
+    if shown is not None:
+        # O que a tela mostra é lido como a mesma equação, agora já isolada.
+        again = parse_equation(shown)
+        assert (again.rhs_expression, again.isolated_latex) == (expected, None)
+
+
+def test_isolating_by_algebra_when_the_derivative_is_inside_parentheses() -> None:
+    parsed = parse_equation(r"2(y' + y) = x + y'")
+    assert (parsed.rhs_expression, parsed.isolated_latex) == ("x - 2*y", "y' = x - 2 y")
+
+
+def test_the_isolated_form_keeps_the_exact_solution() -> None:
+    parsed = parse_equation(r"L\frac{dI}{dt}+RI=E")
+    assert parsed.analytic_closed_form is not None
+    values = {"E": 12, "R": 4, "L": 2, "I0": 0}
+    assert _evaluate(parsed.analytic_closed_form, t=0, **values) == pytest.approx(0)
+    expected = 3 * (1 - math.exp(-2 * 0.7))
+    assert _evaluate(parsed.analytic_closed_form, t=0.7, **values) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    "latex",
+    [r"\frac{dP}{dt} = rP", "P' = rP", r"P(t) = e^{t}", "x'' = -x", r"{\frac{dP}{dt}} = r P"],
+)
+def test_an_equation_already_isolated_stays_as_written(latex: str) -> None:
+    assert parse_equation(latex).isolated_latex is None
+
+
+@pytest.mark.parametrize(
+    "latex",
+    [r"\sqrt{m}y' + (y + \ln b)^2 = a^r", r"y' = y^2 - e^{-c}y + 1"],
+)
+def test_unusual_coefficients_only_lose_the_exact_solution(latex: str) -> None:
+    assert parse_equation(latex).analytic_closed_form is None
+
+
+@pytest.mark.parametrize(
+    ("latex", "message"),
+    [
+        (r"(y')^2 = y", "Não foi possível isolar"),
+        (r"e^{y'} = x", "Não foi possível isolar"),
+        (r"y'y' = x", "Não foi possível isolar"),
+        (r"y' - y' = 1", "Não foi possível isolar"),
+        (r"0y' = x", "Não foi possível isolar"),
+        (r"(1-1)y' = x", "Não foi possível isolar"),
+        (r"y' + z' = 1", "Use uma única função"),
+        (r"\frac{dy}{dt} + \frac{dy}{dx} = 1", "Derive sempre em relação à mesma variável"),
+        (r"\theta' = -\theta", "Use uma letra comum"),
+        (r"\frac{d^{2}\theta}{dt^{2}} = -\sin\theta", "Use uma letra comum"),
+        (r"y' + 2y", "exatamente um sinal de igual"),
+        (r"3y = 2", "Lado esquerdo não reconhecido"),
+    ],
+)
+def test_first_order_that_cannot_be_isolated(latex: str, message: str) -> None:
+    with pytest.raises(MathParseError, match=re.escape(message)):
+        parse_equation(latex)
+
+
+@pytest.mark.parametrize(
+    "latex",
+    [
+        r"2(y' + (a+b+c+d+f)^{40}) = 0",
+        r"2(x'' + ((a+b)^{30}+c)^{30}) = 0",
+        r"y' = (((y+a+b)^3+c+d)^3+f+g)^3",
+        r"y' = ((((y+a)^3+b)^3+c)^3+d)^3",
+        r"y' = \ln((((y+a)^3+b)^3+c)^3+d)y",
+        r"y' + (a+b+c+d+f+g)^{64} = 0",
+        # O SymPy junta os expoentes: aqui, 2048 e 720.
+        r"2(y' + ((\sqrt{a+b})^{64})^{64}) = 0",
+        r"2(y' + (((\sqrt{K+k})^{12})^{40})^{3}) = 0",
+        r"(a-0,5)^{40}(x'' + (b-x)^{2}) = 0",
+        r"y' = ((\sqrt{y+a})^{64})^{64}",
+    ],
+)
+def test_huge_expansions_are_not_attempted(latex: str) -> None:
+    """O servidor não pode ficar preso por causa de uma equação curta."""
+    started = time.perf_counter()
+    try:
+        parsed = parse_equation(latex)
+    except MathParseError as error:
+        assert "complexa demais" in str(error)
+    else:
+        assert parsed.analytic_closed_form is None
+    assert time.perf_counter() - started < 1
 
 
 @pytest.mark.parametrize(

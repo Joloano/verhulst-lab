@@ -282,6 +282,14 @@ test("contas digitadas no teclado chegam formatadas à turma", async () => {
   await student.keyboard.type("u''=-gsen u", { delay: 20 });
   await expect(student.getByRole("slider", { name: "g", exact: true })).toBeVisible();
   await expect(student.getByRole("slider", { name: "s", exact: true })).toHaveCount(0);
+  // O circuito, na forma da aula: a tela mostra a passagem, e Conferir aceita as duas.
+  await equation.click();
+  await student.keyboard.press("Control+a");
+  await typeMath(student, equation, "LdI/dt", "ArrowRight", "+RI=E");
+  await expect(student.getByText(/Com a derivada isolada/)).toBeVisible();
+  await expect(student.getByText("indutância")).toBeVisible();
+  await expect(student.getByRole("row", { name: /Erro do RK4/ })).toBeVisible();
+  await expectAccessible(student);
 
   await student.getByRole("button", { name: "Publicar no mural" }).click();
   const dialog = student.getByRole("dialog");
