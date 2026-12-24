@@ -14,7 +14,8 @@ from app.services.uploads import validate_upload
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
 
-LOW_CONFIDENCE = 0.7
+# Medido com 80 equações manuscritas: abaixo disto, a leitura quase sempre tem um erro.
+LOW_CONFIDENCE = 0.9
 
 
 class OCROut(BaseModel):

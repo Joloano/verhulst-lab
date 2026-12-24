@@ -62,14 +62,21 @@ it("recalcula no cliente ao mover um slider, sem nova requisição", async () =>
   expect(fetchMock).toHaveBeenCalledTimes(requests);
 });
 
-it("mostra o erro do servidor, bloqueia a exportação e permite tentar de novo", async () => {
+it("mostra o erro da equação e bloqueia a exportação", async () => {
   fetchMock.mockImplementationOnce(async () =>
     Response.json({ detail: "Função não permitida: foo." }, { status: 422 }),
   );
   render(<Studio />);
   expect(await screen.findByText("Função não permitida: foo.")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Baixar PDF" })).toBeDisabled();
-  await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+  // A mesma equação daria o mesmo erro.
+  expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+});
+
+it("permite tentar de novo quando o servidor não respondeu", async () => {
+  fetchMock.mockImplementationOnce(async () => new Response("", { status: 502 }));
+  render(<Studio />);
+  await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
   expect(await screen.findByRole("slider", { name: "r" })).toBeInTheDocument();
 });
 

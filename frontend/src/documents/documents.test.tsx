@@ -186,12 +186,36 @@ it("permite digitar a equação quando a leitura falha", async () => {
   open();
   await selectEquation();
   expect(await screen.findByText("Nenhuma equação reconhecida.")).toBeInTheDocument();
+  // A mesma imagem daria a mesma resposta.
+  expect(screen.queryByRole("button", { name: "Ler de novo" })).not.toBeInTheDocument();
   const save = screen.getByRole("button", { name: "Salvar gráfico" });
   expect(save).toBeDisabled();
   await userEvent.type(screen.getByLabelText("Equação"), "P'=rP");
   await waitFor(() => expect(save).toBeEnabled());
   await userEvent.click(save);
   await waitFor(() => expect(posted?.has("raw_ocr_latex")).toBe(false));
+});
+
+it("mostra o aviso da leitura, e o motivo de não haver gráfico só no campo", async () => {
+  const warnings = ["Leitura incerta.", "Símbolo inesperado."];
+  ocr = () => Response.json({ raw_latex: "P'=rP", confidence: 0.5, parsed_math: null, warnings });
+  open();
+  await selectEquation();
+  expect(await screen.findByText("Leitura incerta.")).toBeInTheDocument();
+  expect(screen.queryByText("Símbolo inesperado.")).not.toBeInTheDocument();
+});
+
+it("lê de novo o mesmo recorte quando o leitor estava ocupado", async () => {
+  const good = ocr;
+  ocr = () => Response.json({ detail: "O leitor de equações está ocupado." }, { status: 503 });
+  open();
+  await selectEquation();
+  expect(await screen.findByText("O leitor de equações está ocupado.")).toBeInTheDocument();
+  ocr = good;
+  await userEvent.click(screen.getByRole("button", { name: "Ler de novo" }));
+  expect(await screen.findByLabelText("Equação")).toHaveValue("P'=rP");
+  expect(crop).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("button", { name: "Ler de novo" })).not.toBeInTheDocument();
 });
 
 it("não ativa o atalho S enquanto a pessoa digita", async () => {

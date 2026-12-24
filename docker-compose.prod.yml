@@ -40,6 +40,7 @@ x-api: &api
     TIMEZONE: ${TIMEZONE:-America/Sao_Paulo}
     OCR_PROVIDER: ${OCR_PROVIDER:-local_onnx}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
   logging: *logging
   # Medido com 40 fotos de celular chegando juntas. O leitor local de equações pede mais.
   mem_limit: ${API_MEMORY:-1g}

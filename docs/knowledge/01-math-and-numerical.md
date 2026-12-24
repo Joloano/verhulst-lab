@@ -97,6 +97,7 @@ O que se pode escrever: `+ - * / ^`, letras, letras gregas, `pi`, `e` e as funç
 - `sen`, `tg` e `degrau` valem o mesmo que `sin`, `tan` e `step`; a expressão devolvida usa sempre estes.
 - Toda letra é um número real, que pode ser negativo (`real=True` no SymPy). Com `positive=True`, ele trocaria |x| e √(x²) por x, e a equação seria outra.
 - Letras seguidas são um produto, exceto quando contêm o nome de uma função: `senu` retorna 422 com a explicação, em vez de virar s·e·n·u.
+- `Gm/4x^2` também retorna 422: quem escreve põe o x² no denominador, e a precedência usual o deixaria fora. Com fração, parênteses ou `\cdot`, não há dúvida.
 
 A resposta de `POST /math/parse`:
 - `equation_type`: `ODE_1ST`, `ODE_2ND`, `SYSTEM` ou `EXPLICIT_FN`. Há ainda `PDE`, para gráficos salvos de calor e de corda, que não passam pelo leitor

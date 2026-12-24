@@ -177,11 +177,33 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | O decaimento começa com um jogo de dados | A chance constante de cada átomo explica por que some uma fração, e não uma quantidade fixa. Os lançamentos da turma, juntos, mostram a regra aparecer do acaso |
 | 2026-12-24 | Os testes comparam a base de conhecimento com o código: tabelas, rotas, tipos e funções (`test_harness.py`) | Ela é lida antes de cada mudança, e quatro colunas e três rotas já faltavam sem ninguém notar |
 | 2026-12-24 | O gate procura os leitores do SymPy na árvore do código, e não no texto | Os comentários explicam por que eles são proibidos, e um apelido no `import` escaparia da busca por texto |
+| 2026-12-24 | O Gemini padrão passa a ser o `gemini-flash-lite-latest` | Acertou o mesmo que o modelo maior nas 12 imagens comparadas, em 2 s em vez de 25. A chave gratuita aceita centenas de leituras por dia, contra 20 |
+| 2026-12-24 | O aviso de leitura incerta aparece abaixo de 0,9, e o prompt diz o que é `confidence` | Com o prompt antigo e o limite de 0,7, ele não apareceu em nenhuma de 23 leituras erradas |
+| 2026-12-24 | `Gm/4x^2` é recusado, com explicação | O leitor escolhia calado um denominador diferente do que a pessoa escreveu, e o gráfico saía errado |
+
+## Leitura de equações com o Gemini real
+
+Medida em 24/12/2026, com o `gemini-flash-lite-latest` (3.5 Flash-Lite nesse dia). Certa é a leitura que o sistema entende como a mesma equação, sem nenhuma correção.
+
+| Material | Certas | Observação |
+| --- | --- | --- |
+| Impressa, nítida | 19 de 19 | Os modelos do Estúdio e outras, inclusive sistemas |
+| Impressa, digitalizada | 18 de 18 | Torta, cinza e com ruído |
+| À mão, em caderno | 49 de 70 | |
+| À mão, em lousa | 50 de 70 | |
+
+- **Tempo:** cerca de 2 s; o maior foi 7 s.
+- **Erros:** quase todos são letras parecidas, como `x` e `X`, `G` e `6`, `γ` e `y`. Em 6 dos 41, só o tamanho da letra mudou.
+- **Aviso de leitura incerta:** apareceu em 21 das 41 erradas e em 7 das 99 certas.
+- **Impressas e sistemas:** podem ir direto ao gráfico. À mão, a conferência com a imagem é indispensável.
+- **Material:** a letra é de gente de verdade, do conjunto [MathWriting](https://github.com/google-research/google-research/tree/master/mathwriting) (Google, CC BY-NC-SA 4.0), mas as fotos foram simuladas. Como o conjunto é do Google, pode ter feito parte do treino do modelo.
+- **Caminho:** a medição usou o endereço compatível com OpenAI, do mesmo modelo. O pedido no formato do sistema foi aceito pela API até a conferência da chave.
 
 ## Ainda não verificado
 
-- Leitura de escrita à mão: depende do `gemini` real; o `local_onnx` foi treinado com texto impresso.
-- `gemini` contra a API real: os testes usam respostas HTTP simuladas. O `local_onnx` leu imagens de sistemas tipografados, nem sempre sem erro.
+- Fotos reais de lousa e de caderno: a letra testada é real, mas as fotos foram simuladas.
+- `gemini` com a chave no cabeçalho que o sistema usa: falta uma leitura completa por esse caminho.
+- Escrita à mão com o `local_onnx`, que foi treinado com texto impresso. Sistemas tipografados ele leu, nem sempre sem erro.
 - Envio por SMTP a um provedor real: testado só com servidor simulado.
 - Descrição das fórmulas com NVDA, no Windows, e com o leitor de um celular: conferida só na árvore de acessibilidade do Chromium.
 - Cloudflare R2: o `S3Storage` foi validado com MinIO real, mas o R2 exige uma conta.

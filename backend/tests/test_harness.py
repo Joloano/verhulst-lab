@@ -42,6 +42,13 @@ def test_the_gate_refuses_what_evaluates_text(
     assert gate.check_security_invariants() is is_accepted
 
 
+def test_production_hands_every_variable_to_the_containers() -> None:
+    names = re.findall(r"^(\w+)=", (ROOT / ".env.prod.example").read_text("utf-8"), re.MULTILINE)
+    compose = (ROOT / "docker-compose.prod.yml").read_text("utf-8")
+    assert "GEMINI_MODEL" in names
+    assert not {name for name in names if f"${{{name}" not in compose}
+
+
 def knowledge(name: str) -> str:
     return (ROOT / "docs" / "knowledge" / name).read_text("utf-8")
 

@@ -141,6 +141,12 @@ def test_explains_what_it_does_not_read(latex: str, message: str) -> None:
     assert message in str(caught.value)
 
 
+def test_a_differential_after_a_slash_is_clear() -> None:
+    logistic = parse_equation("dP/dt = rP(1-P/K)")
+    assert read("1/P dP = r dt", logistic) == read(r"\frac{1}{P}dP = r dt", logistic)
+    assert "onde o denominador acaba" in str(read("P/K(K-P) = Ae^{rt}", logistic))
+
+
 async def test_the_route_reads_each_equality_of_a_chain(register: Register) -> None:
     ana = await register("Ana", "STUDENT")
     about = {"dependent": "P", "independent": "t", "order": 1}

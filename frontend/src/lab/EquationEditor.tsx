@@ -66,9 +66,11 @@ export function EquationEditor({ lab, children }: EquationEditorProps) {
         {error && (
           <span className="flex items-center gap-3 text-danger">
             {error}
-            <Button size="sm" onClick={retry}>
-              Tentar de novo
-            </Button>
+            {retry && (
+              <Button size="sm" onClick={retry}>
+                Tentar de novo
+              </Button>
+            )}
           </span>
         )}
         {forgotten && equation && (

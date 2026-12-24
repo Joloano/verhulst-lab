@@ -11,6 +11,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Falhas que costumam passar sozinhas: sem conexão, limite por minuto ou serviço fora do ar. */
+export const isTemporary = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500);
+
 /** Um arquivo do próprio sistema que não chegou. Cada navegador descreve o erro de um jeito. */
 export const isMissingFile = (error: unknown): boolean =>
   error instanceof Error &&

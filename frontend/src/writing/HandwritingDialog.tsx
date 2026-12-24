@@ -2,7 +2,7 @@ import { Eraser, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { errorMessage } from "../api/client";
-import { readEquation } from "../api/graphs";
+import { readEquation, readingNotes } from "../api/graphs";
 import { MathField } from "../math/MathField";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -28,9 +28,8 @@ export function HandwritingDialog({ purpose, onUse, onClose }: Props) {
     try {
       const result = await readEquation(await inkToPng(strokes));
       setLatex(result.raw_latex);
-      // Sem gráfico possível, o último aviso é o motivo, que não importa em um passo.
-      const irrelevant = purpose === "step" && result.parsed_math === null;
-      setNotes(irrelevant ? result.warnings.slice(0, -1) : result.warnings);
+      // Em um passo, tanto faz se a conta não vira gráfico.
+      setNotes(purpose === "step" ? readingNotes(result) : result.warnings);
     } catch (error) {
       // Sem leitura, o campo abre assim mesmo: a pessoa pode digitar.
       setLatex((current) => current ?? "");

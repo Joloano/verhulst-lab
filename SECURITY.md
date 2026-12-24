@@ -45,7 +45,7 @@ Ao sair da conta, o sistema envia o que falta e só então apaga a cópia. Sem r
 - As cópias de segurança não são cifradas: quem tem o arquivo lê os dados da turma. O README explica como guardá-las cifradas fora do servidor.
 - Restaurar uma cópia traz de volta o que foi excluído depois dela, como contas e envios, e as senhas antigas.
 - PDFs não passam por antivírus. Eles são exibidos por um leitor que não executa scripts.
-- Com `OCR_PROVIDER=gemini`, os recortes são enviados ao Google. Avise a turma.
+- Com `OCR_PROVIDER=gemini`, os recortes são enviados ao Google. Avise a turma. Com uma chave gratuita, eles podem ser lidos por pessoas e usados para melhorar os produtos do Google ([termos](https://ai.google.dev/gemini-api/terms)).
 
 ## Alertas aceitos
 

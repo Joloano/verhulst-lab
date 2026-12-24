@@ -6,8 +6,8 @@ import httpx
 import pytest
 
 from app.core.config import Settings
-from app.core.errors import AppError
-from app.services.ocr import build_ocr_provider
+from app.core.errors import AppError, Forbidden, ServiceUnavailable
+from app.services.ocr import build_ocr_provider, gemini_vision
 from app.services.ocr.gemini_vision import GeminiVisionOCRProvider
 from app.services.ocr.local_onnx import LocalOnnxOCRProvider
 from app.services.ocr.systems import as_system
@@ -39,6 +39,15 @@ async def test_ocr_keeps_latex_when_reading_is_ambiguous(classroom: ClassroomFix
     assert body["raw_latex"] == headers["X-Mock-Latex"]
     assert body["parsed_math"] is None
     assert len(body["warnings"]) == 2
+
+
+@pytest.mark.parametrize(("confidence", "warns"), [("0.85", True), ("0.95", False)])
+async def test_ocr_warns_about_an_uncertain_reading(
+    classroom: ClassroomFixture, confidence: str, warns: bool
+) -> None:
+    headers = {"X-Mock-Latex": LATEX, "X-Mock-Confidence": confidence}
+    warnings = (await read(classroom.student, **headers)).json()["warnings"]
+    assert [text.startswith("Leitura incerta") for text in warnings] == [True] * warns
 
 
 @pytest.mark.parametrize(
@@ -122,6 +131,64 @@ async def test_gemini_sends_image_and_reads_structured_answer() -> None:
 
     result = await gemini(handler).extract_latex(png())
     assert (result.latex, result.confidence) == ("y'=y", 0.9)
+
+
+async def test_gemini_recovers_backslashes_lost_in_the_json() -> None:
+    # O texto que a API devolveu de verdade, com uma barra só; e uma quebra de linha comum.
+    raw = r'{"latex": "\frac{dS}{dt} = -\frac{\beta IS}{N}\theta\rho \n\t x", "confidence": 0.95}'
+    result = await gemini(lambda _: answer(raw)).extract_latex(png())
+    assert result.latex == "\\frac{dS}{dt} = -\\frac{\\beta IS}{N}\\theta\\rho \n\t x"
+
+
+async def test_gemini_retries_when_the_service_is_busy(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gemini_vision, "PAUSES", (0, 0))
+    replies = [httpx.Response(503), httpx.Response(503), answer('{"latex": "y", "confidence": 1}')]
+    result = await gemini(lambda _: replies.pop(0)).extract_latex(png())
+    assert (result.latex, replies) == ("y", [])
+
+
+@pytest.mark.parametrize(("status", "tries"), [(503, 3), (429, 1), (500, 1)])
+async def test_gemini_only_insists_when_it_may_help(
+    status: int, tries: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gemini_vision, "PAUSES", (0, 0))
+    calls: list[httpx.Request] = []
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(status)
+
+    with pytest.raises(AppError):
+        await gemini(refuse).extract_latex(png())
+    assert len(calls) == tries
+
+
+async def test_gemini_gives_up_before_the_proxy_does(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gemini_vision, "PAUSES", (5, 5))
+    monkeypatch.setattr(gemini_vision, "TOTAL_TIMEOUT", 0.05)
+    calls: list[httpx.Request] = []
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ReadTimeout("30 s")
+
+    def busy(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(503)
+
+    # A espera longa também não se repete: a pessoa já ficou meio minuto na frente da tela.
+    for handler in (busy, slow):
+        calls.clear()
+        with pytest.raises(ServiceUnavailable, match="Tente de novo em instantes"):
+            await gemini(handler).extract_latex(png())
+        assert len(calls) == 1
+
+
+async def test_gemini_says_when_the_daily_quota_is_over() -> None:
+    quota = {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}
+    refusal = {"error": {"code": 429, "details": [{"violations": [quota]}]}}
+    with pytest.raises(Forbidden, match="limite de leituras de hoje"):
+        await gemini(lambda _: httpx.Response(429, json=refusal)).extract_latex(png())
 
 
 @pytest.mark.parametrize(
