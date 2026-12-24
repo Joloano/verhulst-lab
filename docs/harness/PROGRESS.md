@@ -19,7 +19,7 @@ Status possíveis: `TODO | IN_PROGRESS | DONE`. Uma fase só começa quando o ga
 | 12 | Defeitos graves: segurança e issues 38 a 44, 65 e 66 | DONE |
 | 13 | Demais defeitos: issues 45 a 48 e 69 | DONE |
 | 14 | Uso em produção: issues 58 a 60 | DONE |
-| 15 | Melhorias: issues 49 a 57, 61, 62, 64, 67 e 68 | IN_PROGRESS |
+| 15 | Melhorias: issues 49 a 57, 61, 62, 64, 67 e 68 | DONE |
 
 ## Critérios de aceite
 
@@ -175,6 +175,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | As aulas viram percursos, com ritmo por percurso em `released_lessons` (JSON) e o percurso na chave das respostas | O professor libera e acompanha cada um separadamente. O conteúdo continua só no cliente, e o servidor recusa um percurso que não conhece |
 | 2026-12-24 | A lista abre no percurso da última resposta, e os demais ficam em abas | O aluno continua de onde parou com um clique, e mais de um percurso aparece desde o começo |
 | 2026-12-24 | O decaimento começa com um jogo de dados | A chance constante de cada átomo explica por que some uma fração, e não uma quantidade fixa. Os lançamentos da turma, juntos, mostram a regra aparecer do acaso |
+| 2026-12-24 | Os testes comparam a base de conhecimento com o código: tabelas, rotas, tipos e funções (`test_harness.py`) | Ela é lida antes de cada mudança, e quatro colunas e três rotas já faltavam sem ninguém notar |
+| 2026-12-24 | O gate procura os leitores do SymPy na árvore do código, e não no texto | Os comentários explicam por que eles são proibidos, e um apelido no `import` escaparia da busca por texto |
 
 ## Ainda não verificado
 

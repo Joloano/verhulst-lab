@@ -6,6 +6,7 @@ Com `--e2e`, roda também a suíte Playwright, que precisa de um navegador insta
 
 from __future__ import annotations
 
+import ast
 import os
 import re
 import subprocess
@@ -19,6 +20,8 @@ FORBIDDEN_PATTERNS = [
     (re.compile(r"(?<![.\w])exec\s*\("), "Uso proibido de exec()"),
     (re.compile(r"new\s+Function\s*\("), "Uso proibido de new Function()"),
 ]
+# O SymPy lê texto com `eval`.
+SYMPY_READERS = {"sympify", "parse_expr", "parsing"}
 
 
 def run(cmd: list[str], cwd: Path) -> bool:
@@ -34,18 +37,37 @@ def is_test_file(file: Path) -> bool:
     return "tests" in relative.parts or ".test." in file.name
 
 
+def sympy_readers(source: str) -> set[str]:
+    """Leitores de texto do SymPy usados em um código Python. Os comentários podem citá-los."""
+    names: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        match node:
+            case ast.Name(id=name) | ast.Attribute(attr=name):
+                names.add(name)
+            case ast.Import(names=modules):
+                names.update(part for module in modules for part in module.name.split("."))
+            case ast.ImportFrom(module=module, names=members):
+                names.update((module or "").split("."), (member.name for member in members))
+            case ast.Call(func=ast.Name(id="S") | ast.Attribute(attr="S")):
+                names.add("sympify")  # S(texto) é outro nome dele.
+    return names & SYMPY_READERS
+
+
 def check_security_invariants() -> bool:
-    print("\n>>> [Static Security Gate] Verificando proibição de eval/exec/new Function")
+    print("\n>>> [Static Security Gate] Verificando proibição de avaliar texto como código")
     ok = True
     for base in (ROOT / "backend" / "app", ROOT / "frontend" / "src"):
         for file in base.rglob("*"):
             if file.suffix not in {".py", ".ts", ".tsx"} or is_test_file(file):
                 continue
             text = file.read_text(encoding="utf-8", errors="ignore")
-            for pattern, reason in FORBIDDEN_PATTERNS:
-                if pattern.search(text):
-                    print(f"FAIL: {reason} em {file.relative_to(ROOT)}")
-                    ok = False
+            reasons = [reason for pattern, reason in FORBIDDEN_PATTERNS if pattern.search(text)]
+            if file.suffix == ".py":
+                readers = sorted(sympy_readers(text))
+                reasons += [f"Uso proibido de {name}, do SymPy, que usa eval()" for name in readers]
+            for reason in reasons:
+                print(f"FAIL: {reason} em {file.relative_to(ROOT)}")
+                ok = False
     return ok
 
 

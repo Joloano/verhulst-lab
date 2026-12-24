@@ -15,7 +15,7 @@ Fluxos críticos:
 - Consulte a skill aplicável em `.agent/skills/` antes de implementar um módulo novo.
 
 ## 3. Invariantes Inegociáveis (Hard Rules)
-1. **ZERO `eval()` / `exec()` / `new Function()`:** Expressões matemáticas no backend devem passar por `SymPy` com whitelist explícita de funções e limites de tamanho/profundidade de AST. No frontend, use exclusivamente o avaliador de AST seguro em `frontend/src/engine/evaluator.ts` (ou `mathjs` compilado com escopo fechado sem acesso a propriedades).
+1. **ZERO `eval()` / `exec()` / `new Function()`:** Expressões matemáticas no backend devem passar pelo leitor próprio (`backend/app/services/math_parser.py`), com whitelist explícita de funções e limites de tamanho/profundidade de AST. `sympify`, `parse_expr` e `sympy.parsing` também são proibidos, porque usam `eval`. No frontend, use exclusivamente o avaliador de AST seguro em `frontend/src/engine/evaluator.ts` (ou `mathjs` compilado com escopo fechado sem acesso a propriedades).
 2. **Integradores numéricos rodam no cliente (TypeScript):** Euler, RK4, linha de fase e avaliação explícita rodam no navegador a 60 fps ao mover sliders. O backend não calcula pontos frame-a-frame.
 3. **Coordenadas de recorte sempre normalizadas:** `crop_rect` persiste `{ x, y, w, h }` no intervalo fechado `[0.0, 1.0]` relativo às dimensões da página/imagem original. Nunca salve pixels absolutos de viewport.
 4. **OCR sempre editável antes/junto ao gráfico:** O resultado de `/api/v1/ocr/equation` é preenchido em um campo `MathLive`/LaTeX editável acoplado ao gráfico para correção em 1 clique.

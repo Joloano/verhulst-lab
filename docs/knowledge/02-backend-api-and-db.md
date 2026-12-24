@@ -10,14 +10,14 @@
 
 ## 2. Schema PostgreSQL (Resumo Canônico)
 - `users (id UUID PK, name, registration VARCHAR(20) UNIQUE NULL, email UNIQUE NULL, password_hash, role ENUM('PROFESSOR','STUDENT'), created_by_id FK->users NULL, must_change_password, token_version, deleted_at NULL, muted_notices JSONB, created_at)`. `registration` é o SIAPE (7 dígitos) do professor ou a matrícula do aluno.
-- `classrooms (id UUID PK, title, description, invite_code VARCHAR(12) UNIQUE, professor_id FK->users, archived_at NULL, created_at)`
+- `classrooms (id UUID PK, title, description, invite_code VARCHAR(12) UNIQUE, professor_id FK->users, archived_at NULL, released_lessons JSONB, created_at)`. `released_lessons` diz até qual aula cada percurso está aberto
 - `classroom_members (classroom_id FK, user_id FK, joined_at, PK(classroom_id, user_id))`
 - `rounds (id UUID PK, classroom_id FK, title, focus, deadline, meeting_at NULL, meeting_place, created_at)`
 - `exercises (id UUID PK, classroom_id FK, author_id FK, round_id FK NULL, title, statement_md, canonical_latex, default_params JSONB, shares_model, created_at)`
-- `submissions (id UUID PK, exercise_id FK NULLABLE, classroom_id FK, author_id FK, kind ENUM('INTERACTIVE','PDF','IMAGE'), title, steps_md, theory_md, equation_latex, params_json JSONB, visibility ENUM('CLASS_FEED','PRIVATE'), created_at)`
+- `submissions (id UUID PK, exercise_id FK NULLABLE, classroom_id FK, author_id FK, kind ENUM('INTERACTIVE','PDF','IMAGE'), title, steps_md, theory_md, equation_latex, params_json JSONB, visibility ENUM('CLASS_FEED','PRIVATE'), edited_at NULL, created_at)`
 - `attachments (id UUID PK, owner_type ENUM('EXERCISE','SUBMISSION'), owner_id UUID, classroom_id FK, original_filename, storage_key, mime_type, size_bytes, page_count INT NULL, created_at)`
-- `saved_graphs (id UUID PK, classroom_id FK, author_id FK, exercise_id FK NULLABLE, source_attachment_id FK NULLABLE, source_page_number INT NULL, crop_rect JSONB NULL, raw_ocr_latex TEXT NULL, confirmed_latex TEXT NOT NULL, equation_type ENUM('ODE_1ST','ODE_2ND','EXPLICIT_FN','SYSTEM','PDE'), rhs_expression TEXT NOT NULL, params_json JSONB NOT NULL, view_config_json JSONB NOT NULL, snapshot_storage_key TEXT NOT NULL, title VARCHAR(160), created_at)`
-- `refresh_sessions (id UUID PK, user_id FK, token_hash UNIQUE, previous_hash, rotated_at, expires_at)`
+- `saved_graphs (id UUID PK, classroom_id FK, author_id FK, exercise_id FK NULLABLE, source_attachment_id FK NULLABLE, source_page_number INT NULL, crop_rect JSONB NULL, raw_ocr_latex TEXT NULL, confirmed_latex TEXT NOT NULL, equation_type ENUM('ODE_1ST','ODE_2ND','EXPLICIT_FN','SYSTEM','PDE'), rhs_expression TEXT NOT NULL, params_json JSONB NOT NULL, view_config_json JSONB NOT NULL, snapshot_storage_key TEXT NOT NULL, title VARCHAR(160), private, created_at)`. `private` marca o que a turma não pode ver, como o recorte de um envio em sigilo
+- `refresh_sessions (id UUID PK, user_id FK, token_hash UNIQUE, previous_hash, rotated_at, expires_at, created_at)`
 - `rate_limits (key PK, hits, expires_at)`: `key` é um hash, porque a chave pode conter IP ou matrícula
 - `sent_notices (user_id FK, kind, subject, sent_at, PK(user_id, kind, subject))`: avisos que já saíram, guardados por 14 dias para não se repetirem
 - `password_resets (id UUID PK, user_id FK, token_hash UNIQUE, account_state, expires_at, created_at)`
@@ -70,10 +70,10 @@ Auth & Turmas:
 - Rodadas: `GET`/`POST /classrooms/{id}/rounds`, `PUT`/`DELETE /rounds/{id}`. Em uma rodada aberta, o `PUT` recusa (409) um prazo que já passou; com `closes: true`, ele a encerra, pelo relógio do servidor. Enquanto o prazo não termina, envios, anexos, comentários e gráficos dos problemas só aparecem ao autor e ao professor (`services/access.py`)
 - Cadernos: `GET`/`POST /notebooks` (os da própria pessoa), `GET /classrooms/{id}/notebooks` (os compartilhados com o professor), `GET`/`PUT`/`DELETE /notebooks/{id}` (o `PUT` leva a versão lida em `base` e devolve 409 se outra aba salvou antes), `GET /notebooks/{id}/figures/{gráfico}`, `PUT /notebooks/{id}/feedback` (o professor), `POST /notebooks/{id}/feedback/read` (o autor, ao abri-la). Para escrever, `GET /submissions/mine` e `GET /graphs/mine` trazem o que a pessoa fez em qualquer turma
 - Rascunhos: `GET`/`PUT /classrooms/{id}/drafts/{slot}`. O `PUT` leva em `base` a versão lida e devolve 409 se outro aparelho gravou antes; `content: null` apaga
-- Dúvidas: `GET /classrooms/{id}/conversations` (todas para o professor, só a própria para o aluno), `GET .../{student_id}` (50 mensagens por vez; `before` traz as anteriores a uma delas), `GET .../{student_id}/changes?since=` (só o que foi escrito ou lido desde `as_of`, devolvido em cada resposta), `POST .../{student_id}`, `POST .../{student_id}/read`
-- Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release` (percurso e até qual aula), `GET .../{percurso}/overview`, `PUT .../{percurso}/{aula}/{etapa}`, `PUT .../{percurso}/{aula}/{etapa}/feedback/{aluno}`
+- Dúvidas: `GET /classrooms/{id}/conversations` (todas para o professor, só a própria para o aluno), `GET`/`POST /classrooms/{id}/conversations/{student_id}` (50 mensagens por vez; `before` traz as anteriores a uma delas), `GET /classrooms/{id}/conversations/{student_id}/changes?since=` (só o que foi escrito ou lido desde `as_of`, devolvido em cada resposta), `POST /classrooms/{id}/conversations/{student_id}/read`
+- Aulas: `GET /classrooms/{id}/lessons`, `PUT /classrooms/{id}/lessons/release` (percurso e até qual aula), `GET /classrooms/{id}/lessons/{percurso}/overview`, `PUT /classrooms/{id}/lessons/{percurso}/{aula}/{etapa}`, `PUT /classrooms/{id}/lessons/{percurso}/{aula}/{etapa}/feedback/{aluno}`
 - Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)
-- Alunos, só para o professor dono: `GET`/`POST /classrooms/{id}/students`, `PATCH`/`DELETE /classrooms/{id}/students/{student_id}`, `POST .../reset-password`
+- Alunos, só para o professor dono: `GET`/`POST /classrooms/{id}/students`, `PATCH`/`DELETE /classrooms/{id}/students/{student_id}`, `POST /classrooms/{id}/students/{student_id}/reset-password`
 - `POST /classrooms` (somente PROFESSOR), `POST /classrooms/join` (via `invite_code`), `GET /classrooms`, `GET /classrooms/{id}`
 - Só o professor dono: `PATCH /classrooms/{id}` (nome, descrição e `archived`), `POST /classrooms/{id}/invite-code` (troca o convite; o anterior deixa de funcionar) e `DELETE /classrooms/{id}`
 
@@ -94,14 +94,16 @@ Exercícios, Mural & Anexos:
 - `PUT /submissions/{id}` (só o autor): troca o conteúdo pelo corrigido e guarda `edited_at`. Sem `file`, os arquivos atuais continuam; com ele, os novos tomam o lugar de todos. O id e os comentários ficam
 - `file` pode vir repetido no `POST` e no `PUT`: um PDF ou até 10 fotos, na ordem das páginas
 - `DELETE /submissions/{id}` e `DELETE /comments/{id}` (quem publicou ou o professor da turma), `DELETE /exercises/{id}` (só o professor)
+- `GET /attachments/{id}` (nome, tipo e páginas do arquivo)
 - `GET /attachments/{id}/file` (stream autenticado verificando pertencimento à turma)
 - `GET /attachments/{id}/graphs` (retorna todos os `saved_graphs` ancorados naquele PDF/foto para renderizar pinos clicáveis)
 
 Motor Matemático & Recorte OCR:
 - `POST /math/parse` — `{ "latex": "..." }` -> retorna AST normalizada, tipo, rhs_expression, forma fechada (se houver) e parâmetros com defaults.
+- `POST /math/step` — um passo da resolução, com as letras da equação que a pessoa resolve -> as igualdades dele, cada uma como equação ou como relação entre dois lados (Knowledge 01).
 - `POST /ocr/equation` — `multipart/form-data` com `image` (PNG recortado em alta resolução) + contexto opcional -> chama `EquationOCRProvider` e já encadeia `math_parser`, devolvendo `{ raw_latex, confidence, parsed_math, warnings }`.
 - `POST /classrooms/{id}/graphs` — salva gráfico gerado (do Estúdio ou de um recorte) com snapshot PNG e âncora opcional `(source_attachment_id, source_page_number, crop_rect)`.
-- `GET /classrooms/{id}/graphs`, `GET`/`DELETE /graphs/{id}`
+- `GET /classrooms/{id}/graphs`, `GET`/`DELETE /graphs/{id}`, `GET /graphs/{id}/snapshot` (a imagem)
 
 ## 4. Estratégia Plugável de OCR (`backend/app/services/ocr/`)
 Interface abstrata:
