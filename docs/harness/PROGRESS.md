@@ -155,6 +155,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | O professor exclui qualquer envio ou comentário da turma, e a exclusão fica na auditoria | Um comentário ofensivo ou um documento pessoal precisa sair na hora, e o aluno pode perguntar o que houve |
 | 2026-12-24 | Duas fotos são tratadas por vez, e a API tem 1 GB de memória em produção | Medido com 40 fotos chegando juntas: a API chega a 545 MB com fotos de 12 megapixels e a 900 MB com as de 24. Antes, com o mesmo limite, ela caía |
 | 2026-12-24 | JPEG acima de 25 megapixels é guardado na metade da largura e da altura | Uma foto de 48 megapixels ocupava 600 MB ao ser aberta. A metade ainda dá uns 340 pontos por polegada em uma folha A4 |
+| 2026-12-24 | Na rodada aberta, vale uma entrega por problema, corrigida no lugar; depois do prazo, ela não muda | As versões repetidas abriam juntas. Depois do prazo, os colegas já viram as soluções uns dos outros |
+| 2026-12-24 | Um envio aceita várias fotos | Quem resolve no papel tem mais de uma página, e com uma entrega por problema a segunda tomaria o lugar da primeira |
 
 ## Ainda não verificado
 

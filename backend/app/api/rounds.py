@@ -1,5 +1,6 @@
 """Rodadas: problemas com prazo, resolvidos em sigilo e apresentados depois."""
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -71,15 +72,32 @@ async def index(classroom_id: UUID, user: CurrentUser, db: Db) -> RoundsOut:
                     if e.round_id == item.id
                 ],
                 deliveries=[
-                    _delivery(s, item)
-                    for s in submissions
-                    if s.round is not None and s.round.id == item.id
+                    _delivery(s, item) for s in _valid(s for s in submissions if s.round is item)
                 ],
             )
             for item in rounds
         ],
         students=[AuthorOut.model_validate(student) for student in students],
     )
+
+
+def _valid(submissions: Iterable[Submission]) -> list[Submission]:
+    """Uma por aluno em cada problema: a última dentro do prazo ou, sem nenhuma, a última.
+
+    Uma versão publicada depois do prazo, quando as soluções dos colegas já abriram, não toma o
+    lugar da que foi entregue a tempo.
+    """
+    chosen: dict[tuple[UUID, UUID | None], Submission] = {}
+    for submission in submissions:
+        key = (submission.author_id, submission.exercise_id)
+        if key not in chosen or _rank(submission) > _rank(chosen[key]):
+            chosen[key] = submission
+    return list(chosen.values())
+
+
+def _rank(submission: Submission) -> tuple[bool, datetime]:
+    assert submission.round is not None  # noqa: S101
+    return submission.delivered_at <= submission.round.deadline, submission.delivered_at
 
 
 def _delivery(submission: Submission, item: Round) -> DeliveryOut:
@@ -90,8 +108,9 @@ def _delivery(submission: Submission, item: Round) -> DeliveryOut:
         author=AuthorOut.model_validate(submission.author),
         title=submission.title,
         kind=submission.kind,
-        created_at=submission.created_at,
-        late=submission.created_at > item.deadline,
+        from_studio=submission.equation_latex is not None or "field" in submission.params_json,
+        delivered_at=submission.delivered_at,
+        late=submission.delivered_at > item.deadline,
     )
 
 

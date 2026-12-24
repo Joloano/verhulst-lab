@@ -15,7 +15,7 @@ const exercise: Exercise = {
 const submission: Submission = {
   type: "SUBMISSION", id: "s", classroom_id: "c", exercise_id: "e", author, kind: "INTERACTIVE",
   title: "Minha solução", steps_md: "Separei.", theory_md: "", equation_latex: "N'=-2N",
-  params_json: { y0: 7 }, visibility: "CLASS_FEED", sealed_until: null, attachments: [],
+  params_json: { y0: 7 }, visibility: "CLASS_FEED", sealed_until: null, locked: false, edited_at: null, attachments: [],
   comment_count: 0, created_at: "2026-12-23T12:00:00Z",
 };
 const graph = {

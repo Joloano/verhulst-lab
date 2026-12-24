@@ -60,9 +60,9 @@ const COMMON: readonly Task[] = [
       "No exercício, clique em Resolver no Estúdio. Ajuste os parâmetros, monte os passos e clique em Publicar no mural.",
   },
   {
-    title: "Apagar o que publiquei",
+    title: "Corrigir ou apagar o que publiquei",
     steps:
-      "No Mural, abra a publicação e clique em Excluir. O arquivo e os comentários vão junto. Com a rodada aberta, também dá para retirar a entrega na aba Rodadas.",
+      "No Mural, abra a publicação e clique em Corrigir ou em Excluir. Em uma rodada, vale uma entrega por problema: até o prazo, corrija ou retire a sua na aba Rodadas. Depois, ela não muda mais.",
   },
   {
     title: "Escrever à mão e conferir a solução",

@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import Forbidden, NotFound
+from app.core.errors import Conflict, Forbidden, NotFound
 from app.db.models import (
     Attachment,
     Classroom,
@@ -68,12 +68,13 @@ async def readable_exercise(db: AsyncSession, user: User, exercise_id: UUID) -> 
 
 async def check_exercise_in_classroom(
     db: AsyncSession, exercise_id: UUID | None, classroom_id: UUID
-) -> None:
+) -> Exercise | None:
     if exercise_id is None:
-        return
+        return None
     exercise = await db.get(Exercise, exercise_id)
     if exercise is None or exercise.classroom_id != classroom_id:
         raise NotFound("Exercício não encontrado nesta turma.")
+    return exercise
 
 
 async def check_round_in_classroom(
@@ -93,6 +94,20 @@ def sealed_exercises() -> Select[UUID]:
         .join(Round, Round.id == Exercise.round_id)
         .where(Round.deadline > func.now())
     )
+
+
+async def check_single_delivery(db: AsyncSession, user: User, exercise: Exercise) -> None:
+    """Na rodada aberta, vale uma entrega por problema: a correção toma o lugar dela."""
+    # A trava faz um envio simultâneo, de outra aba, esperar por este e depois ser recusado.
+    key = (exercise.classroom_id, user.id)
+    await db.get(ClassroomMember, key, with_for_update=True)
+    delivered = select(Submission.id).where(
+        Submission.author_id == user.id,
+        Submission.exercise_id == exercise.id,
+        Submission.exercise_id.in_(sealed_exercises()),
+    )
+    if await db.scalar(delivered.limit(1)) is not None:
+        raise Conflict("Você já entregou este problema. Corrija ou retire a entrega anterior.")
 
 
 def visible_submissions(user: User, classroom: Classroom) -> ColumnElement[bool]:

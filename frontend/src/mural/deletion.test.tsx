@@ -26,6 +26,7 @@ const photo: Submission = {
   type: "SUBMISSION", id: "s", classroom_id: "c", exercise_id: null, author: ana, kind: "IMAGE",
   title: "Foto errada", steps_md: "", theory_md: "", equation_latex: null, params_json: {},
   visibility: "CLASS_FEED", sealed_until: null, attachments: [], comment_count: 2, created_at: "2026-12-21T12:00:00Z",
+  locked: false, edited_at: null,
 };
 const comments = [
   { id: "c1", author: ana, body: "Fui eu", created_at: "2026-12-21T13:00:00Z" },
@@ -57,7 +58,7 @@ beforeEach(() => {
     if (path.endsWith("/rounds")) {
       const delivery = {
         submission_id: "s", exercise_id: "e", author: ana, title: "Minha entrega", kind: "PDF",
-        created_at: photo.created_at, late: false,
+        from_studio: false, delivered_at: photo.created_at, late: false,
       };
       const round = { ...exercise.round, is_open: open, focus: "", meeting_at: null, meeting_place: "" };
       return Response.json({ rounds: [{ ...round, exercises: [exercise], deliveries: [delivery] }], students: [] });

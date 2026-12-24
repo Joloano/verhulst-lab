@@ -15,8 +15,9 @@ import { RichText } from "../writing/RichText";
 import { readDraft, useSavedDraft } from "./draft";
 import { ExerciseStatement, RecoveredNotice } from "./notices";
 import { SaveGraphDialog } from "./SaveGraphDialog";
+import { composeStudy, FORMATS, renderReport } from "./publish";
 import { BLANK_SEED, type StudioSeed } from "./seed";
-import { renderReport, SendDialog } from "./SendDialog";
+import { SendDialog } from "./SendDialog";
 import { StepsEditor } from "./StepsEditor";
 import { useAttempt } from "./useAttempt";
 
@@ -71,6 +72,7 @@ function restoreWork(value: unknown): Work | null {
 export function Studio(props: Props) {
   const { user, classroom, seed = BLANK_SEED, onSent, onGraphSaved, onOpenField, onLeave } = props;
   const { exercise } = seed;
+  const correcting = seed.submission?.author.id === user?.id ? (seed.submission ?? null) : null;
   const key = user && classroom ? `verhulst.draft.${user.id}.${classroom.id}.${seed.draft}` : null;
   const [draft, setDraft] = useState(() => readDraft(key, restoreWork));
   const [solved, setSolved] = useState(draft?.solved ?? false);
@@ -204,7 +206,7 @@ export function Studio(props: Props) {
             </Button>
             <Button variant="primary" disabled={!report} onClick={() => setDialog("send")}>
               <Send size={16} aria-hidden="true" />
-              Publicar no mural
+              {correcting && !correcting.locked ? "Salvar correção" : "Publicar no mural"}
             </Button>
           </>
         )}
@@ -331,8 +333,10 @@ export function Studio(props: Props) {
           user={user}
           classroom={classroom}
           exercise={exercise}
-          report={report}
-          snapshot={lab.snapshot}
+          correcting={correcting}
+          title={report.title}
+          formats={FORMATS}
+          compose={(kind, text) => composeStudy(report, lab.snapshot, kind, text)}
           onClose={() => setDialog(null)}
           onSent={(submission) => {
             clearDraft();

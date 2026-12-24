@@ -87,14 +87,16 @@ export const sendJson = <T>(path: string, body: unknown, method = "POST", signal
     ...(signal ? { signal } : {}),
   });
 
-/** Envia um formulário multipart, omitindo campos ausentes. */
+/** Envia um formulário multipart, omitindo campos ausentes. Uma lista repete o campo. */
 export function sendForm<T>(
   path: string,
-  fields: Record<string, string | Blob | null | undefined>,
+  fields: Record<string, string | Blob | readonly Blob[] | null | undefined>,
+  method = "POST",
 ): Promise<T> {
   const form = new FormData();
   for (const [name, value] of Object.entries(fields)) {
-    if (value !== null && value !== undefined) form.append(name, value);
+    if (Array.isArray(value)) for (const item of value as readonly Blob[]) form.append(name, item);
+    else if (value !== null && value !== undefined) form.append(name, value as string | Blob);
   }
-  return request<T>(path, { method: "POST", body: form });
+  return request<T>(path, { method, body: form });
 }

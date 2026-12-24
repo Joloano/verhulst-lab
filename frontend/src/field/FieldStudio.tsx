@@ -1,25 +1,16 @@
 import { Send, Undo2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 
-import {
-  type Classroom,
-  createSubmission,
-  type Exercise,
-  type Submission,
-  type User,
-} from "../api/classrooms";
+import type { Classroom, Submission, User } from "../api/classrooms";
 import { MathField } from "../math/MathField";
 import { MathView } from "../math/MathView";
-import { useProblemChoice } from "../rounds/problemChoice";
-import { PublishFields } from "../rounds/PublishFields";
 import { readDraft, useSavedDraft } from "../studio/draft";
 import { ExerciseStatement, RecoveredNotice } from "../studio/notices";
 import type { StudioSeed } from "../studio/seed";
+import { SendDialog } from "../studio/SendDialog";
 import { StepsEditor } from "../studio/StepsEditor";
 import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
-import { Field, FormError, inputClass } from "../ui/form";
-import { useAction } from "../ui/hooks";
+import { FormError, inputClass } from "../ui/form";
 import { Tabs } from "../ui/Tabs";
 import { FieldGraph } from "./FieldGraph";
 import { EQUATIONS, type FieldSnapshot, HEAT, restoreField, SHAPES, WAVE } from "./snapshot";
@@ -86,64 +77,6 @@ function Slider(props: {
   );
 }
 
-function SendDialog(props: {
-  user: User;
-  classroom: Classroom;
-  exercise: Exercise | null;
-  work: Work;
-  onClose: () => void;
-  onSent: (submission: Submission) => void;
-}) {
-  const { user, classroom, exercise, work, onClose, onSent } = props;
-  const { pending, error, run } = useAction();
-  const problem = useProblemChoice({
-    user,
-    classroom,
-    exercise,
-    question: "É a solução de qual problema?",
-  });
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void run(async () => {
-      onSent(
-        await createSubmission(classroom.id, {
-          kind: "INTERACTIVE",
-          title: String(form.get("title") ?? "").trim(),
-          exercise_id: problem.exercise?.id ?? null,
-          visibility: form.has("private") ? "PRIVATE" : "CLASS_FEED",
-          steps_md: work.steps,
-          theory_md: String(form.get("theory") ?? "").trim(),
-          params_json: JSON.stringify({ field: work.field }),
-        }),
-      );
-    });
-  }
-
-  return (
-    <Dialog title="Publicar no mural" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        <Field label="Título">
-          <input
-            name="title"
-            required
-            maxLength={160}
-            defaultValue={work.title}
-            className={inputClass}
-          />
-        </Field>
-        {problem.field}
-        <PublishFields round={problem.exercise?.round ?? null} />
-        <FormError message={error} />
-        <Button type="submit" variant="primary" disabled={pending || !problem.ready}>
-          {pending ? "Publicando…" : "Publicar"}
-        </Button>
-      </form>
-    </Dialog>
-  );
-}
-
 interface Props {
   user: User;
   /** Sem turma, dá para estudar, mas não para publicar. */
@@ -157,6 +90,7 @@ interface Props {
 /** Estúdio das equações parciais: a solução depende da posição e do tempo. */
 export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
   const { exercise } = seed;
+  const correcting = seed.submission?.author.id === user.id ? seed.submission : null;
   const key = classroom ? `verhulst.field.${user.id}.${classroom.id}.${seed.draft}` : null;
   const start: Work = { title: seed.title, steps: seed.steps, field: seed.field ?? HEAT };
   const [draft, setDraft] = useState(() => readDraft(key, restoreWork));
@@ -187,7 +121,7 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
         {classroom && (
           <Button variant="primary" disabled={!result} onClick={() => setSending(true)}>
             <Send size={16} aria-hidden="true" />
-            Publicar no mural
+            {correcting && !correcting.locked ? "Salvar correção" : "Publicar no mural"}
           </Button>
         )}
       </div>
@@ -369,7 +303,13 @@ export function FieldStudio({ user, classroom, seed, onSent, onLeave }: Props) {
           user={user}
           classroom={classroom}
           exercise={exercise}
-          work={work}
+          correcting={correcting}
+          title={work.title}
+          formats={[]}
+          compose={async () => ({
+            steps_md: work.steps,
+            params_json: JSON.stringify({ field: work.field }),
+          })}
           onClose={() => setSending(false)}
           onSent={(submission) => {
             clearDraft();

@@ -4,6 +4,8 @@ Excluir não revela nada: o que a turma não via continua sem ver. As funções 
 apagar depois que a transação terminar.
 """
 
+from collections.abc import Iterable
+
 from sqlalchemy import ColumnElement, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,12 +22,17 @@ from app.db.models import (
 async def delete_submissions(db: AsyncSession, chosen: ColumnElement[bool]) -> list[str]:
     """Apaga envios com os arquivos e os comentários."""
     submissions = (await db.scalars(select(Submission).where(chosen))).all()
-    hidden = {
-        item.id
-        for item in submissions
-        if item.visibility == Visibility.PRIVATE or item.sealed_until is not None
-    }
-    ids = [item.id for item in submissions]
+    files = await delete_submission_files(db, submissions)
+    await db.execute(delete(Submission).where(Submission.id.in_([s.id for s in submissions])))
+    return files
+
+
+async def delete_submission_files(db: AsyncSession, submissions: Iterable[Submission]) -> list[str]:
+    ids, hidden = [], set()
+    for item in submissions:
+        ids.append(item.id)
+        if item.visibility == Visibility.PRIVATE or item.sealed_until is not None:
+            hidden.add(item.id)
     attachments = (
         await db.scalars(
             select(Attachment).where(
@@ -37,7 +44,6 @@ async def delete_submissions(db: AsyncSession, chosen: ColumnElement[bool]) -> l
     sources = [item.id for item in attachments if item.owner_id in hidden]
     await _make_private(db, SavedGraph.source_attachment_id.in_(sources))
     await db.execute(delete(Attachment).where(Attachment.id.in_([a.id for a in attachments])))
-    await db.execute(delete(Submission).where(Submission.id.in_(ids)))
     return [item.storage_key for item in attachments]
 
 
