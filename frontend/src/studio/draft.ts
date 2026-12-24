@@ -1,66 +1,93 @@
-import { useCallback, useEffect, useRef } from "react";
+import { ApiError } from "../api/client";
+import { fetchDraft, saveDraft } from "../api/drafts";
+import { copyKeys, readCopy } from "../sync/copies";
+import { open, openKeys, type Opened, type Store } from "../sync/useSync";
 
-const SAVE_DELAY = 500;
+/** Um rascunho por pessoa, turma e trabalho. */
+export interface DraftPlace {
+  userId: string;
+  classroomId: string;
+  /** De onde o trabalho partiu: exercício, solução, gráfico ou estudo livre. */
+  slot: string;
+}
 
-/** Lê um rascunho deste navegador; conteúdo inválido é tratado como inexistente. */
-export function readDraft<T>(key: string | null, restore: (value: unknown) => T | null): T | null {
-  if (key === null) return null;
-  try {
-    return restore(JSON.parse(localStorage.getItem(key) ?? "null"));
-  } catch {
-    return null;
+const prefixOf = (userId: string) => `verhulst.draft.${userId}.`;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Texto de um trabalho que não depende da ordem dos campos. */
+const canonical = (work: unknown) =>
+  JSON.stringify(work, (_, value: unknown) =>
+    isRecord(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value,
+  );
+
+export function draftStore<W>(
+  { userId, classroomId, slot }: DraftPlace,
+  /** Igual a isto, não há rascunho a guardar. */
+  start: W,
+  restore: (value: unknown) => W | null,
+): Store<W> {
+  return {
+    prefix: `${prefixOf(userId)}${classroomId}.${slot}.`,
+    canonical,
+    restore,
+    load: async () => {
+      const { content, version } = await fetchDraft(classroomId, slot);
+      return { version, work: (content && restore(JSON.parse(content))) || start };
+    },
+    save: async (work, base) => {
+      const content = canonical(work) === canonical(start) ? null : JSON.stringify(work);
+      return (await saveDraft(classroomId, slot, content, base)).version;
+    },
+  };
+}
+
+/** Antes de o servidor guardar rascunhos, a chave não tinha o número da cópia nem a versão. */
+function convertOldCopies() {
+  for (const key of Object.keys(localStorage)) {
+    const [app, kind, userId, classroomId, slot, stamp] = key.split(".");
+    const isOld = app === "verhulst" && (kind === "draft" || kind === "field");
+    if (!isOld || !userId || !slot || stamp !== undefined) continue;
+    const work = localStorage.getItem(key) ?? "null";
+    localStorage.setItem(
+      `${prefixOf(userId)}${classroomId}.${slot}.0`,
+      `{"base":null,"work":${work},"sent":[]}`,
+    );
+    localStorage.removeItem(key);
   }
 }
 
+/** Sem resposta do servidor, começa pelo que este navegador guardou. */
+export async function openDraft<W>(store: Store<W>, start: W): Promise<Opened<W>> {
+  convertOldCopies();
+  const server = await store.load().catch(() => null);
+  return open(store, server ?? { version: null, work: start }, server !== null);
+}
+
 /**
- * Guarda o trabalho neste navegador logo depois de cada mudança e ao sair da tela.
- *
- * O que é igual ao ponto de partida não é rascunho. Devolve a função que apaga o rascunho de um
- * trabalho concluído.
+ * Ao sair da conta, envia também os trabalhos que não estão abertos. O que não couber mais em
+ * nenhuma turma é apagado; o que o servidor não confirmar fica para a próxima entrada.
  */
-export function useSavedDraft(key: string | null, work: unknown, start: unknown): () => void {
-  const text = JSON.stringify(work);
-  const blank = JSON.stringify(start);
-  const latest = useRef({ key, text, blank });
-  /** O que já está guardado, ou o que veio na abertura. */
-  const saved = useRef(text);
-  useEffect(() => {
-    latest.current = { key, text, blank };
-  });
-
-  const save = useCallback(() => {
-    const now = latest.current;
-    if (now.key === null || now.text === saved.current) return;
-    try {
-      if (now.text === now.blank) localStorage.removeItem(now.key);
-      else localStorage.setItem(now.key, now.text);
-      saved.current = now.text;
-    } catch {
-      // Armazenamento cheio ou bloqueado: o trabalho segue na tela, só não é recuperável.
-    }
-  }, []);
-
-  useEffect(() => {
-    const timer = setTimeout(save, SAVE_DELAY);
-    return () => clearTimeout(timer);
-  }, [save, text]);
-
-  useEffect(() => {
-    // O celular descarta abas em segundo plano sem outro aviso.
-    const hide = () => document.visibilityState === "hidden" && save();
-    window.addEventListener("pagehide", save);
-    document.addEventListener("visibilitychange", hide);
-    return () => {
-      window.removeEventListener("pagehide", save);
-      document.removeEventListener("visibilitychange", hide);
-      save();
-    };
-  }, [save]);
-
-  return useCallback(() => {
-    const now = latest.current;
-    if (now.key !== null) localStorage.removeItem(now.key);
-    // Nada mais a guardar até a próxima mudança.
-    saved.current = now.text;
-  }, []);
+export async function sendLeftovers(userId: string): Promise<void> {
+  convertOldCopies();
+  const prefix = prefixOf(userId);
+  const closed = copyKeys(prefix).filter((key) => !openKeys.has(key));
+  await Promise.all(
+    closed.map(async (key) => {
+      const [classroomId, slot] = key.slice(prefix.length).split(".");
+      const copy = readCopy(key, (work) => (isRecord(work) ? work : null));
+      try {
+        if (copy && classroomId && slot) {
+          await saveDraft(classroomId, slot, JSON.stringify(copy.work), copy.base);
+        }
+      } catch (error) {
+        const isOut = error instanceof ApiError && [403, 404].includes(error.status);
+        if (!isOut) return;
+      }
+      localStorage.removeItem(key);
+    }),
+  );
 }

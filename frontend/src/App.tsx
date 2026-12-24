@@ -1,9 +1,9 @@
 import { Archive } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { AccountDialog } from "./account/AccountDialog";
 import { FirstAccess } from "./account/FirstAccess";
-import { fetchMe } from "./api/account";
+import { beforeSignOut, fetchMe } from "./api/account";
 import { type Classroom, listClassrooms, type User } from "./api/classrooms";
 import { listConversations } from "./api/conversations";
 import { refreshSession } from "./api/client";
@@ -18,6 +18,7 @@ import { type Section, TopBar } from "./classroom/TopBar";
 import { HelpDialog } from "./help/HelpDialog";
 import { formatDay } from "./mural/format";
 import { Students } from "./students/Students";
+import { sendLeftovers } from "./studio/draft";
 import { studioPath, type StudioSource } from "./studio/source";
 import { Workbench } from "./studio/Workbench";
 import { Button } from "./ui/Button";
@@ -79,6 +80,8 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
     listConversations(classroom?.id ?? ""),
   );
   usePolling(doubts.reload, 30_000);
+  // O computador pode ser o do laboratório: nenhum rascunho deve ficar só nele.
+  useEffect(() => beforeSignOut(() => sendLeftovers(user.id)), [user.id]);
   const unread = doubts.data?.reduce((total, c) => total + c.unread, 0) ?? 0;
   const [question, setQuestion] = useState<{ text: string; key: number } | null>(null);
   /** O que está aberto no Estúdio, mesmo com outra seção à vista; `null` se nada. */
@@ -255,7 +258,6 @@ function Workspace({ user, onUserChanged }: { user: User; onUserChanged: () => v
           )}
         </ReadOnly>
       </main>
-      <ToastRegion />
       {helping && <HelpDialog role={user.role} onClose={() => setHelping(false)} />}
       {accountOpen && (
         <AccountDialog
@@ -297,7 +299,7 @@ function RestoreSession() {
   return error ? <LoadError message={error} onRetry={reload} /> : <Loading />;
 }
 
-export function App() {
+function Screen() {
   const status = useSyncExternalStore(session.subscribe, session.status);
   const [resetToken, forgetToken] = useResetToken();
   const [notice, setNotice] = useState<string>();
@@ -317,3 +319,11 @@ export function App() {
   if (status === "restoring") return <RestoreSession />;
   return status === "in" ? <SignedIn /> : <AuthScreen notice={notice} />;
 }
+
+/** Os avisos ficam fora da tela: um deles pode ser sobre a que acabou de fechar. */
+export const App = () => (
+  <>
+    <Screen />
+    <ToastRegion />
+  </>
+);

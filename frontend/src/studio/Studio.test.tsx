@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Classroom, Exercise, User } from "../api/classrooms";
 import type { ParsedEquation } from "../api/math";
 import * as ink from "../writing/ink";
+import { FakeDrafts } from "./fakeDrafts";
 import { seedFromExercise } from "./seed";
 import { Studio } from "./Studio";
 
@@ -106,14 +107,20 @@ it("recupera o rascunho ao voltar e permite descartá-lo", async () => {
     id: "c", title: "EDO", description: "", invite_code: "EDO-7K2M", archived_at: null,
     professor: { id: "p", name: "Helena", role: "PROFESSOR" },
   };
+  const drafts = new FakeDrafts();
+  fetchMock.mockImplementation(
+    async (input, init) => drafts.answer(String(input), init) ?? Response.json(logistic),
+  );
   const first = render(<Studio user={user} classroom={classroom} />);
   await screen.findByRole("slider", { name: "K" });
   await userEvent.click(screen.getByRole("button", { name: "Explicar" }));
   await userEvent.type(screen.getByRole("textbox", { name: "Passo 1, explicação" }), "meus passos");
   fireEvent.change(screen.getByRole("slider", { name: "K" }), { target: { value: "300" } });
-  await waitFor(() => expect(localStorage.length).toBe(1));
-  await waitFor(() => expect(JSON.stringify(localStorage)).toContain("300"));
   first.unmount();
+  await waitFor(() =>
+    expect(drafts.work("livre")).toMatchObject({ snapshot: { values: { K: 300 } } }),
+  );
+  expect(localStorage).toHaveLength(0);
 
   const second = render(<Studio user={user} classroom={classroom} />);
   expect(await screen.findByRole("slider", { name: "K" })).toHaveValue("300");
@@ -121,8 +128,14 @@ it("recupera o rascunho ao voltar e permite descartá-lo", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Começar de novo" }));
   expect(screen.queryByRole("textbox", { name: /Passo 1/ })).not.toBeInTheDocument();
   second.unmount();
+  await waitFor(() => expect(drafts.stored.size).toBe(0));
 
-  // Outra pessoa no mesmo computador não vê o rascunho.
+  // O que ficou sem enviar neste computador não aparece a outra pessoa.
+  drafts.network = "offline";
+  const third = render(<Studio user={user} classroom={classroom} />);
+  fireEvent.change(await screen.findByRole("slider", { name: "K" }), { target: { value: "300" } });
+  third.unmount();
+  expect(JSON.stringify(localStorage)).toContain("300");
   render(<Studio user={{ ...user, id: "v" }} classroom={classroom} />);
   await screen.findByRole("slider", { name: "K" });
   expect(screen.queryByRole("button", { name: "Começar de novo" })).not.toBeInTheDocument();

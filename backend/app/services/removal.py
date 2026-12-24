@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import (
     Attachment,
     Classroom,
+    Draft,
     Exercise,
     OwnerType,
     SavedGraph,
@@ -25,6 +26,8 @@ async def delete_submissions(db: AsyncSession, chosen: ColumnElement[bool]) -> l
     """Apaga envios com os arquivos e os comentários."""
     submissions = (await db.scalars(select(Submission).where(chosen))).all()
     files = await delete_submission_files(db, submissions)
+    # O rascunho de uma correção não abriria mais.
+    await db.execute(delete(Draft).where(Draft.slot.in_([f"solucao-{s.id}" for s in submissions])))
     await db.execute(delete(Submission).where(Submission.id.in_([s.id for s in submissions])))
     return files
 
@@ -68,6 +71,7 @@ async def delete_exercise(db: AsyncSession, exercise: Exercise) -> list[str]:
         .returning(Attachment.storage_key)
     )
     keys = list(files)
+    await db.execute(delete(Draft).where(Draft.slot == str(exercise.id)))
     await db.delete(exercise)
     return keys
 

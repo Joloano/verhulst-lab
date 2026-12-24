@@ -25,6 +25,16 @@ Informe o que é possível fazer, os passos para reproduzir e a versão testada.
 | Sobrecarga | Limites de corpo, de envios e de cálculos |
 | Dados pessoais nos registros | Só identificadores internos e IP, sem nomes, buscas nem tokens; até 50 MB por serviço |
 
+## O que fica no navegador
+
+| O quê | Até quando |
+| --- | --- |
+| Cookie da sessão, que os scripts não leem | Sair da conta ou 14 dias depois de entrar |
+| Aviso de que há uma sessão e a turma escolhida | Sair da conta; a turma, até escolher outra |
+| O que ainda não chegou ao servidor, do Estúdio e do caderno | O servidor confirmar que guardou |
+
+Ao sair da conta, o sistema envia o que falta e só então apaga a cópia. Sem rede, ela fica para não perder o trabalho: a tela só a mostra à mesma pessoa, mas quem usa o mesmo perfil do navegador pode lê-la nos arquivos dele. Em um computador compartilhado, saia da conta com a rede funcionando ou use uma janela anônima.
+
 ## Limites conhecidos
 
 - Em produção, os limites de tentativas ficam no PostgreSQL. Se ele não responder, cada processo passa a contar sozinho.

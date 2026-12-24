@@ -1,4 +1,5 @@
 import type { Notebook, NotebookContent } from "../api/notebooks";
+import { copyKeys as keysOf } from "../sync/copies";
 import { SECTIONS } from "./structure";
 
 /** O que o autor edita, e o que se grava de cada vez. */
@@ -26,7 +27,7 @@ export function withinLimits(work: Work, saved: Work): Work {
 }
 
 /** O servidor apara espaços e omite partes vazias: isso não torna dois textos diferentes. */
-const canonical = ({ title, content, shared }: Work) =>
+export const canonical = ({ title, content, shared }: Work) =>
   JSON.stringify([
     title.trim(),
     shared,
@@ -34,20 +35,6 @@ const canonical = ({ title, content, shared }: Work) =>
     content.references.map((reference) => reference.trim()),
     content.figures.map(({ graph_id, caption }) => [graph_id, caption.trim()]),
   ]);
-
-export const sameWork = (a: Work, b: Work) => canonical(a) === canonical(b);
-
-/** Resumo curto de um texto, para reconhecê-lo depois sem guardá-lo inteiro. */
-export function fingerprint(work: Work): string {
-  const text = canonical(work);
-  let a = 0xdeadbeef;
-  let b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i += 1) {
-    a = Math.imul(a ^ text.charCodeAt(i), 2_654_435_761);
-    b = Math.imul(b ^ text.charCodeAt(i), 1_597_334_677);
-  }
-  return [text.length, a >>> 0, b >>> 0].join("-");
-}
 
 /** O texto inteiro em Markdown, para guardar em outro lugar. */
 export function workToMarkdown({ title, content }: Work): string {
@@ -59,34 +46,22 @@ export function workToMarkdown({ title, content }: Work): string {
   return [`# ${title}`, ...parts].join("\n\n");
 }
 
-/** Cópia no navegador do que ainda não chegou ao servidor. */
-export interface LocalCopy {
-  /** Versão do servidor de que o texto partiu. */
-  base: string;
-  work: Work;
-  /** Resumos dos textos enviados e não confirmados: um deles pode estar no servidor. */
-  sent: string[];
-}
-
-const prefix = (userId: string, notebookId: string) => `verhulst.notebook.${userId}.${notebookId}.`;
-
-/** Cada aba guarda a sua cópia: salvar em uma não apaga o texto que ficou na outra. */
-export const newCopyKey = (userId: string, notebookId: string) =>
-  `${prefix(userId, notebookId)}${Date.now()}`;
+export const copyPrefix = (userId: string, notebookId: string) =>
+  `verhulst.notebook.${userId}.${notebookId}.`;
 
 export const copyKeys = (userId: string, notebookId: string) =>
-  Object.keys(localStorage).filter((key) => key.startsWith(prefix(userId, notebookId)));
+  keysOf(copyPrefix(userId, notebookId));
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-export function restoreCopy(value: unknown): LocalCopy | null {
-  if (!isRecord(value) || typeof value["base"] !== "string" || !Array.isArray(value["sent"])) return null;
-  if (!isRecord(value["work"])) return null;
-  const { title, shared, content } = value["work"];
+/** Lê o trabalho de uma cópia deste navegador. */
+export function restoreWork(value: unknown): Work | null {
+  if (!isRecord(value)) return null;
+  const { title, shared, content } = value;
   if (typeof title !== "string" || typeof shared !== "boolean" || !isRecord(content)) return null;
   const { sections, references, figures } = content;
   if (!isRecord(sections) || !Array.isArray(references) || !Array.isArray(figures)) return null;
   // O conteúdo foi escrito por esta mesma tela; o servidor o valida de novo ao salvar.
-  return value as unknown as LocalCopy;
+  return value as unknown as Work;
 }

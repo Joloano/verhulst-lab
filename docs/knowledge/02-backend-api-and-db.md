@@ -24,6 +24,7 @@
 - `messages (id UUID PK, classroom_id FK, student_id FK, author_id FK, body TEXT, read_at NULL, created_at)`: uma conversa por aluno em cada turma, visível só a ele e ao professor
 - `notebooks (id UUID PK, classroom_id FK NULL ON DELETE SET NULL, author_id FK, title, content JSONB, shared, feedback, updated_at, created_at)`: do autor, dentro ou fora da turma; o professor dela só lê se ele compartilhar
 - `notebook_images (notebook_id FK, graph_id, title, storage_key, PK(notebook_id, graph_id))`: gráfico usado como figura. Aponta para o mesmo arquivo do gráfico, que só é apagado quando nem gráfico nem figura o usam (`unused_files`, em `services/notebooks.py`)
+- `drafts (user_id FK, classroom_id FK, slot, content TEXT, updated_at, PK(user_id, classroom_id, slot))`: trabalho em andamento no Estúdio, só do autor. `slot` diz de onde ele partiu: o id do exercício, `solucao-<id>`, `grafico-<id>`, `livre`, `calor` ou `corda`. O servidor não interpreta o conteúdo
 - `comments (id UUID PK, submission_id FK, author_id FK, body TEXT, created_at)`
 
 Regras de uma entrega por problema:
@@ -60,6 +61,7 @@ Auth & Turmas:
 - `GET /health`: 200 só se o banco responde em 3 segundos; senão, 503. É publicada pelo nginx, para monitores, e usada na verificação dos contêineres. Aceita qualquer `Host`
 - Rodadas: `GET`/`POST /classrooms/{id}/rounds`, `PUT`/`DELETE /rounds/{id}`. Em uma rodada aberta, o `PUT` recusa (409) um prazo que já passou; com `closes: true`, ele a encerra, pelo relógio do servidor. Enquanto o prazo não termina, envios, anexos, comentários e gráficos dos problemas só aparecem ao autor e ao professor (`services/access.py`)
 - Cadernos: `GET`/`POST /notebooks` (os da própria pessoa), `GET /classrooms/{id}/notebooks` (os compartilhados com o professor), `GET`/`PUT`/`DELETE /notebooks/{id}` (o `PUT` leva a versão lida em `base` e devolve 409 se outra aba salvou antes), `GET /notebooks/{id}/figures/{gráfico}`, `PUT /notebooks/{id}/feedback`. Para escrever, `GET /submissions/mine` e `GET /graphs/mine` trazem o que a pessoa fez em qualquer turma
+- Rascunhos: `GET`/`PUT /classrooms/{id}/drafts/{slot}`. O `PUT` leva em `base` a versão lida e devolve 409 se outro aparelho gravou antes; `content: null` apaga
 - Dúvidas: `GET /classrooms/{id}/conversations` (todas para o professor, só a própria para o aluno), `GET .../{student_id}` (50 mensagens por vez; `before` traz as anteriores a uma delas), `GET .../{student_id}/changes?since=` (só o que foi escrito ou lido desde `as_of`, devolvido em cada resposta), `POST .../{student_id}`, `POST .../{student_id}/read`
 - Aulas: `GET /classrooms/{id}/lessons`, `PUT .../release`, `GET .../overview`, `PUT .../{aula}/{etapa}`, `PUT .../{aula}/{etapa}/feedback/{aluno}`
 - Própria conta: `GET /auth/me`, `PATCH /auth/me`, `POST /auth/me/password`, `POST /auth/me/delete` (as três últimas exigem a senha atual)
