@@ -21,10 +21,20 @@ export type Constants = Readonly<Record<string, number>>;
 export interface Point {
   t: number;
   y: number;
+  /** A outra grandeza: y', na segunda ordem, ou a segunda função de um sistema. */
   v: number;
-  /** Segunda derivada; só importa nas equações de segunda ordem. */
-  a: number;
+  /** Quanto y e v variam por unidade de t. */
+  dy: number;
+  dv: number;
 }
+
+/** Tamanho do passo das derivadas numéricas em cada direção. */
+export type Steps = Readonly<Record<"t" | "y" | "v", number>>;
+export const stepsIn = ({ tMin, tMax, yMin, yMax }: FieldBounds, vSpan = 10): Steps => ({
+  t: 1e-4 * (tMax - tMin),
+  y: 1e-4 * (yMax - yMin),
+  v: 1e-4 * vSpan,
+});
 
 /** O que se mediu nos dois lados, em um ponto. */
 export interface Gap {
@@ -66,14 +76,12 @@ export function equalityOf(
   left: readonly StepTerm[],
   right: readonly StepTerm[],
   { independent, dependent, rate }: Names,
-  { tMin, tMax, yMin, yMax }: FieldBounds,
+  h: Steps,
 ): Equality {
-  // Os passos da derivada numérica acompanham a escala do gráfico.
-  const h = { t: 1e-4 * (tMax - tMin), y: 1e-4 * (yMax - yMin), v: 1e-3 };
   const sides = [left, right].map((side) =>
     side.map(({ kind, expression, variable }) => ({
       kind,
-      isAlongY: variable === dependent,
+      along: variable === dependent ? ("y" as const) : variable === rate ? ("v" as const) : null,
       compiled: compileExpression(expression, independent, dependent, rate),
     })),
   );
@@ -89,36 +97,35 @@ export function equalityOf(
           },
         ];
   /** Variação de `g` por unidade de t, ao longo de uma solução que passa pelo ponto. */
-  const along = (g: RhsFunction, { t, y, v, a }: Point) => [
+  const variation = (g: RhsFunction, { t, y, v, dy, dv }: Point) => [
     ...derive(1, h.t, (d) => g(t + d, y, v)),
-    ...derive(v, h.y, (d) => g(t, y + d, v)),
-    ...derive(a, h.v, (d) => g(t, y, v + d)),
+    ...derive(dy, h.y, (d) => g(t, y + d, v)),
+    ...derive(dv, h.v, (d) => g(t, y, v + d)),
   ];
 
-  type Bound = { kind: StepTerm["kind"]; isAlongY: boolean; g: RhsFunction };
+  type Bound = { kind: StepTerm["kind"]; along: "y" | "v" | null; g: RhsFunction };
   const inside = ({ g }: Bound, { t, y, v }: Point) => g(t, y, v);
   const exactly = (value: number): Part[] => [{ value, noise: Math.abs(value) * ROUNDING }];
   function valueOf(term: Bound, point: Point): Part[] {
     if (term.kind !== "derivative") return exactly(inside(term, point));
     const { t, y, v } = point;
-    return term.isAlongY ? derive(1, h.y, (d) => term.g(t, y + d, v)) : along(term.g, point);
+    if (term.along === "y") return derive(1, h.y, (d) => term.g(t, y + d, v));
+    if (term.along === "v") return derive(1, h.v, (d) => term.g(t, y, v + d));
+    return variation(term.g, point);
   }
   function changeOf(term: Bound, point: Point): Part[] {
     if (isDerived) return valueOf(term, point);
-    if (term.kind === "value") return along(term.g, point);
+    if (term.kind === "value") return variation(term.g, point);
     // A integral varia como o que está dentro dela.
-    return exactly(inside(term, point) * (term.isAlongY ? point.v : 1));
+    const pace = term.along === "y" ? point.dy : term.along === "v" ? point.dv : 1;
+    return exactly(inside(term, point) * pace);
   }
 
   return {
     parameters: [...new Set(sides.flat().flatMap(({ compiled }) => compiled.parameters))],
     bind(constants) {
       const bound = sides.map((side) =>
-        side.map(({ kind, isAlongY, compiled }) => ({
-          kind,
-          isAlongY,
-          g: compiled.bind(constants),
-        })),
+        side.map(({ kind, along, compiled }) => ({ kind, along, g: compiled.bind(constants) })),
       );
       const measured = (parts: (term: Bound, point: Point) => Part[]) => (point: Point) => {
         const [one = [], two = []] = bound.map((side) =>

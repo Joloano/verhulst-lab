@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { ParsedEquation } from "../api/math";
-import { compileExpression } from "../engine/evaluator";
-import { integrateRk4 } from "../engine/integrators";
 import { coefficients, seriesSolution } from "../engine/pde";
-import { motionByRk4 } from "../engine/secondOrder";
 import { evaluateAttempt } from "../lab/attempt";
-import { PRESETS } from "../lab/presets";
+import { presetGroup, PRESETS } from "../lab/presets";
+import { simulate } from "../lab/simulation";
 import { latexToSvg } from "../math/latex";
 import { type Problem, problemParams, PROBLEMS, STAGES } from "./catalog";
 
@@ -15,12 +13,19 @@ const variables = /\\frac\{d(?:\^\{2\})?(\w)\}\{d(\w)/;
 /** Equação do modelo, como o servidor a devolve. */
 function modelOf(problem: Problem): ParsedEquation {
   const preset = PRESETS.find((p) => p.id === problem.presetId);
-  const [, y = "", t = ""] = variables.exec(preset?.latex ?? "") ?? [];
+  if (!preset) throw new Error("modelo inexistente");
+  const [[y, t] = ["", ""], [other] = [""]] = [
+    ...preset.latex.matchAll(new RegExp(variables, "g")),
+  ].map(([, name = "", variable = ""]) => [name, variable] as const);
+  const [rhs = "", second = ""] = preset.rhs.split("; ");
+  const kinds = { first: "ODE_1ST", second: "ODE_2ND", system: "SYSTEM" } as const;
+  const kind = kinds[presetGroup(preset)];
   return {
-    equation_type: preset?.latex.includes("^{2}") ? "ODE_2ND" : "ODE_1ST",
+    equation_type: kind,
     dependent_var: y,
     independent_var: t,
-    rhs_expression: preset?.rhs ?? "",
+    rhs_expression: rhs,
+    second: kind === "SYSTEM" ? { dependent_var: other, rhs_expression: second } : null,
     analytic_closed_form: null,
     isolated_latex: null,
     detected_parameters: [],
@@ -115,23 +120,31 @@ const SOLUTIONS = [
     latex: String.raw`x(t)=\frac{1}{3}\left(\cos t-\cos 2t\right)`,
     rhs: "1 / 3 * (cos(t) - cos(2 * t))",
   },
+  {
+    problem: "trail", title: EXACT,
+    latex: String.raw`y(x)=\frac{-x+\sqrt{16-3x^2}}{2}`,
+    rhs: "(-x + sqrt(16 - 3 * x^2)) / 2",
+  },
+  {
+    problem: "footbridge", title: EXACT,
+    latex: String.raw`x(t)=\operatorname{degrau}(t-1)\left(1-\cos(\pi(t-1))\right)-\operatorname{degrau}(t-2)\left(1-\cos(\pi(t-2))\right)`,
+    rhs: "step(t - 1) * (1 - cos(pi * (t - 1))) - step(t - 2) * (1 - cos(pi * (t - 2)))",
+  },
 ] as const;
 
 it.each(PROBLEMS.filter((p) => !p.field).map((problem) => [problem.id, problem] as const))(
   "o gabarito de %s confere com a solução numérica do modelo",
   (_, problem) => {
-    const { rhs_expression, independent_var, dependent_var, equation_type } = modelOf(problem);
     const { values, y0, v0 } = inputsOf(problem);
-    const f = compileExpression(
-      rhs_expression, independent_var, dependent_var, `${dependent_var}_dot`,
-    ).bind(values);
-    for (const { t: instant, y: expected } of problem.checks) {
+    for (const { t: instant, y: expected, second } of problem.checks) {
       const range = { dt: instant / 1000, tMax: instant };
-      const { y: path } = equation_type === "ODE_2ND"
-        ? motionByRk4({ f, y0, v0, ...range })
-        : integrateRk4({ f, y0, ...range });
-      const reached = path.at(-1) ?? NaN;
-      expect(Math.abs(reached - expected) / expected).toBeLessThan(0.01);
+      const result = simulate(modelOf(problem), { values, y0, v0, ...range });
+      if (!result.ok || result.data.kind === "explicit") throw new Error("modelo sem solução");
+      const { rk4 } = result.data;
+      const near = (reached = NaN, wanted: number) =>
+        expect(Math.abs((reached - wanted) / wanted)).toBeLessThan(0.01);
+      near(rk4.y.at(-1), expected);
+      if (second !== undefined) near("v" in rk4 ? rk4.v.at(-1) : undefined, second);
     }
   },
 );
@@ -153,9 +166,11 @@ describe("conferência das soluções do gabarito", () => {
   });
 
   it("cobre todo problema com solução em fórmula", () => {
-    // Pesca e pêndulo pedem uma análise, não uma fórmula; calor e corda não são conferidos.
+    // Pesca, pêndulo e sistemas pedem uma análise, não uma fórmula; calor e corda não são conferidos.
     const without = PROBLEMS.filter((p) => !SOLUTIONS.some((s) => s.problem === p.id));
-    expect(without.map(({ id }) => id)).toEqual(["fishing", "pendulum", "bar", "string"]);
+    expect(without.map(({ id }) => id)).toEqual([
+      "fishing", "pendulum", "adriatic", "flu", "bar", "string",
+    ]);
   });
 });
 
@@ -177,7 +192,7 @@ it("os gabaritos de calor e de corda conferem com a série", () => {
 
 it("todas as fórmulas são exibíveis, e toda etapa tem problemas", () => {
   for (const { statement, answer } of PROBLEMS) {
-    for (const [, latex = ""] of `${statement}\n${answer}`.matchAll(/\$([^$]+)\$/g)) {
+    for (const [, latex = ""] of `${statement}\n${answer}`.matchAll(/\$\$?([^$]+)\$\$?/g)) {
       expect(latexToSvg(latex), latex).not.toBeNull();
     }
   }

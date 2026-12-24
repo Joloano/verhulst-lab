@@ -144,5 +144,5 @@ it("simula o movimento de segunda ordem e o mostra no plano de fase", () => {
   expect(rows["Período"]).toMatch(/^t = 1,26/);
   expect(result.data.errors?.rk4?.max).toBeLessThan(1e-4);
   const figure = buildFigure(spring, result.data, { ...DEFAULT_SNAPSHOT, view: "phase", latex: "l" });
-  expect(figure.data.map((trace) => trace.name)).toEqual(["Direções", "Movimento (RK4)", "Início"]);
+  expect(figure.data.map((trace) => trace.name)).toEqual(["Direções", "Movimento (RK4)", "Sentido", "Início"]);
 });

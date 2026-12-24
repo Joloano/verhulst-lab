@@ -9,6 +9,7 @@ from app.core.errors import Invalid
 from app.services.math_parser import MathParseError
 from app.services.math_process import read_latex
 from app.services.ocr import EquationOCRProvider, MockOCRProvider
+from app.services.ocr.systems import as_system
 from app.services.uploads import validate_upload
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
@@ -41,6 +42,7 @@ async def read_equation(
         provider = MockOCRProvider(x_mock_latex, x_mock_confidence)
 
     result = await provider.extract_latex(file.data)
+    latex = as_system(result.latex)
     warnings: list[str] = []
     if provider.name == "mock" and settings.env != "test":
         warnings.append("Leitura simulada: configure OCR_PROVIDER para ler a imagem de verdade.")
@@ -48,12 +50,12 @@ async def read_equation(
         warnings.append("Leitura incerta. Confira a equação com a imagem.")
     parsed: ParsedMathOut | None = None
     try:
-        parsed = ParsedMathOut.model_validate(await read_latex(result.latex, user.id))
+        parsed = ParsedMathOut.model_validate(await read_latex(latex, user.id))
     except MathParseError as error:
         # O LaTeX volta mesmo assim: a pessoa corrige no campo editável.
         warnings.append(str(error))
     return OCROut(
-        raw_latex=result.latex,
+        raw_latex=latex,
         confidence=result.confidence,
         parsed_math=parsed,
         warnings=warnings,

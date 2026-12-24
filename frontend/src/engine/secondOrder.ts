@@ -1,11 +1,9 @@
 /** Equações `y'' = f(t, y, y')`, tratadas como um sistema de duas de primeira ordem. */
 import type { RhsFunction } from "./evaluator";
-import { DIVERGENCE_LIMIT, MAX_STEPS, type Trajectory } from "./integrators";
+import { pairByEuler, pairByRk4, type PairProblem, type PairTrajectory } from "./system";
 
-export interface Motion extends Trajectory {
-  /** Velocidade, `y'`, nos mesmos instantes. */
-  v: number[];
-}
+/** Posição e velocidade ao longo do tempo. */
+export type Motion = PairTrajectory;
 
 export interface MotionProblem {
   f: RhsFunction;
@@ -15,47 +13,13 @@ export interface MotionProblem {
   tMax: number;
 }
 
-type State = readonly [y: number, v: number];
-type Step = (f: RhsFunction, t: number, state: State, dt: number) => State;
+/** A velocidade é a segunda função do sistema: `y' = v` e `v' = f(t, y, v)`. */
+const asPair = ({ f, y0, v0, dt, tMax }: MotionProblem): PairProblem => ({
+  f: (_t, _y, v = 0) => v, g: f, start: [y0, v0], dt, tMax,
+});
 
-const eulerStep: Step = (f, t, [y, v], dt) => [y + dt * v, v + dt * f(t, y, v)];
-
-const rk4Step: Step = (f, t, [y, v], dt) => {
-  const half = dt / 2;
-  const a1 = f(t, y, v);
-  const v2 = v + half * a1;
-  const a2 = f(t + half, y + half * v, v2);
-  const v3 = v + half * a2;
-  const a3 = f(t + half, y + half * v2, v3);
-  const v4 = v + dt * a3;
-  const a4 = f(t + dt, y + dt * v3, v4);
-  return [
-    y + (dt / 6) * (v + 2 * v2 + 2 * v3 + v4),
-    v + (dt / 6) * (a1 + 2 * a2 + 2 * a3 + a4),
-  ];
-};
-
-function integrate(step: Step, { f, y0, v0, dt, tMax }: MotionProblem): Motion {
-  if (!(dt > 0) || !(tMax > 0)) throw new RangeError("dt e o intervalo devem ser positivos");
-  const steps = Math.floor(tMax / dt + 1e-9);
-  if (steps > MAX_STEPS) throw new RangeError(`O passo dt exige mais de ${MAX_STEPS} iterações`);
-  const motion: Motion = { t: [0], y: [y0], v: [v0], status: "OK" };
-  let state: State = [y0, v0];
-  for (let i = 0; i < steps; i += 1) {
-    state = step(f, i * dt, state, dt);
-    if (!state.every((value) => Number.isFinite(value) && Math.abs(value) <= DIVERGENCE_LIMIT)) {
-      motion.status = "DIVERGED";
-      break;
-    }
-    motion.t.push((i + 1) * dt);
-    motion.y.push(state[0]);
-    motion.v.push(state[1]);
-  }
-  return motion;
-}
-
-export const motionByEuler = (problem: MotionProblem) => integrate(eulerStep, problem);
-export const motionByRk4 = (problem: MotionProblem) => integrate(rk4Step, problem);
+export const motionByEuler = (problem: MotionProblem): Motion => pairByEuler(asPair(problem));
+export const motionByRk4 = (problem: MotionProblem): Motion => pairByRk4(asPair(problem));
 
 export type Regime = "undamped" | "under" | "critical" | "over" | "unstable";
 

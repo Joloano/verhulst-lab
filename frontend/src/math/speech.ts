@@ -70,6 +70,7 @@ const FUNCTIONS: Readonly<Record<string, string>> = {
   cosh: "cosseno hiperbólico",
   tanh: "tangente hiperbólica",
   tgh: "tangente hiperbólica",
+  degrau: "degrau",
   ln: "logaritmo natural",
   log: "logaritmo",
   exp: "exponencial",

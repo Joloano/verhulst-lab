@@ -7,6 +7,8 @@ export interface Verdict {
   detail: string;
   /** Curva da solução escrita, para comparar no gráfico. */
   curve: Trajectory | null;
+  /** Em um sistema, se a conta descreve a solução: raramente há fórmula para cada função. */
+  isOrbit?: boolean;
 }
 
 /** Diferença relativa que nem se comenta. */
@@ -37,7 +39,7 @@ export function inChain(verdicts: readonly Verdict[]): Verdict {
   }
   return (
     verdicts.find((found) => found.curve) ?? {
-      ...first,
+      ...(verdicts.find((found) => found.isOrbit) ?? first),
       title: "As igualdades conferem",
       detail: verdicts.at(-1)?.detail ?? "",
     }

@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from app.services.math_parser import MathParseError, ParsedEquation, parse_equation
-from app.services.step_parser import Relation, parse_step
+from app.services.step_parser import Relation, Subject, parse_step
 
 from .conftest import Register
 
@@ -22,13 +22,20 @@ SHOWN = ("equation_type", "dependent_var", "independent_var", "rhs_expression")
 
 
 def shown(equation: ParsedEquation) -> dict[str, Any]:
-    return {name: getattr(equation, name) for name in SHOWN}
+    second = {"second": asdict(equation.second)} if equation.second else {}
+    return {name: getattr(equation, name) for name in SHOWN} | second
 
 
 def read(latex: str, equation: ParsedEquation) -> list[dict[str, Any]] | str:
-    order = 2 if equation.equation_type == "ODE_2ND" else 1
+    subject = Subject(
+        equation.dependent_var,
+        equation.independent_var,
+        2 if equation.equation_type == "ODE_2ND" else 1,
+        equation.second.dependent_var if equation.second else None,
+        any(parameter.name == "d" for parameter in equation.detected_parameters),
+    )
     try:
-        step = parse_step(latex, equation.dependent_var, equation.independent_var, order)
+        step = parse_step(latex, subject)
     except MathParseError as error:
         return str(error)
     return [
@@ -57,7 +64,7 @@ def test_the_table_has_the_models_the_interface_uses() -> None:
 
 
 def terms(latex: str, *, dependent: str = "P", order: Any = 1) -> tuple[list[str], list[str]]:
-    (found,) = parse_step(latex, dependent, "t", order)
+    (found,) = parse_step(latex, Subject(dependent, "t", order))
     assert isinstance(found, Relation)
     left, right = (
         [f"{term.kind} {term.expression} d{term.variable}" for term in side]
@@ -130,7 +137,7 @@ def test_commands_are_not_taken_for_variables(latex: str, dependent: str) -> Non
 )
 def test_explains_what_it_does_not_read(latex: str, message: str) -> None:
     with pytest.raises(MathParseError) as caught:
-        parse_step(latex, "P", "t", 1)
+        parse_step(latex, Subject("P", "t"))
     assert message in str(caught.value)
 
 
@@ -149,6 +156,15 @@ async def test_the_route_reads_each_equality_of_a_chain(register: Register) -> N
     assert "em relação a quê" in refused.json()["detail"]
     strange = await ana.post("/math/step", json={"latex": "P=1", **about, "dependent": ".*"})
     assert strange.status_code == 422
+
+
+async def test_the_route_knows_both_functions_and_the_constant_d(register: Register) -> None:
+    ana = await register("Ana", "STUDENT")
+    system = {"dependent": "x", "second": "y", "independent": "t", "order": 1, "has_d": True}
+    reply = await ana.post("/math/step", json={"latex": r"\frac{dy}{dx}=dx-y", **system})
+    (step,) = reply.json()
+    (left,), (right,) = step["relation"]["left"], step["relation"]["right"]
+    assert (left["expression"], right["expression"]) == ("y_dot / x_dot", "d * x - y")
 
 
 def rewrite() -> None:

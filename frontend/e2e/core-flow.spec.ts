@@ -328,6 +328,53 @@ test("contas digitadas no teclado chegam formatadas à turma", async () => {
   await expect(show).toHaveCount(0);
 });
 
+test("aluno estuda um sistema, do aviso da letra fixa ao plano de fase", async () => {
+  await student.getByRole("tab", { name: "Estúdio" }).click();
+  const equation = student.locator('math-field[aria-label="Equação"]');
+  await equation.click();
+  await expectTyping(equation);
+  await student.keyboard.press("Control+a");
+  await typeMath(student, equation, "dx/dt", "ArrowRight", "=ax-bxy");
+  // Só com a primeira, y seria um número fixo, e o gráfico não teria predadores.
+  await expect(student.getByText(/^y foi lida como um número fixo/)).toBeVisible();
+  await expectAccessible(student);
+  await student.getByRole("button", { name: "Escrever a equação de y" }).click();
+  const second = student.locator('math-field[aria-label="Segunda equação"]');
+  await typeMath(student, second, "-cy+kxy");
+  await expect(student.getByRole("slider", { name: "y0" })).toBeVisible();
+  await expect(student.getByRole("tab", { name: "Evolução x(t) e y(t)" })).toBeVisible();
+
+  await student.getByRole("tab", { name: "Plano de Fase" }).click();
+  const rest = /Equilíbrios no gráfico \(x, y\) = \(0; 0\), sela; \(x, y\) = \(1; 0,3\), centro/;
+  await expect(student.getByRole("row", { name: rest })).toBeVisible();
+  await expect(student.locator(".annotation-text").filter({ hasText: "centro" })).toBeVisible();
+  // Durante o arraste, o desenho leve; ao soltar, o definitivo, com o equilíbrio no novo lugar.
+  await student.getByRole("slider", { name: "c", exact: true }).fill("0.5");
+  await expect(student.getByRole("row", { name: /\(0,5; 0,3\), centro/ })).toBeVisible();
+
+  await student.getByRole("button", { name: "Digitar conta" }).click();
+  const step = student.locator('math-field[aria-label="Passo 1, conta"]');
+  await typeMath(student, step, "a ln y-by+c ln x-kx=C");
+  await student.getByRole("button", { name: "Conferir passo 1" }).click();
+  await expect(student.getByText("Passo 1: Confere", { exact: true })).toBeVisible();
+  await expect(student.getByRole("tab", { name: "Plano de Fase" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expectAccessible(student);
+
+  await student.getByRole("button", { name: "Publicar no mural" }).click();
+  const dialog = student.getByRole("dialog");
+  await dialog.getByLabel("Título").fill("Presas e predadores");
+  await dialog.getByRole("button", { name: "Publicar", exact: true }).click();
+  await professor.reload();
+  await professor.getByRole("tab", { name: "Mural" }).click();
+  await professor.getByRole("button", { name: /Presas e predadores/ }).click();
+  await professor.getByRole("button", { name: "Abrir no Estúdio" }).click();
+  await expect(professor.getByRole("slider", { name: "c", exact: true })).toHaveValue("0.5");
+  await expect(professor.getByRole("row", { name: /\(0,5; 0,3\), centro/ })).toBeVisible();
+});
+
 test("professor cadastra um aluno, que entra com a matrícula e troca a senha", async ({
   browser,
 }) => {

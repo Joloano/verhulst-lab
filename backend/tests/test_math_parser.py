@@ -394,6 +394,94 @@ def test_isolating_the_second_derivative_does_not_change_the_motion(
         assert _evaluate(first, **values) == pytest.approx(_evaluate(second, **values))
 
 
+def system(first: str, second: str) -> str:
+    return rf"\begin{{cases}}{first}\\{second}\end{{cases}}"
+
+
+@pytest.mark.parametrize(
+    ("latex", "expressions", "parameters"),
+    [
+        (
+            system(r"\frac{dx}{dt}=ax-bxy", r"\frac{dy}{dt}=-cy+dxy"),
+            "a * x - b * x * y; -c * y + d * x * y",
+            ["a", "b", "c", "d"],
+        ),
+        (system("x'(t)=ay(t)", "y'(t)=-x(t)"), "a * y; -x", ["a"]),
+        (f"$${system("x'=y", "y'=-x")}$$", "y; -x", []),
+        (r"\begin{cases} x'=y \\[4pt] y'=x+t \end{cases}", "y; x + t", []),
+        (
+            system(r"\frac{dS}{dt}=-\beta SI", r"\frac{dI}{dt}=\beta SI-\gamma I"),
+            "-beta * S * I; beta * S * I - gamma * I",
+            ["beta", "gamma"],
+        ),
+    ],
+)
+def test_reads_a_system_of_two_equations(
+    latex: str, expressions: str, parameters: list[str]
+) -> None:
+    parsed = parse_equation(latex)
+    assert (parsed.equation_type, parsed.independent_var) == ("SYSTEM", "t")
+    assert parsed.expressions == expressions
+    assert sorted(p.name for p in parsed.detected_parameters) == parameters
+    assert parsed.isolated_latex is None
+
+
+def test_isolates_each_derivative_of_a_system() -> None:
+    parsed = parse_equation(system("2x'+x=y", "y'=-x"))
+    assert parsed.expressions == "(y - x) / 2; -x"
+    assert parsed.isolated_latex == system(r"x' = \frac{y - x}{2}", "y'=-x")
+    assert parsed.second is not None
+    assert (parsed.dependent_var, parsed.second.dependent_var) == ("x", "y")
+
+
+@pytest.mark.parametrize(
+    ("latex", "message"),
+    [
+        (system("x'=y", " "), "Falta escrever a equação 2 do sistema."),
+        (system("", "y'=x"), "Falta escrever a equação 1 do sistema."),
+        (system("x'=y", "x'=-x"), "As duas equações são sobre x"),
+        (system("x'=y", "y''=-x"), "Na equação 2 do sistema, use uma primeira derivada"),
+        (system("x=y", "y'=-x"), "Na equação 1 do sistema, use uma primeira derivada"),
+        (system("x'+y'=1", "y'=x"), "Na equação 1 do sistema, deixe a derivada de uma função só"),
+        (system(r"\frac{dx}{dt}=y", r"\frac{dy}{ds}=x"), "em relação à mesma variável"),
+        (r"\begin{cases}x'=y\end{cases}", "Um sistema tem duas equações"),
+        (r"\begin{cases}x'=y\\y'=x\\z'=1\end{cases}", "Um sistema tem duas equações"),
+        (system("x'=1/0", "y'=x"), "zero"),
+        (system("x'=" + "x+" * 300 + "1", "y'=x"), "limite de 500 caracteres"),
+    ],
+)
+def test_explains_what_is_wrong_in_a_system(latex: str, message: str) -> None:
+    with pytest.raises(MathParseError) as caught:
+        parse_equation(latex)
+    assert message in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        r"i'=6\operatorname{degrau}(t-2)-2i",
+        r"i'=6\,\mathcal{U}(t-2)-2i",
+        r"i'=6\operatorname{H}(t-2)-2i",
+        "i'=6degrau(t-2)-2i",
+    ],
+)
+def test_reads_a_unit_step(written: str) -> None:
+    parsed = parse_equation(written)
+    assert parsed.rhs_expression == "6 * step(t - 2) - 2 * i"
+    assert parsed.analytic_closed_form is None
+    # Uma letra H ou U comum continua sendo um parâmetro.
+    assert parse_equation("i'=H(t-2)").rhs_expression == "H * (t - 2)"
+
+
+def test_shows_a_step_by_its_name_when_isolating() -> None:
+    assert parse_equation(r"2i'+i=\operatorname{degrau}(t-2)").isolated_latex == (
+        r"i' = \frac{\operatorname{degrau}\left(t - 2\right) - i}{2}"
+    )
+    parsed = parse_equation(r"2(i'+i)=\operatorname{degrau}(t-2)")
+    assert parsed.rhs_expression == "-i + step(t - 2)/2"
+    assert r"\operatorname{degrau}\left(t - 2\right)" in str(parsed.isolated_latex)
+
+
 @pytest.mark.parametrize(
     ("file", "minimum"),
     [
@@ -408,7 +496,7 @@ def test_interface_formulas_match_what_the_parser_returns(file: str, minimum: in
     formulas = re.findall(r'latex: String\.raw`(.+?)`,\s+rhs: "(.+?)"', source)
     assert len(formulas) >= minimum
     for latex, rhs in formulas:
-        assert parse_equation(latex).rhs_expression == rhs
+        assert parse_equation(latex).expressions == rhs
 
 
 MALICIOUS = [

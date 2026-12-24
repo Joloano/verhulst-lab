@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Figure } from "./figure";
 import { drawPreview, ticks } from "./preview";
@@ -23,17 +23,71 @@ const area = {
   margin: { left: 60, right: 20, top: 36, bottom: 48 },
 } as const;
 
-it("converte os dados para a posição na tela e interrompe a linha nas lacunas", () => {
+/** Tudo o que se pediu ao canvas, na ordem. */
+function record(drawn: Figure) {
   const calls: [string, ...unknown[]][] = [];
   const context = new Proxy({} as Record<string, unknown>, {
-    get: (_, name: string) => (...args: unknown[]) => calls.push([name, ...args]),
+    get: (_, name: string) => (...args: unknown[]) => {
+      calls.push([name, ...args]);
+      return { width: 30 };
+    },
     set: () => true,
   });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
-  expect(drawPreview(document.createElement("canvas"), figure, area)).toBe(true);
+  expect(drawPreview(document.createElement("canvas"), drawn, area)).toBe(true);
+  return calls;
+}
+
+it("converte os dados para a posição na tela e interrompe a linha nas lacunas", () => {
+  const calls = record(figure);
   const curve = calls.slice(calls.findIndex(([name]) => name === "clip"));
   const moves = curve.filter(([name]) => name === "moveTo" || name === "lineTo");
   expect(moves).toEqual([["moveTo", 60, 136], ["lineTo", 110, 86], ["moveTo", 160, 36]]);
+});
+
+describe("plano de fase", () => {
+  const mark = (x: number, y: number) => ({
+    mode: "markers", x: [x], y: [y], cliponaxis: false,
+    marker: { symbol: "circle", size: 10, color: "blue" },
+  });
+  const note = (x: number, text: string, xanchor = "left") => ({
+    x, y: 50, text, xanchor, xshift: xanchor === "left" ? 8 : -8, yshift: 4, bgcolor: "white",
+  });
+
+  it("vira a seta para onde a curva vai e só desenha a ponta", () => {
+    const arrow = {
+      mode: "markers", x: [5, 5, null], y: [20, 50, null],
+      marker: { symbol: "arrow", size: [0, 16, 0], color: "blue", line: { width: 0 } },
+    };
+    const calls = record({ data: [arrow], layout: {} } as unknown as Figure);
+    const drawing = calls.slice(calls.findIndex(([name]) => name === "clip"));
+    const path = drawing.filter(([name]) => name === "moveTo" || name === "lineTo");
+    // Subindo, a ponta fica no ponto, e a base, abaixo dela.
+    expect(path).toHaveLength(3);
+    expect(path[0]).toEqual(["moveTo", 110, 86]);
+    for (const [, , y] of path.slice(1)) expect(y).toBeCloseTo(86 + 15.2);
+    expect(drawing.some(([name]) => name === "stroke")).toBe(false);
+  });
+
+  it("deixa sair dos eixos um ponto na borda, e esconde o que está fora da vista", () => {
+    const layout = { annotations: [note(0, "sela"), note(30, "longe"), note(10, "início", "right")] };
+    const calls = record({ data: [mark(0, 0), mark(30, 50)], layout } as unknown as Figure);
+    const after = calls.slice(calls.findIndex(([name]) => name === "restore"));
+    expect(after.filter(([name]) => name === "arc").map(([, x, y]) => [x, y])).toEqual([[60, 136]]);
+    expect(after.filter(([name]) => name === "fillText")).toEqual([
+      ["fillText", "sela", 69, 81],
+      ["fillText", "início", 151, 81],
+    ]);
+  });
+
+  it("desenha o pontilhado de Euler", () => {
+    const line = { color: "red", width: 1.5, dash: "dot" };
+    const calls = record({ data: [{ mode: "lines", x: [0, 1], y: [0, 1], line }], layout: {} } as unknown as Figure);
+    expect(calls.filter(([name]) => name === "setLineDash")).toEqual([
+      ["setLineDash", [3, 3]],
+      ["setLineDash", []],
+    ]);
+  });
 });
 
 it("sem canvas, deixa o desenho para o Plotly", () => {

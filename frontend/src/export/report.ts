@@ -27,6 +27,7 @@ export function buildReport(
   if (equation.equation_type !== "EXPLICIT_FN") {
     parameters.push([`${equation.dependent_var}0`, snapshot.y0]);
     if (equation.equation_type === "ODE_2ND") parameters.push(["v0", snapshot.v0]);
+    if (equation.second) parameters.push([`${equation.second.dependent_var}0`, snapshot.v0]);
     parameters.push(["dt", snapshot.dt]);
   }
   parameters.push(["t_max", snapshot.tMax]);

@@ -23,7 +23,10 @@ export interface MathFieldProps {
 const UNWANTED = new Set(["gt", "lt", "dx", "dy", "dt"]);
 /** Funções com o nome usado no Brasil. Sem isto, `sen u` seria um produto de letras. */
 const BRAZILIAN = Object.fromEntries(
-  ["sen", "arcsen", "senh", "tgh", "cossec"].map((name) => [name, `\\operatorname{${name}}`]),
+  ["sen", "arcsen", "senh", "tgh", "cossec", "degrau"].map((name) => [
+    name,
+    `\\operatorname{${name}}`,
+  ]),
 );
 /** O atalho do editor abriria os limites, e o resto da conta entraria neles. */
 const INDEFINITE = { int: String.raw`\int` };

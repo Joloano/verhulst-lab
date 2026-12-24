@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
-import { type ParsedEquality, parseStep, type StepModel } from "../api/math";
+import { hasD, type ParsedEquality, parseStep, type StepModel } from "../api/math";
 import type { Trajectory } from "../engine/integrators";
 import type { Verdict } from "../lab/verdict";
 import { cleanLatex, type Step } from "./steps";
@@ -61,7 +61,15 @@ export function useStepCheck(
   model: StepModel | null,
   judge: (read: ReadStep) => Verdict,
 ): StepCheck {
-  const subject = model && [model.equation_type, model.dependent_var, model.independent_var].join();
+  const subject =
+    model &&
+    [
+      model.equation_type,
+      model.dependent_var,
+      model.independent_var,
+      model.second?.dependent_var,
+      hasD(model),
+    ].join();
   const [entries, setEntries] = useState(NOTHING);
   const [focus, setFocus] = useState<number | null>(null);
   const [readFor, setReadFor] = useState(subject);

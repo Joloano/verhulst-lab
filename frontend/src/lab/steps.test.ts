@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ParsedEquality, ParsedEquation, StepTerm } from "../api/math";
 import { evaluateAttempt } from "./attempt";
-import { simulate } from "./simulation";
+import { regionOf, simulate } from "./simulation";
 import table from "./steps.fixture.json";
 
 /** O que o servidor devolve; o teste do parser, no backend, confere que é isto mesmo. */
@@ -22,6 +22,7 @@ interface Group {
   equation: Shown;
   values: Record<string, number>;
   y0: number;
+  v0?: number;
   tMax: number;
   steps: {
     latex: string;
@@ -31,16 +32,17 @@ interface Group {
   }[];
 }
 const groups = table as unknown as Group[];
+const { raw } = String;
 
 function judge(
-  { equation, values, y0, tMax }: Omit<Group, "steps" | "model">,
+  { equation, values, y0, v0 = 0, tMax }: Omit<Group, "steps" | "model">,
   written: ParsedEquality[],
 ) {
   const model = full(equation);
-  const inputs = { values, y0, v0: 0, dt: tMax / 200, tMax };
+  const inputs = { values, y0, v0, dt: tMax / 200, tMax };
   const result = simulate(model, inputs);
-  if (!result.ok) throw new Error(result.error);
-  return evaluateAttempt(model, written, inputs, result.data.bounds);
+  if (!result.ok || result.data.kind === "explicit") throw new Error("simulação falhou");
+  return evaluateAttempt(model, written, inputs, ...regionOf(result.data));
 }
 
 describe.each(groups)("passos de $model", ({ steps, ...problem }) => {
@@ -138,6 +140,27 @@ describe("explicações", () => {
     ]);
     expect(stuck.detail).toContain("N muda com t: separe as variáveis antes de integrar.");
   });
+});
+
+it("em um sistema, só a relação entre as funções conta como solução", () => {
+  const system = groups.find(({ model }) => model.includes("kxy"));
+  if (!system) throw new Error("sistema fora da tabela");
+  const isOrbit = (latex: string) => {
+    const step = system.steps.find((other) => other.latex === latex);
+    if (!step || typeof step.read === "string") throw new Error("passo fora da tabela");
+    const found = judge(
+      system,
+      step.read.map(({ relation = null }) => ({ equation: null, relation })),
+    );
+    expect(found.status).toBe("correct");
+    return found.isOrbit ?? false;
+  };
+  expect(isOrbit(raw`a\ln y-by=kx-c\ln x+C`)).toBe(true);
+  expect(isOrbit(raw`a\ln y-by+c\ln x-kx=a\ln y_0-by_0+c\ln x_0-kx_0`)).toBe(true);
+  // Outra forma da equação, e não o que se obtém ao resolvê-la.
+  expect(isOrbit(raw`\frac{d}{dt}\left(\ln x\right)=a-by`)).toBe(false);
+  expect(isOrbit(raw`\frac{dx}{dt}=x(a-by)`)).toBe(false);
+  expect(isOrbit(raw`x(a-by)=0`)).toBe(false);
 });
 
 describe("escalas", () => {

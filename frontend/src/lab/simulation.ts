@@ -1,4 +1,4 @@
-import { type ParsedEquation, rateName } from "../api/math";
+import { expressionsOf, type ParsedEquation, rateName } from "../api/math";
 import { directionField, type FieldBounds, type FieldSegment } from "../engine/directionField";
 import { compileExpression, ExpressionError, type RhsFunction } from "../engine/evaluator";
 import {
@@ -18,6 +18,13 @@ import {
   solveLinear,
 } from "../engine/secondOrder";
 import { analyzePhase, constantSolutions, type PhasePortrait } from "../engine/phase";
+import {
+  pairByEuler,
+  pairByRk4,
+  type PairTrajectory,
+  type PlaneEquilibrium,
+  planeEquilibria,
+} from "../engine/system";
 import type { LabSnapshot } from "./snapshot";
 
 export interface OdeSimulation {
@@ -59,10 +66,35 @@ export interface MotionSimulation {
   flow: FieldSegment[];
 }
 
-export type Simulation = OdeSimulation | MotionSimulation | ExplicitSimulation;
+/** Duas funções acopladas: as curvas no tempo e a órbita no plano de fase. */
+export interface SystemSimulation {
+  kind: "system";
+  rk4: PairTrajectory;
+  euler: PairTrajectory;
+  /** Distância entre Euler e RK4, na primeira e na segunda função. */
+  gap: [ErrorMetrics | null, ErrorMetrics | null];
+  bounds: FieldBounds;
+  /** Faixas das duas funções, no plano de fase. */
+  spans: [Span, Span];
+  flow: FieldSegment[];
+  /** `null` se o sistema depende do tempo. */
+  equilibria: PlaneEquilibrium[] | null;
+  /** Como `x' = ax + by`: o que acontece em volta da origem decide tudo. */
+  isLinear: boolean;
+}
+
+export type Simulation = OdeSimulation | MotionSimulation | SystemSimulation | ExplicitSimulation;
+
+/** Onde conferir uma conta: a faixa da função e, em um sistema, também a da segunda. */
+export function regionOf(sim: Exclude<Simulation, ExplicitSimulation>): [FieldBounds, Span?] {
+  if (sim.kind !== "system") return [sim.bounds];
+  const [[yMin, yMax], span] = sim.spans;
+  return [{ ...sim.bounds, yMin, yMax }, span];
+}
 export type SimulationResult = { ok: true; data: Simulation } | { ok: false; error: string };
 
 type Inputs = Pick<LabSnapshot, "values" | "y0" | "dt" | "tMax"> & { v0?: number };
+type Span = [number, number];
 
 /** Pontos da curva analítica, independentes do `dt` numérico. */
 const ANALYTIC_POINTS = CHECKED_STEPS;
@@ -88,7 +120,18 @@ function verticalBounds(
 }
 
 const isAutonomous = (equation: ParsedEquation) =>
-  !new RegExp(`\\b${equation.independent_var}\\b`).test(equation.rhs_expression);
+  !new RegExp(`\\b${equation.independent_var}\\b`).test(expressionsOf(equation));
+
+/**
+ * Se `f` muda com t para os valores atuais: uma força de amplitude zero não conta.
+ * Um degrau conta sempre, porque pode ligar e desligar entre dois instantes da amostra.
+ */
+const dependsOnTime = (equation: ParsedEquation, f: RhsFunction, tMax: number) =>
+  !isAutonomous(equation) &&
+  (/\bstep\b/.test(expressionsOf(equation)) ||
+    Array.from({ length: 40 }, (_, i) => ((i + 1) * tMax) / 40.3).some(
+      (t) => f(t, 1, 1) !== f(0, 1, 1),
+    ));
 
 /** Solução exata, só enquanto vale para o valor inicial escolhido; depois disso, `NaN`. */
 function analyticSolution(
@@ -124,14 +167,14 @@ function runMotion(equation: ParsedEquation, inputs: Inputs): MotionSimulation {
   const problem = { f, y0, v0, dt, tMax };
   const rk4 = motionByRk4(problem);
   const euler = motionByEuler(problem);
-  const linear = solveLinear(f, y0, v0);
+  const isForced = dependsOnTime(equation, f, tMax);
+  const linear = isForced ? null : solveLinear(f, y0, v0);
   const analytic =
     linear && sampleFunction(linear.solution, { dt: tMax / ANALYTIC_POINTS, tMax });
   // O Euler costuma explodir em oscilações: ele não define a escala.
   const [yMin, yMax] = spread([...rk4.y, ...(analytic?.y ?? [])], y0);
   const speeds = spread(rk4.v, v0);
   const bounds = { tMin: 0, tMax, yMin, yMax };
-  const dependsOnTime = [0.3, 1.7, 4.1].some((time) => f(time, 1, 1) !== f(0, 1, 1));
   let index = 0;
   return {
     kind: "motion",
@@ -146,15 +189,16 @@ function runMotion(equation: ParsedEquation, inputs: Inputs): MotionSimulation {
     gap: errorMetrics(euler, () => rk4.y[index++] ?? NaN),
     bounds,
     speeds,
-    flow: dependsOnTime ? [] : phaseFlow(f, [yMin, yMax], speeds),
+    flow: isForced ? [] : phaseFlow((_t, _y, v = 0) => v, f, [yMin, yMax], speeds),
   };
 }
 
-/** Setas do plano de fase: para onde vai cada par de posição e velocidade. */
+/** Setas do plano de fase: para onde vai cada par de valores. */
 function phaseFlow(
-  f: ReturnType<ReturnType<typeof compileExpression>["bind"]>,
-  [yMin, yMax]: [number, number],
-  [vMin, vMax]: [number, number],
+  f: RhsFunction,
+  g: RhsFunction,
+  [yMin, yMax]: Span,
+  [vMin, vMax]: Span,
 ): FieldSegment[] {
   const columns = 18;
   const rows = 14;
@@ -164,7 +208,7 @@ function phaseFlow(
     for (let j = 0; j < rows; j += 1) {
       const y = yMin + (i + 0.5) * width;
       const v = vMin + (j + 0.5) * height;
-      const [dy, dv] = [v / width, f(0, y, v) / height];
+      const [dy, dv] = [f(0, y, v) / width, g(0, y, v) / height];
       const size = Math.hypot(dy, dv);
       if (!(size > 0) || !Number.isFinite(size)) continue;
       const reach = 0.36 / size;
@@ -174,8 +218,70 @@ function phaseFlow(
   return segments;
 }
 
+/** Se a taxa é da forma ax + by, com a e b fixos. */
+const isLinearIn = (f: RhsFunction) => {
+  const [a, b] = [f(0, 1, 0), f(0, 0, 1)];
+  const probes = [[0, 0], [2, -3], [-1.7, 0.6], [13, 7]] as const;
+  return probes.every(
+    ([x, y]) => Math.abs(f(0, x, y) - (a * x + b * y)) <= 1e-9 * (Math.abs(a) + Math.abs(b)) * 13,
+  );
+};
+
+/** Faixa do plano de fase. Uma função que não fica negativa mostra o eixo, onde ela se anula. */
+function planeSpan(values: number[], start: number): Span {
+  const [low, high] = spread(values, start);
+  return values.every((value) => value >= 0) ? [0, high] : [low, high];
+}
+
+function runSystem(
+  equation: ParsedEquation,
+  second: NonNullable<ParsedEquation["second"]>,
+  inputs: Inputs,
+): SystemSimulation {
+  const { values, y0, v0 = 0, dt, tMax } = inputs;
+  const { independent_var: t, dependent_var: x, rhs_expression } = equation;
+  const { dependent_var: y } = second;
+  const f = compileExpression(rhs_expression, t, x, y).bind(values);
+  const g = compileExpression(second.rhs_expression, t, x, y).bind(values);
+  const problem = { f, g, start: [y0, v0], dt, tMax } as const;
+  const rk4 = pairByRk4(problem);
+  const euler = pairByEuler(problem);
+  const isFixed = ![f, g].some((rate) => dependsOnTime(equation, rate, tMax));
+  const isLinear = isFixed && isLinearIn(f) && isLinearIn(g);
+  // Uma órbita que foge não pode esconder o começo dela nem os equilíbrios.
+  const limit = rk4.status === "OK" ? Infinity : 5 * Math.max(Math.abs(y0), Math.abs(v0), 1);
+  const [xs, ys] = [rk4.y, rk4.v].map((path) => path.filter((value) => Math.abs(value) <= limit));
+  const [yMin, yMax] = planeSpan([...(xs ?? []), ...(ys ?? [])], y0);
+  const spanOf = (path: number[] = [], start: number): Span => {
+    if (!isLinear) return planeSpan(path, start);
+    // Em volta da origem, veem-se a sela, o nó, o foco ou o centro por inteiro.
+    const reach = 1.1 * path.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
+    return reach > 0 ? [-reach, reach] : [-1, 1];
+  };
+  const spans: [Span, Span] = [spanOf(xs, y0), spanOf(ys, v0)];
+  const gapOf = (key: "y" | "v") => {
+    let index = 0;
+    const numeric = { ...euler, y: euler[key] };
+    return errorMetrics(numeric, () => rk4[key][index++] ?? NaN);
+  };
+  return {
+    kind: "system",
+    rk4,
+    euler,
+    gap: [gapOf("y"), gapOf("v")],
+    bounds: { tMin: 0, tMax, yMin, yMax },
+    spans,
+    flow: isFixed ? phaseFlow(f, g, ...spans) : [],
+    equilibria: isFixed
+      ? planeEquilibria((a, b) => f(0, a, b), (a, b) => g(0, a, b), ...spans)
+      : null,
+    isLinear,
+  };
+}
+
 function run(equation: ParsedEquation, inputs: Inputs): Simulation {
   if (equation.equation_type === "ODE_2ND") return runMotion(equation, inputs);
+  if (equation.second) return runSystem(equation, equation.second, inputs);
   const { values, y0, dt, tMax } = inputs;
   const f = compileExpression(
     equation.rhs_expression,

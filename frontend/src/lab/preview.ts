@@ -23,17 +23,33 @@ interface Trace {
   y: (number | null)[];
   text?: string[];
   textposition?: string;
+  /** Falso para um ponto que pode ficar em cima dos eixos. */
+  cliponaxis?: boolean;
   line?: { color: string; width: number; dash?: string };
   marker?: {
     symbol?: string | string[];
-    size: number;
+    size: number | number[];
     color?: string;
-    line?: { color: string; width: number };
+    line?: { color?: string; width: number };
   };
 }
 
+/** Um nome ao lado de um ponto, com fundo. */
+interface Note {
+  x: number;
+  y: number;
+  text: string;
+  xanchor: "left" | "right";
+  xshift: number;
+  yshift: number;
+  bgcolor: string;
+}
+
+/** Traços e intervalos como os do Plotly, em função da largura da linha. */
+const DASHES: Readonly<Record<string, number>> = { dash: 3, dot: 1 };
+
 /** Faixas dos títulos dos eixos: não mudam no arraste e continuam vindo do Plotly. */
-const TITLE = { left: 22, bottom: 22 };
+const TITLE = { left: 24, bottom: 22 };
 
 /** Mesma regra do Plotly: passos de 1, 2 ou 5 vezes uma potência de dez. */
 export function ticks([low, high]: Range, length: number, spacing: number): number[] {
@@ -55,11 +71,21 @@ function drawMarker(
   symbol: string,
   px: number,
   py: number,
-  { size, color, line }: NonNullable<Trace["marker"]>,
+  size: number,
+  { color, line }: NonNullable<Trace["marker"]>,
+  /** Para onde vai a curva ali, em radianos; só uma seta usa. */
+  heading: number,
 ) {
   const r = size / 2;
   ctx.beginPath();
-  if (symbol.startsWith("circle")) {
+  if (symbol === "arrow") {
+    const [back, side] = [1.9 * r, 0.62 * r];
+    const [cos, sin] = [Math.cos(heading), Math.sin(heading)];
+    ctx.moveTo(px, py);
+    ctx.lineTo(px - back * cos - side * sin, py - back * sin + side * cos);
+    ctx.lineTo(px - back * cos + side * sin, py - back * sin - side * cos);
+    ctx.closePath();
+  } else if (symbol.startsWith("circle")) {
     ctx.arc(px, py, r, 0, 2 * Math.PI);
   } else if (symbol.startsWith("diamond")) {
     const d = r * 1.3;
@@ -84,7 +110,7 @@ function drawMarker(
     ctx.fillStyle = color;
     ctx.fill();
   }
-  if (line) {
+  if (line?.color) {
     ctx.strokeStyle = line.color;
     ctx.lineWidth = line.width;
     ctx.stroke();
@@ -113,7 +139,8 @@ function drawTrace(
     });
     ctx.strokeStyle = line.color;
     ctx.lineWidth = line.width;
-    ctx.setLineDash(line.dash === "dash" ? [9, 9] : []);
+    const dash = (DASHES[line.dash ?? ""] ?? 0) * Math.max(line.width, 3);
+    ctx.setLineDash(dash > 0 ? [dash, dash] : []);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -122,7 +149,11 @@ function drawTrace(
     const y = trace.y[i];
     if (x === null || y == null || !Number.isFinite(y)) return;
     const symbol = Array.isArray(marker.symbol) ? marker.symbol[i] : marker.symbol;
-    drawMarker(ctx, symbol ?? "circle", toX(x), toY(y), marker);
+    const size = (Array.isArray(marker.size) ? marker.size[i] : marker.size) ?? 0;
+    if (size === 0) return;
+    const [px, py] = [toX(x), toY(y)];
+    const [lastX, lastY] = [toX(trace.x[i - 1] ?? x), toY(trace.y[i - 1] ?? y)];
+    drawMarker(ctx, symbol ?? "circle", px, py, size, marker, Math.atan2(py - lastY, px - lastX));
     const caption = text?.[i];
     if (!caption) return;
     const [vertical, side] = (trace.textposition ?? "top center").split(" ");
@@ -130,8 +161,8 @@ function drawTrace(
     ctx.textBaseline = vertical === "bottom" ? "top" : "bottom";
     const shift = side === "left" ? -4 : side === "right" ? 4 : 0;
     ctx.fillStyle = COLORS.text;
-    const gap = marker.size / 2 + 3;
-    ctx.fillText(caption, toX(x) + shift, toY(y) + (vertical === "bottom" ? gap : -gap));
+    const gap = size / 2 + 3;
+    ctx.fillText(caption, px + shift, py + (vertical === "bottom" ? gap : -gap));
   });
 }
 
@@ -196,7 +227,32 @@ export function drawPreview(canvas: HTMLCanvasElement, figure: Figure, area: Pre
   ctx.rect(plot.left, plot.top, across, down);
   ctx.clip();
   ctx.lineJoin = "round";
-  for (const trace of figure.data as unknown as Trace[]) drawTrace(ctx, trace, toX, toY);
+  const traces = figure.data as unknown as Trace[];
+  for (const trace of traces) if (trace.cliponaxis !== false) drawTrace(ctx, trace, toX, toY);
   ctx.restore();
+
+  const isInside = (x: number | null = null, y: number | null = null) =>
+    x !== null &&
+    y !== null &&
+    x >= area.x[0] &&
+    x <= area.x[1] &&
+    y >= area.y[0] &&
+    y <= area.y[1];
+  for (const trace of traces) {
+    if (trace.cliponaxis === false && isInside(trace.x[0], trace.y[0])) {
+      drawTrace(ctx, trace, toX, toY);
+    }
+  }
+  for (const note of (figure.layout.annotations ?? []) as unknown as Note[]) {
+    if (!isInside(note.x, note.y)) continue;
+    const [px, py] = [toX(note.x) + note.xshift, toY(note.y) - note.yshift];
+    const wide = ctx.measureText(note.text).width + 2;
+    ctx.fillStyle = note.bgcolor;
+    ctx.fillRect(note.xanchor === "left" ? px : px - wide, py - 17, wide, 17);
+    ctx.fillStyle = COLORS.text;
+    ctx.textAlign = note.xanchor;
+    ctx.textBaseline = "bottom";
+    ctx.fillText(note.text, px + (note.xanchor === "left" ? 1 : -1), py - 1);
+  }
   return true;
 }
