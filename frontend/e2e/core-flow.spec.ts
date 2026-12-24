@@ -750,7 +750,7 @@ test("acadêmico escreve um trabalho a partir da solução, e o professor devolv
   await student.getByRole("button", { name: "Trazer uma solução minha" }).click();
   await student.getByRole("button", { name: /^Trazer Datar|^Trazer Quando este animal/ }).click();
   const text = student.getByRole("textbox", { name: "Desenvolvimento" });
-  await expect(text).toContainText("Separei as variáveis.");
+  await expect(text).toContainText("Separei as variáveis e integrei.");
   await parts.getByRole("button", { name: "Referências" }).click();
   await student.getByRole("button", { name: "Usar (ZILL, 2016)" }).click();
   await expect(student.getByText("Ainda não citada no texto.")).toBeVisible();
