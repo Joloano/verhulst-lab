@@ -24,7 +24,7 @@ vi.mock("../writing/RichText", () => ({
 vi.mock("plotly.js-basic-dist-min", () => ({ default: {} }));
 
 const user = { id: "s", name: "Ana", role: "STUDENT" } as User;
-const [allevato = "", boyce = "", , , solin = "", zill = ""] = LIBRARY;
+const [boyce = "", , , onuchic = "", solin = "", zill = ""] = LIBRARY;
 const notebook: Notebook = {
   id: "n", title: "Datação & decaimento", author: user, shared: false, feedback: "",
   classroom: { id: "c", title: "EDO I" }, figure_titles: { g: "Meia-vida" },
@@ -41,11 +41,11 @@ const notebook: Notebook = {
 
 it("monta a citação e aponta referências que o texto não usa", () => {
   expect(LIBRARY.map(citation)).toEqual([
-    "(ALLEVATO; ONUCHIC, 2004)", "(BOYCE; DIPRIMA, 2009)", "(DULLIUS; ARAUJO; VEIT, 2011)",
-    "(EVES, 2004)", "(ŠOLÍN, 2005)", "(ZILL, 2016)",
+    "(BOYCE; DIPRIMA, 2009)", "(DULLIUS; ARAUJO; VEIT, 2011)", "(EVES, 2004)",
+    "(ONUCHIC; ALLEVATO, 2004)", "(ŠOLÍN, 2005)", "(ZILL, 2016)",
   ]);
   expect(uncited(notebook.content)).toEqual([boyce]);
-  expect(sortReferences([zill, solin, allevato])).toEqual([allevato, solin, zill]);
+  expect(sortReferences([zill, solin, onuchic])).toEqual([onuchic, solin, zill]);
 });
 
 it("exporta LaTeX que compila: escapa o texto e preserva as fórmulas", () => {
