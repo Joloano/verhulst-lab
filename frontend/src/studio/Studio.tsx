@@ -1,29 +1,35 @@
-import { ChartLine, FileDown, FilePlus, ImageDown, PenLine, RotateCcw, Send } from "lucide-react";
+import { FilePlus, PenLine, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 import type { Classroom, Exercise, Submission, User } from "../api/classrooms";
 import { useReadOnly } from "../classroom/readOnly";
-import { buildReport, downloadBlob, reportFilename } from "../export/report";
+import { buildReport } from "../export/report";
 import { checkableHint } from "../lab/attempt";
 import { Controls } from "../lab/Controls";
 import { EquationEditor } from "../lab/EquationEditor";
 import { GraphPanel } from "../lab/GraphPanel";
 import { PRESETS } from "../lab/presets";
-import { DEFAULT_SNAPSHOT, type LabSnapshot, restoreSnapshot } from "../lab/snapshot";
+import {
+  DEFAULT_SNAPSHOT,
+  graphConfigOf,
+  type LabSnapshot,
+  paramsOf,
+  restoreSnapshot,
+} from "../lab/snapshot";
 import { useLaboratory } from "../lab/useLaboratory";
 import { Button } from "../ui/Button";
 import { HandwritingDialog } from "../writing/HandwritingDialog";
 import { RichText } from "../writing/RichText";
 import { DraftGate, DraftLabel, DraftNotice, type OpenDraft, useDraft } from "./DraftGate";
 import { ExerciseStatement, RecoveredNotice } from "./notices";
+import { composeStudy } from "./publish";
+import { ReportActions } from "./ReportActions";
 import { SaveGraphDialog } from "./SaveGraphDialog";
-import { composeStudy, FORMATS, renderReport } from "./publish";
 import { BLANK_SEED, type StudioSeed } from "./seed";
 import { SendDialog } from "./SendDialog";
 import { StepsEditor } from "./StepsEditor";
 import { useAttempt } from "./useAttempt";
 
-type Format = "pdf" | "png";
 const PRESET_GROUPS = [
   { label: "Primeira ordem", order: 1 },
   { label: "Segunda ordem", order: 2 },
@@ -121,8 +127,6 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
     ({ status, curve }) => status === "correct" && curve,
   );
   if (!solved && isSolution) setSolved(true);
-  const [exporting, setExporting] = useState<Format | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
 
   const report = buildReport(
     lab,
@@ -172,21 +176,6 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
     lab.update({ latex: next.latex, values: {}, y0, v0, dt, tMax, ...next.overrides });
   }
 
-  async function exportAs(format: Format) {
-    if (!report) return;
-    setExporting(format);
-    setExportError(null);
-    try {
-      const blob = await renderReport(report, format);
-      downloadBlob(blob, reportFilename(report.title, format));
-    } catch (error) {
-      console.error(error);
-      setExportError(`Não foi possível gerar o ${format.toUpperCase()}. Tente de novo.`);
-    } finally {
-      setExporting(null);
-    }
-  }
-
   return (
     <div className="flex flex-col gap-3 p-3 lg:h-full lg:px-4">
       <div className="flex flex-wrap items-center gap-2 border border-border bg-surface px-3 py-2">
@@ -198,11 +187,6 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
           className="h-9 min-w-full flex-1 sm:min-w-48 rounded border border-border px-2 text-sm font-medium placeholder:font-normal placeholder:text-muted"
         />
         <DraftLabel draft={draft} />
-        {exportError && (
-          <span role="alert" className="text-sm text-danger">
-            {exportError}
-          </span>
-        )}
         {!report && (
           <span className="text-sm text-muted">
             {lab.status === "empty" ? "Escreva" : "Corrija"} a equação para publicar.
@@ -214,26 +198,13 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
             Estudo livre
           </Button>
         )}
-        <Button disabled={!report || exporting !== null} onClick={() => void exportAs("png")}>
-          <ImageDown size={16} aria-hidden="true" />
-          {exporting === "png" ? "Gerando PNG…" : "Baixar PNG"}
-        </Button>
-        <Button disabled={!report || exporting !== null} onClick={() => void exportAs("pdf")}>
-          <FileDown size={16} aria-hidden="true" />
-          {exporting === "pdf" ? "Gerando PDF…" : "Baixar PDF"}
-        </Button>
-        {user && classroom && !readOnly && (
-          <>
-            <Button disabled={!report} onClick={() => setDialog("save")}>
-              <ChartLine size={16} aria-hidden="true" />
-              Salvar gráfico
-            </Button>
-            <Button variant="primary" disabled={!report} onClick={() => setDialog("send")}>
-              <Send size={16} aria-hidden="true" />
-              {correcting && !correcting.locked ? "Salvar correção" : "Publicar no mural"}
-            </Button>
-          </>
-        )}
+        <ReportActions
+          report={report}
+          canShare={Boolean(user && classroom) && !readOnly}
+          sendLabel={correcting && !correcting.locked ? "Salvar correção" : "Publicar no mural"}
+          onSave={() => setDialog("save")}
+          onSend={() => setDialog("send")}
+        />
       </div>
 
       <DraftNotice draft={draft} />
@@ -364,8 +335,15 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
           exercise={exercise}
           correcting={correcting}
           title={report.title}
-          formats={FORMATS}
-          compose={(kind, text) => composeStudy(report, lab.snapshot, kind, text)}
+          compose={(kind, text) => {
+            const params_json = JSON.stringify(paramsOf(lab.snapshot));
+            return composeStudy(
+              report,
+              { equation_latex: lab.snapshot.latex, params_json },
+              kind,
+              text,
+            );
+          }}
           onClose={() => setDialog(null)}
           onSent={(submission) => {
             draft.finish();
@@ -380,7 +358,7 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
           classroom={classroom}
           exercise={exercise}
           report={report}
-          snapshot={lab.snapshot}
+          study={{ confirmed_latex: lab.snapshot.latex, ...graphConfigOf(lab.snapshot) }}
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);

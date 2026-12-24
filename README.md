@@ -86,7 +86,7 @@ O aluno monta a resolução sem escrever código: digita as contas em um editor 
 
 ![Estúdio com o modelo de capacidade sazonal](docs/images/estudio.png)
 
-Para calor em uma barra e corda vibrante, há uma tela própria, animada, com a série de Fourier e as diferenças finitas lado a lado.
+Para calor em uma barra e corda vibrante, há uma tela própria, animada, com a série de Fourier e as diferenças finitas lado a lado. A figura que se salva ou exporta sobrepõe o início e três instantes.
 
 ![Temperatura ao longo de uma barra que esfria pelas pontas](docs/images/calor.png)
 

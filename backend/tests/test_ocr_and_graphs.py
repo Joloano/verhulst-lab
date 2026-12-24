@@ -225,6 +225,24 @@ async def test_graph_from_studio_names_its_exercise(classroom: ClassroomFixture)
     assert (listed["exercise_title"], listed["crop_rect"]) == ("Lista 7", None)
 
 
+async def test_saves_a_heat_or_string_study(classroom: ClassroomFixture) -> None:
+    study = {"field": {"model": "heat", "length": 40}}
+    equation = r"\frac{\partial u}{\partial t}=\alpha\frac{\partial^2 u}{\partial x^2}"
+    saved = await save(
+        classroom.student, classroom, confirmed_latex=equation, params_json=json.dumps(study)
+    )
+    assert saved.status_code == 201, saved.text
+    [graph] = (await classroom.other_student.get(f"/classrooms/{classroom.id}/graphs")).json()
+    assert (graph["equation_type"], graph["rhs_expression"]) == ("PDE", "")
+    assert (graph["confirmed_latex"], graph["params_json"]) == (equation, study)
+    # Sem um estudo de verdade, a equação passa pelo leitor, que não a aceita.
+    for params in ({}, {"field": {"model": "outro"}}, {"field": "heat"}):
+        refused = await save(
+            classroom.student, classroom, confirmed_latex=equation, params_json=json.dumps(params)
+        )
+        assert refused.status_code == 422
+
+
 async def test_only_author_or_professor_deletes(
     classroom: ClassroomFixture, tmp_path: Path
 ) -> None:

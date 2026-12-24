@@ -54,5 +54,6 @@ export const seedFromGraph = (graph: SavedGraph, exercise: Exercise | null): Stu
   steps: "",
   exercise,
   snapshot: snapshotOfGraph(graph),
+  field: restoreField(graph.params_json),
   draft: `grafico-${graph.id}`,
 });

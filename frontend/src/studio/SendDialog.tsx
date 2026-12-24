@@ -16,11 +16,11 @@ import { Dialog } from "../ui/Dialog";
 import { Field, FormError, inputClass } from "../ui/form";
 import { useAction } from "../ui/hooks";
 
-export interface Format {
-  id: SubmissionKind;
-  label: string;
-  hint: string;
-}
+const FORMATS: readonly { id: SubmissionKind; label: string; hint: string }[] = [
+  { id: "INTERACTIVE", label: "Interativa", hint: "A turma abre no Estúdio e move os sliders." },
+  { id: "PDF", label: "PDF", hint: "Enunciado, passos, parâmetros e gráfico." },
+  { id: "IMAGE", label: "Foto (PNG)", hint: "Cartão com equação, parâmetros e gráfico." },
+];
 
 /** O que cada estúdio sabe do trabalho; o resto vem do formulário. */
 export type Study = Pick<SubmissionDraft, "steps_md" | "equation_latex" | "params_json" | "file">;
@@ -32,8 +32,6 @@ interface Props {
   /** Solução da própria pessoa, reaberta para corrigir. */
   correcting: Submission | null;
   title: string;
-  /** Vazio quando só há o formato interativo. */
-  formats: readonly Format[];
   compose: (kind: SubmissionKind, text: { title: string; theory: string }) => Promise<Study>;
   onClose: () => void;
   onSent: (submission: Submission) => void;
@@ -41,7 +39,7 @@ interface Props {
 
 /** Publica o que foi feito no Estúdio, como envio novo ou no lugar de um anterior. */
 export function SendDialog(props: Props) {
-  const { user, classroom, exercise, correcting, formats, compose, onClose, onSent } = props;
+  const { user, classroom, exercise, correcting, compose, onClose, onSent } = props;
   const { pending, error, run } = useAction();
   const [kind, setKind] = useState<SubmissionKind>(correcting?.kind ?? "INTERACTIVE");
   const publication = usePublication({ user, classroom, exercise, correcting, offersNew: true });
@@ -78,25 +76,23 @@ export function SendDialog(props: Props) {
             className={inputClass}
           />
         </Field>
-        {formats.length > 0 && (
-          <fieldset className="text-sm">
-            <legend className="mb-1 font-medium">Formato</legend>
-            {formats.map(({ id, label, hint }) => (
-              <label key={id} className="flex items-baseline gap-2 border-t border-border py-2">
-                <input
-                  type="radio"
-                  name="kind"
-                  checked={kind === id}
-                  onChange={() => setKind(id)}
-                  aria-label={label}
-                  className="accent-accent"
-                />
-                <span className="w-24 shrink-0">{label}</span>
-                <span className="text-muted">{hint}</span>
-              </label>
-            ))}
-          </fieldset>
-        )}
+        <fieldset className="text-sm">
+          <legend className="mb-1 font-medium">Formato</legend>
+          {FORMATS.map(({ id, label, hint }) => (
+            <label key={id} className="flex items-baseline gap-2 border-t border-border py-2">
+              <input
+                type="radio"
+                name="kind"
+                checked={kind === id}
+                onChange={() => setKind(id)}
+                aria-label={label}
+                className="accent-accent"
+              />
+              <span className="w-24 shrink-0">{label}</span>
+              <span className="text-muted">{hint}</span>
+            </label>
+          ))}
+        </fieldset>
         {publication.fields}
         <PublishFields round={publication.exercise?.round ?? null} previous={correcting} />
         <FormError message={error} />

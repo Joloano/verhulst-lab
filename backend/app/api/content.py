@@ -22,6 +22,7 @@ from app.api.schemas import (
     SubmissionOut,
     Title,
     exercise_out,
+    is_field_study,
     json_object,
     submission_out,
 )
@@ -174,8 +175,7 @@ class SubmissionForm:
     async def fields(self, user: User) -> dict[str, Any]:
         params = json_object(self.params_json)
         await check_latex(self.equation_latex, user)
-        # Calor e corda não têm equação ordinária: o estudo vai inteiro nos parâmetros.
-        has_study = self.equation_latex is not None or isinstance(params.get("field"), dict)
+        has_study = self.equation_latex is not None or is_field_study(params)
         if self.kind == SubmissionKind.INTERACTIVE and not has_study:
             raise Invalid("Uma solução interativa precisa de uma equação.")
         return {

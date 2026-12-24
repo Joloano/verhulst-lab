@@ -15,6 +15,8 @@ import type { FieldSnapshot } from "./snapshot";
 
 export interface FieldResult {
   profile: Profile;
+  /** A fórmula escrita para f(x), quando não é uma das formas prontas. */
+  formula: string | null;
   /** Amplitude de cada termo da série, do primeiro ao último disponível. */
   coefs: number[];
   series: (x: number, t: number) => number;
@@ -91,5 +93,6 @@ export function useField(snapshot: FieldSnapshot): {
     return { result: null, error: "f(x) precisa ter valor em toda a extensão, de 0 a L." };
   }
   const series = seriesSolution(coefs.slice(0, terms), { model, ends, length, speed });
-  return { result: { profile, coefs, series, ...numeric }, error: null };
+  const formula = shape === "custom" ? (parsed?.rhs_expression ?? null) : null;
+  return { result: { profile, formula, coefs, series, ...numeric }, error: null };
 }

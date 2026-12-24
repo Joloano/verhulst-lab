@@ -25,7 +25,7 @@ function thin({ t, y }: Pick<Trajectory, "t" | "y">): { x: number[]; y: number[]
   return { x: t.filter(keep), y: y.filter(keep) };
 }
 
-function baseLayout(
+export function baseLayout(
   xTitle: string,
   yTitle: string,
   xRange: [number, number],

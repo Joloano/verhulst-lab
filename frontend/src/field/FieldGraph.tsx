@@ -5,6 +5,7 @@ import { CELLS, frameAt } from "../engine/pde";
 import { formatNumber } from "../format";
 import { ticks } from "../lab/preview";
 import { Button } from "../ui/Button";
+import { outlook } from "./report";
 import type { FieldSnapshot } from "./snapshot";
 import type { FieldResult } from "./useField";
 
@@ -74,6 +75,7 @@ export function FieldGraph({ snapshot, result }: Props) {
   const middle = series(length / 2, now);
   const loudest = Math.max(...coefs.slice(0, 12).map(Math.abs), 1e-12);
   const label = model === "heat" ? "Temperatura ao longo da barra" : "Forma da corda";
+  const future = outlook(snapshot, result);
   return (
     <div className="space-y-3 p-3">
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label} className="block w-full">
@@ -199,23 +201,12 @@ export function FieldGraph({ snapshot, result }: Props) {
             </th>
             <td className="num py-1.5">{formatNumber(middle)}</td>
           </tr>
-          {model === "wave" ? (
-            <tr className="border-t border-border">
-              <th scope="row" className="py-1.5 text-left font-normal text-muted">
-                Período, 2L/c
-              </th>
-              <td className="num py-1.5">{formatNumber((2 * length) / snapshot.speed)}</td>
-            </tr>
-          ) : (
-            <tr className="border-t border-border">
-              <th scope="row" className="py-1.5 text-left font-normal text-muted">
-                Depois de muito tempo
-              </th>
-              <td className="num py-1.5">
-                {snapshot.ends === "fixed" ? "u = 0" : `u = ${formatNumber(coefs[0] ?? 0)}, a média inicial`}
-              </td>
-            </tr>
-          )}
+          <tr className="border-t border-border">
+            <th scope="row" className="py-1.5 text-left font-normal text-muted">
+              {future.label}
+            </th>
+            <td className="num py-1.5">{future.value}</td>
+          </tr>
         </tbody>
       </table>
       <figure>

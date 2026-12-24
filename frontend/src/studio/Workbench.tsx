@@ -74,6 +74,7 @@ function OpenWork(props: CommonProps & { seed: StudioSeed; onLeave?: () => void 
         classroom={classroom}
         seed={seed}
         onLeave={() => onOpen({ kind: "livre" })}
+        onGraphSaved={onGraphSaved}
         onSent={onSent}
       />
     );

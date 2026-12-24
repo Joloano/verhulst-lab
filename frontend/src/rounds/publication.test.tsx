@@ -5,7 +5,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { Classroom, Exercise, Submission, User } from "../api/classrooms";
 import { UploadDialog } from "../mural/UploadDialog";
 import { type Study, SendDialog } from "../studio/SendDialog";
-import { FORMATS } from "../studio/publish";
 import { Rounds } from "./Rounds";
 
 const professor = { id: "p", name: "Helena", role: "PROFESSOR" as const };
@@ -146,7 +145,7 @@ function send(correcting: Submission | null, linked: Exercise | null = null) {
   render(
     <SendDialog
       user={ana} classroom={classroom} exercise={linked} correcting={correcting} title="Minha conta"
-      formats={FORMATS} compose={compose} onClose={vi.fn()} onSent={onSent}
+      compose={compose} onClose={vi.fn()} onSent={onSent}
     />,
   );
 }
