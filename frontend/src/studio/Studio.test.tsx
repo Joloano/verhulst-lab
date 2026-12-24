@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import type { Classroom, Exercise, User } from "../api/classrooms";
-import type { ParsedEquation } from "../api/math";
+import type { ParsedEquality, ParsedEquation } from "../api/math";
 import * as ink from "../writing/ink";
 import { FakeDrafts } from "./fakeDrafts";
 import { seedFromExercise } from "./seed";
@@ -141,15 +141,28 @@ it("recupera o rascunho ao voltar e permite descartá-lo", async () => {
   expect(screen.queryByRole("button", { name: "Começar de novo" })).not.toBeInTheDocument();
 });
 
-const explicit = (rhs: string): ParsedEquation => ({
-  ...logistic, equation_type: "EXPLICIT_FN", rhs_expression: rhs, analytic_closed_form: null, isolated_latex: null,
+const explicit = (rhs: string): ParsedEquality => ({
+  equation: {
+    ...logistic, equation_type: "EXPLICIT_FN", rhs_expression: rhs, analytic_closed_form: null, isolated_latex: null,
+  },
+  relation: null,
 });
+const relation = (left: string, right: string): ParsedEquality => {
+  const side = (expression: string) => [{ kind: "value" as const, expression, variable: null }];
+  return { equation: null, relation: { left: side(left), right: side(right) } };
+};
+/** Responde pela equação do Estúdio e pelos passos, pelo que foi escrito em cada um. */
+function readSteps(steps: Record<string, ParsedEquality[]>) {
+  fetchMock.mockImplementation(async (url, init) => {
+    if (!String(url).endsWith("/math/step")) return Response.json(logistic);
+    const { latex } = JSON.parse(String(init?.body)) as { latex: string };
+    return Response.json(steps[latex] ?? []);
+  });
+}
+const stepRequests = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/math/step"));
 
 it("confere a solução do aluno, desenha a curva e reavalia ao mover um controle", async () => {
-  fetchMock.mockImplementation(async (_, init) => {
-    const { latex } = JSON.parse(String(init?.body)) as { latex: string };
-    return Response.json(latex.startsWith("P(t)") ? explicit("100 / (1 + 9 * e^(-r * t))") : logistic);
-  });
+  readSteps({ "P(t)=...": [explicit("100 / (1 + 9 * e^(-r * t))")] });
   render(<Studio />);
   await screen.findByRole("slider", { name: "K" });
   await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
@@ -175,11 +188,94 @@ const hidden = (change: Partial<Exercise> = {}): Exercise => ({
 });
 const waiting = /A solução exata, os equilíbrios e os erros aparecem quando a sua solução conferir/;
 
-it("não entrega o modelo oculto e só mostra o diagnóstico depois que a solução confere", async () => {
-  fetchMock.mockImplementation(async (_, init) => {
-    const { latex } = JSON.parse(String(init?.body)) as { latex: string };
-    return Response.json(latex.startsWith("P(t)") ? explicit("100 / (1 + 9 * e^(-r * t))") : logistic);
+it("confere todos os passos de uma vez e aponta o primeiro que deixa de valer", async () => {
+  readSteps({
+    "a=1": [relation("ln(P / (K - P))", "r * t + C")],
+    "b=2": [relation("P / (K - P)", "A * e^(2 * r * t)")],
+    "c=3": [relation("P", "2 * P")],
+    "d=4": [relation("P / (K - P)", "A * e^(r * t)")],
   });
+  render(<Studio />);
+  await screen.findByRole("slider", { name: "K" });
+  const write = async (number: number, latex: string) => {
+    await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
+    fireEvent.change(screen.getByLabelText(`Passo ${number}, conta`), { target: { value: latex } });
+  };
+  await write(1, "a=1");
+  expect(screen.queryByRole("button", { name: "Conferir todos os passos" })).not.toBeInTheDocument();
+  await write(2, "b=2");
+  await write(3, "c=3");
+  const all = screen.getByRole("button", { name: "Conferir todos os passos" });
+  await userEvent.click(all);
+  expect(
+    await screen.findByText("O passo 2 é o primeiro que deixa de valer. Comece por ele."),
+  ).toHaveAttribute("role", "status");
+  expect(screen.getByText("Confere")).toBeInTheDocument();
+  // Só o primeiro erro vem explicado; o seguinte pode ser consequência dele.
+  expect(screen.getByText(/A foi lida como a constante de integração/)).toBeInTheDocument();
+  expect(screen.getByText("Os dois lados não são iguais")).toBeInTheDocument();
+  expect(screen.queryByText(/^Em P = /)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Conferir passo 3" }));
+  expect(screen.getByText(/^Em P = /)).toBeInTheDocument();
+  expect(stepRequests()).toHaveLength(3);
+
+  // Corrigido o passo, só ele é lido de novo.
+  fireEvent.change(screen.getByLabelText("Passo 2, conta"), { target: { value: "d=4" } });
+  expect(screen.queryByText(/é o primeiro que deixa de valer/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Remover passo 3" }));
+  await userEvent.click(all);
+  expect(await screen.findByText("Todos os passos conferem.")).toBeInTheDocument();
+  expect(stepRequests()).toHaveLength(4);
+  expect(JSON.parse(String(stepRequests().at(-1)?.[1]?.body))).toEqual({
+    latex: "d=4", dependent: "P", independent: "t", order: 1,
+  });
+});
+
+it("ignora a leitura de um passo que mudou e apaga tudo quando a equação é outra", async () => {
+  let answer: (steps: ParsedEquality[]) => void = () => {};
+  const other = { ...logistic, dependent_var: "N", rhs_expression: "r * N", analytic_closed_form: null };
+  const equations = async (init?: RequestInit) =>
+    Response.json(String(init?.body).includes("dN") ? other : logistic);
+  fetchMock.mockImplementation(async (url, init) =>
+    String(url).endsWith("/math/step")
+      ? Response.json(await new Promise((resolve) => (answer = resolve)))
+      : equations(init),
+  );
+  render(<Studio />);
+  await screen.findByRole("slider", { name: "K" });
+  await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
+  const step = screen.getByLabelText("Passo 1, conta");
+  const check = () => userEvent.click(screen.getByRole("button", { name: "Conferir passo 1" }));
+  fireEvent.change(step, { target: { value: "a=1" } });
+  await check();
+  expect(screen.getByText("Conferindo…")).toBeInTheDocument();
+  fireEvent.change(step, { target: { value: "a=2" } });
+  await act(async () => answer([relation("P", "2 * P")]));
+  expect(screen.queryByText("Os dois lados não são iguais")).not.toBeInTheDocument();
+  await check();
+  await act(async () => answer([relation("P", "2 * P")]));
+  expect(screen.getByText("Os dois lados não são iguais")).toBeInTheDocument();
+  expect(screen.getByText("Passo 1:")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Equação"), { target: { value: "dN/dt=rN" } });
+  await waitFor(() => expect(screen.queryByText("Passo 1:")).not.toBeInTheDocument());
+});
+
+it("tenta de novo o passo que não pôde ser lido", async () => {
+  render(<Studio />);
+  await screen.findByRole("slider", { name: "K" });
+  await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
+  fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "a=1" } });
+  fetchMock.mockRejectedValueOnce(new TypeError("sem rede"));
+  await userEvent.click(screen.getByRole("button", { name: "Conferir passo 1" }));
+  expect(await screen.findByText("Este passo não dá para conferir")).toBeInTheDocument();
+  readSteps({ "a=1": [relation("ln(P / (K - P))", "r * t + C")] });
+  await userEvent.click(screen.getByRole("button", { name: "Conferir passo 1" }));
+  expect(await screen.findByText("Confere")).toBeInTheDocument();
+});
+
+it("não entrega o modelo oculto e só mostra o diagnóstico depois que a solução confere", async () => {
+  readSteps({ "P(t)=...": [explicit("100 / (1 + 9 * e^(-r * t))")] });
   render(<Studio seed={seedFromExercise(hidden())} />);
   expect(screen.getByText("Chegar a ela faz parte do problema")).toBeInTheDocument();
   expect(screen.queryByLabelText("Modelo")).not.toBeInTheDocument();
@@ -218,17 +314,23 @@ it("mostra tudo quando o prazo termina, e sempre ao professor", async () => {
   expect(screen.getByLabelText("Modelo")).toBeInTheDocument();
 });
 
-it("explica quando um passo intermediário não pode ser conferido", async () => {
+it("explica quando um passo não pode ser conferido", async () => {
   render(<Studio />);
   await screen.findByRole("slider", { name: "K" });
   await userEvent.click(screen.getByRole("button", { name: "Digitar conta" }));
-  fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "\\int dP" } });
-  fetchMock.mockImplementationOnce(async () =>
-    Response.json({ detail: "Comando LaTeX não permitido: \\int." }, { status: 422 }),
-  );
+  fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "K > 0" } });
+  const refuse = (detail: string) =>
+    fetchMock.mockImplementationOnce(async () => Response.json({ detail }, { status: 422 }));
+  // Sem sinal de igual, não era uma conta: o erro de leitura só confundiria.
+  refuse("Caractere não permitido: '>'.");
   await userEvent.click(screen.getByRole("button", { name: "Conferir passo 1" }));
-  expect(await screen.findByText("Este passo não dá para conferir")).toBeInTheDocument();
-  expect(screen.queryByText(/Comando LaTeX/)).not.toBeInTheDocument();
+  expect(await screen.findByText(/^Dá para conferir a separação .* e a solução P\(t\)\.$/)).toBeInTheDocument();
+  expect(screen.queryByText(/Caractere/)).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Passo 1, conta"), { target: { value: "\\int P=1" } });
+  refuse("Falta dizer em relação a quê se integra, como em dt.");
+  await userEvent.click(screen.getByRole("button", { name: "Conferir passo 1" }));
+  expect(await screen.findByText(/^Falta dizer em relação a quê se integra/)).toBeInTheDocument();
 });
 
 it("lê a equação escrita à mão, deixa corrigir e a leva ao gráfico", async () => {

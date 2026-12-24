@@ -126,10 +126,11 @@ _REPLACEMENTS: list[tuple[re.Pattern[str], str | Callable[[re.Match[str]], str]]
     # P0 é o valor inicial, não P vezes zero. A primeira alternativa preserva comandos.
     (re.compile(r"(\\[A-Za-z]+)|([A-Za-z])0(?![\d.])"), _initial_value),
     (re.compile("−"), "-"),
+    (re.compile("∫"), r"\\int "),
 ]
 
 
-def _normalize(latex: str) -> str:
+def normalize(latex: str) -> str:
     text = latex.strip().strip("$").strip()
     for pattern, replacement in _REPLACEMENTS:
         text = pattern.sub(replacement, text)
@@ -175,13 +176,16 @@ _OPERATOR_COMMANDS = {"cdot": "*", "times": "*", "ast": "*", "div": "/"}
 
 @dataclass(frozen=True, slots=True)
 class Token:
-    kind: Literal["num", "sym", "fn", "const", "op", "frac"]
+    # As três últimas só aparecem nos passos de uma resolução: ∫, dt e o operador d/dt.
+    kind: Literal["num", "sym", "fn", "const", "op", "frac", "int", "diff", "deriv"]
     value: str
 
 
 # Derivadas, trocadas por um caractere antes da leitura. São de uso privado do Unicode: o texto do
 # usuário não pode contê-las.
 _SECOND, _FIRST = "\ue002", "\ue001"
+# Nos passos: dt e d/dt, cada um seguido da letra da variável.
+DIFFERENTIAL, OPERATOR = "\ue003", "\ue004"
 _TWO = r"\^\s*(?:\{\s*2\s*\}|2)\s*"
 _Y = r"(?P<y>[A-Za-z])\s*"
 _T = r"(?P<t>[A-Za-z])\s*"
@@ -252,7 +256,7 @@ def _marked(mark: str, match: re.Match[str]) -> str:
     return f" ({factor} {mark}) " if factor else f" {mark} "
 
 
-def _mark_derivatives(text: str) -> Differential | None:
+def mark_derivatives(text: str) -> Differential | None:
     """Troca as derivadas por marcas; `None` se não há nenhuma."""
     if _GREEK_FUNCTION.search(text):
         raise MathParseError("Use uma letra comum, como x ou y, para a função.")
@@ -276,10 +280,14 @@ def _mark_derivatives(text: str) -> Differential | None:
     )
 
 
-def _tokenize(text: str, dependent: str = "") -> Iterator[Token]:
+def tokenize(text: str, dependent: str = "", *, steps: bool = False) -> Iterator[Token]:
     position = 0
     text = text.rstrip()
     while position < len(text):
+        if steps and (mark := text[position:].lstrip()[:1]) in (DIFFERENTIAL, OPERATOR):
+            position = text.index(mark, position) + 2
+            yield Token("diff" if mark == DIFFERENTIAL else "deriv", text[position - 1])
+            continue
         if dependent and (mark := text[position:].lstrip()[:1]) in (_FIRST, _SECOND):
             position = text.index(mark, position) + 1
             yield Token("sym", rate_name(dependent) + ("" if mark == _FIRST else "2"))
@@ -298,6 +306,8 @@ def _tokenize(text: str, dependent: str = "") -> Iterator[Token]:
                 yield Token("op", value)
             case "op_name":
                 yield from _word_tokens(value[4:-1], strict=True, before_paren=False)
+            case "cmd" if steps and value == r"\int":
+                yield Token("int", "int")
             case "cmd":
                 yield _command_token(value[1:])
             case _:
@@ -344,7 +354,11 @@ def _word_tokens(word: str, *, strict: bool, before_paren: bool) -> Iterator[Tok
 # --------------------------------------------------------------------------- análise sintática
 
 
-class _Parser:
+# O que vem depois do argumento de uma função escrita sem parênteses, como em `\ln P dP`.
+_ENDS = {"fn", "int", "diff"}
+
+
+class Parser:
     def __init__(self, tokens: list[Token], dependent: str) -> None:
         self.tokens = tokens
         self.dependent = dependent
@@ -542,7 +556,7 @@ class _Parser:
             raise MathParseError("Falta o argumento da função, como em sen(x).")
         # `\sin 2t`: sem parênteses, o argumento vai até o próximo operador ou função.
         node = self._power()
-        while self._starts_factor() and (token := self._peek()) and token.kind != "fn":
+        while self._starts_factor() and (token := self._peek()) and token.kind not in _ENDS:
             node = self._node(Bin("*", node, self._power()))
         return node
 
@@ -585,14 +599,14 @@ def to_expression(node: Node) -> str:
             return f"{wrap(left, minimum=level)} {op} {wrap(right, minimum=level + 1)}"
 
 
-def _walk(node: Node) -> Iterator[Node]:
+def walk(node: Node) -> Iterator[Node]:
     yield node
     match node:
         case Neg(arg=arg) | Call(arg=arg):
-            yield from _walk(arg)
+            yield from walk(arg)
         case Bin(left=left, right=right):
-            yield from _walk(left)
-            yield from _walk(right)
+            yield from walk(left)
+            yield from walk(right)
 
 
 def to_latex(node: Node, names: dict[str, str]) -> str:
@@ -642,25 +656,25 @@ ONE = Num("1")
 CANNOT_ISOLATE = "Não foi possível isolar a derivada: ela precisa aparecer só multiplicada."
 
 
-def _has(node: Node, name: str) -> bool:
-    return any(isinstance(n, Sym) and n.name == name for n in _walk(node))
+def contains(node: Node, name: str) -> bool:
+    return any(isinstance(n, Sym) and n.name == name for n in walk(node))
 
 
-def _addends(node: Node, sign: int) -> Iterator[tuple[int, Node]]:
+def addends(node: Node, sign: int) -> Iterator[tuple[int, Node]]:
     """Parcelas de uma soma, cada uma com o próprio sinal."""
     match node:
         case Neg(arg=arg):
-            yield from _addends(arg, -sign)
+            yield from addends(arg, -sign)
         case Bin(op="+" | "-" as op, left=left, right=right):
-            yield from _addends(left, sign)
-            yield from _addends(right, sign if op == "+" else -sign)
+            yield from addends(left, sign)
+            yield from addends(right, sign if op == "+" else -sign)
         case Num(text=text) if float(text) == 0:
             return
         case _:
             yield sign, node
 
 
-def _total(addends: Sequence[tuple[int, Node]]) -> Node:
+def total_of(addends: Sequence[tuple[int, Node]]) -> Node:
     node: Node | None = None
     for sign, addend in addends:
         if node is None:
@@ -670,20 +684,20 @@ def _total(addends: Sequence[tuple[int, Node]]) -> Node:
     return node or Num("0")
 
 
-def _coefficient(node: Node, name: str) -> Node | None:
+def coefficient_of(node: Node, name: str) -> Node | None:
     """O que multiplica `name` em um produto; `None` se ele não for um fator simples."""
     match node:
         case Sym(name=found) if found == name:
             return ONE
-        case Neg(arg=arg) if (inner := _coefficient(arg, name)) is not None:
+        case Neg(arg=arg) if (inner := coefficient_of(arg, name)) is not None:
             return Neg(inner)
         case Bin(op="*", left=left, right=right):
-            if not _has(right, name) and (inner := _coefficient(left, name)) is not None:
+            if not contains(right, name) and (inner := coefficient_of(left, name)) is not None:
                 return right if inner == ONE else Bin("*", inner, right)
-            if not _has(left, name) and (inner := _coefficient(right, name)) is not None:
+            if not contains(left, name) and (inner := coefficient_of(right, name)) is not None:
                 return left if inner == ONE else Bin("*", left, inner)
-        case Bin(op="/", left=left, right=right) if not _has(right, name):
-            if (inner := _coefficient(left, name)) is not None:
+        case Bin(op="/", left=left, right=right) if not contains(right, name):
+            if (inner := coefficient_of(left, name)) is not None:
                 return Bin("/", inner, right)
     return None
 
@@ -694,21 +708,21 @@ def _isolate(left: Node, right: Node, name: str) -> Node | None:
     Trabalha sobre o que a pessoa escreveu, para ela reconhecer cada parte. `None` se a derivada
     aparece mais de uma vez ou dentro de um parêntese.
     """
-    with_it, other = (left, right) if _has(left, name) else (right, left)
-    same_side = list(_addends(with_it, 1))
-    chosen = [(sign, node) for sign, node in same_side if _has(node, name)]
-    if _has(other, name) or len(chosen) != 1:
+    with_it, other = (left, right) if contains(left, name) else (right, left)
+    same_side = list(addends(with_it, 1))
+    chosen = [(sign, node) for sign, node in same_side if contains(node, name)]
+    if contains(other, name) or len(chosen) != 1:
         return None
     sign, term = chosen[0]
-    coefficient = _coefficient(term, name)
+    coefficient = coefficient_of(term, name)
     if coefficient is None:
         return None
     while isinstance(coefficient, Neg):
         sign, coefficient = -sign, coefficient.arg
     if to_sympy(coefficient) == 0:
         raise MathParseError(CANNOT_ISOLATE)
-    moved = [(-s, node) for s, node in same_side if not _has(node, name)]
-    total = _total([(s * sign, node) for s, node in [*_addends(other, 1), *moved]])
+    moved = [(-s, node) for s, node in same_side if not contains(node, name)]
+    total = total_of([(s * sign, node) for s, node in [*addends(other, 1), *moved]])
     if total == Num("0") or coefficient == ONE:
         return total
     if isinstance(coefficient, Bin) and coefficient.op == "/":
@@ -1003,9 +1017,9 @@ def _independent(explicit: str | None, dependent: str, symbols: list[str]) -> st
     return next((v for v in ("t", "x") if v in symbols and v != dependent), "t")
 
 
-def _names(trees: Sequence[Node]) -> list[str]:
+def names_in(trees: Sequence[Node]) -> list[str]:
     """Letras da equação, na ordem em que aparecem."""
-    found = (n.name for tree in trees for n in _walk(tree) if isinstance(n, Sym))
+    found = (n.name for tree in trees for n in walk(tree) if isinstance(n, Sym))
     return list(dict.fromkeys(found))
 
 
@@ -1016,7 +1030,7 @@ def _check_names(dependent: str, independent: str, parameters: list[str]) -> Non
         raise MathParseError(f"A equação tem mais de {MAX_PARAMETERS} parâmetros.")
 
 
-def _sides(text: str) -> list[str]:
+def sides_of(text: str) -> list[str]:
     sides = text.split("=")
     if len(sides) != 2:
         raise MathParseError("A equação precisa ter exatamente um sinal de igual.")
@@ -1027,17 +1041,17 @@ def _parse_differential(equation: Differential) -> ParsedEquation:
     """Lê a equação e isola a derivada: `L dI/dt + RI = E` vira `dI/dt = (E - RI)/L`."""
     dependent = equation.dependent
     left, right = (
-        _Parser(list(_tokenize(side, dependent)), dependent).parse()
-        for side in _sides(equation.text)
+        Parser(list(tokenize(side, dependent)), dependent).parse()
+        for side in sides_of(equation.text)
     )
     rate = rate_name(dependent)
     highest = f"{rate}2" if equation.order == 2 else rate
-    symbols = _names([left, right])
+    symbols = names_in([left, right])
     independent = _independent(equation.independent, dependent, symbols)
     names = [n for n in symbols if n not in (dependent, independent, rate, f"{rate}2")]
     _check_names(dependent, independent, names)
 
-    is_written_so = left == Sym(highest) and not _has(right, highest)
+    is_written_so = left == Sym(highest) and not contains(right, highest)
     tree = right if is_written_so else _isolate(left, right, highest)
     if tree is not None:
         rhs, expression = to_sympy(tree), to_expression(tree)
@@ -1050,7 +1064,7 @@ def _parse_differential(equation: Differential) -> ParsedEquation:
         expression = rendered
         shown = sp.latex(rhs, ln_notation=True, symbol_names={_symbol(rate): equation.latex[1]})
 
-    size = sum(1 for side in (left, right) for _ in _walk(side))
+    size = sum(1 for side in (left, right) for _ in walk(side))
     is_first = equation.order == 1 and size <= CLOSED_FORM_MAX_NODES
     return ParsedEquation(
         equation_type="ODE_2ND" if equation.order == 2 else "ODE_1ST",
@@ -1064,10 +1078,10 @@ def _parse_differential(equation: Differential) -> ParsedEquation:
 
 
 def _parse_function(text: str) -> ParsedEquation:
-    lhs, rhs = _sides(text)
+    lhs, rhs = sides_of(text)
     dependent, written = _parse_function_name(lhs)
-    tree = _Parser(list(_tokenize(rhs)), dependent).parse()
-    symbols = _names([tree])
+    tree = Parser(list(tokenize(rhs)), dependent).parse()
+    symbols = names_in([tree])
     independent = _independent(written, dependent, symbols)
     names = [name for name in symbols if name not in (dependent, independent)]
     _check_names(dependent, independent, names)
@@ -1084,13 +1098,19 @@ def _parse_function(text: str) -> ParsedEquation:
     )
 
 
-def parse_equation(latex: str) -> ParsedEquation:
+def checked_text(latex: str) -> str:
+    """Texto normalizado, já com o tamanho conferido e sem as marcas de uso interno."""
     if len(latex) > MAX_LATEX_LENGTH:
         raise MathParseError(f"A equação passa do limite de {MAX_LATEX_LENGTH} caracteres.")
-    if _FIRST in latex or _SECOND in latex:
+    if any(mark in latex for mark in (_FIRST, _SECOND, DIFFERENTIAL, OPERATOR)):
         raise MathParseError("Caractere não permitido.")
-    text = _normalize(latex)
+    text = normalize(latex)
     if not text:
         raise MathParseError("Informe uma equação.")
-    equation = _mark_derivatives(text)
+    return text
+
+
+def parse_equation(latex: str) -> ParsedEquation:
+    text = checked_text(latex)
+    equation = mark_derivatives(text)
     return _parse_function(text) if equation is None else _parse_differential(equation)

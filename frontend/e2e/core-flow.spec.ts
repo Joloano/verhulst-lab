@@ -237,7 +237,16 @@ test("aluno resolve no Estúdio, publica em PDF e o professor vê no mural", asy
 
   await student.getByRole("slider", { name: "r" }).fill("0.8");
   await expect(student.getByText("Solução correta")).toBeVisible();
+
+  // Uma integral que esquece o freio da logística: a conferência aponta o passo.
+  await student.getByRole("button", { name: "Digitar conta" }).click();
+  const integral = student.locator('math-field[aria-label="Passo 3, conta"]');
+  await typeMath(student, integral, "int", "dP/P", "ArrowRight", "=rt+C");
+  await student.getByRole("button", { name: "Conferir todos os passos" }).click();
+  await expect(student.getByText("O passo 3 é o primeiro que deixa de valer.")).toBeVisible();
+  await expect(student.getByText(/o lado esquerdo varia .* por unidade de t/)).toBeVisible();
   await expectAccessible(student);
+  await student.getByRole("button", { name: "Remover passo 3" }).click();
 
   await student.getByRole("button", { name: "Publicar no mural" }).click();
   const dialog = student.getByRole("dialog");

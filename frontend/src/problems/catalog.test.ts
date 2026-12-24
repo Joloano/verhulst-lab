@@ -146,7 +146,8 @@ describe("conferência das soluções do gabarito", () => {
     const written = { ...equation, equation_type: "EXPLICIT_FN", rhs_expression: solution.rhs } as const;
     const inputs = inputsOf(problem);
     Object.assign(inputs.values, "values" in solution ? solution.values : {});
-    expect(evaluateAttempt(equation, written, inputs, bounds)).toMatchObject({
+    const step = [{ equation: written, relation: null }];
+    expect(evaluateAttempt(equation, step, inputs, bounds)).toMatchObject({
       status: "correct", title: solution.title,
     });
   });

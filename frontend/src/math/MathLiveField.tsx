@@ -24,6 +24,8 @@ const UNWANTED = new Set(["gt", "lt", "dx", "dy", "dt"]);
 const BRAZILIAN = Object.fromEntries(
   ["sen", "arcsen", "senh", "tgh", "cossec"].map((name) => [name, `\\operatorname{${name}}`]),
 );
+/** O atalho do editor abriria os limites, e o resto da conta entraria neles. */
+const INDEFINITE = { int: String.raw`\int` };
 
 const PALETTE = [
   { label: "Fração", face: "a⁄b", latex: String.raw`\frac{#@}{#?}` },
@@ -67,7 +69,7 @@ export default function MathLiveField(props: MathFieldProps) {
     element.addEventListener("keydown", handleKey);
     host.current?.append(element);
     const known = Object.entries(element.inlineShortcuts).filter(([typed]) => !UNWANTED.has(typed));
-    element.inlineShortcuts = { ...Object.fromEntries(known), ...BRAZILIAN };
+    element.inlineShortcuts = { ...Object.fromEntries(known), ...BRAZILIAN, ...INDEFINITE };
     field.current = element;
     if (focusFirst.current) element.focus();
     return () => {

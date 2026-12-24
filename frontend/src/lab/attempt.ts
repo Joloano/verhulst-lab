@@ -1,7 +1,7 @@
 /** Avalia o que o aluno escreveu contra a equação do Estúdio, com os valores dos controles. */
-import { type ParsedEquation, rateName } from "../api/math";
+import { type ParsedEquality, type ParsedEquation, rateName, type StepModel } from "../api/math";
 import { compileExpression, ExpressionError } from "../engine/evaluator";
-import { sampleFunction, type Trajectory } from "../engine/integrators";
+import { sampleFunction } from "../engine/integrators";
 import {
   compare,
   initialRate,
@@ -14,49 +14,42 @@ import {
 } from "../engine/verify";
 import { formatNumber } from "../format";
 import type { FieldBounds } from "../engine/directionField";
+import { checkRelation, settingOf } from "./relation";
 import type { LabSnapshot } from "./snapshot";
-
-export interface Verdict {
-  status: "correct" | "partial" | "wrong" | "unsupported";
-  title: string;
-  detail: string;
-  /** Curva da solução escrita, para comparar no gráfico. */
-  curve: Trajectory | null;
-}
+import { EXACT, inChain, ROUNDED, unsupported, type Verdict } from "./verdict";
 
 export type AttemptInputs = Pick<LabSnapshot, "values" | "y0" | "tMax"> & { v0?: number };
 
 /** Valores de teste para constantes livres, como o A de uma solução geral. */
 const TRIALS = [0.7, 1.9, 3.3];
 const CURVE_POINTS = 400;
-/** Diferença relativa que nem se comenta. */
-const EXACT = 1e-3;
-/** Até aqui, a diferença se explica por constantes arredondadas à mão. */
-const ROUNDED = 1e-2;
 
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumSignificantDigits: 2 });
 
 const largest = (values: readonly number[]) =>
   values.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
 
-const unsupported = (detail: string): Verdict => ({
-  status: "unsupported",
-  title: "Este passo não dá para conferir",
-  detail,
-  curve: null,
-});
+/** O que dá para conferir na resolução de uma equação. */
+export const checkableHint = ({ equation_type, dependent_var: y, independent_var: t }: StepModel) =>
+  (equation_type === "ODE_2ND"
+    ? `Dá para conferir integrais, relações entre ${y}, ${y}' e ${t}, como a da energia,`
+    : `Dá para conferir a separação das variáveis, as integrais, relações entre ${y} e ${t}`) +
+  ` e a solução ${y}(${t}).`;
 
-export const checkableHint = (equation: ParsedEquation) => {
-  const { dependent_var: y, independent_var: t } = equation;
-  return `Dá para conferir a solução final, escrita como ${y}(${t}) = …, ou uma equação para ${equation.equation_type === "ODE_2ND" ? `${y}''` : `d${y}/d${t}`}.`;
-};
+/** As letras que têm valor: os controles e os nomes do valor inicial. */
+function knownOf(equation: ParsedEquation, { values, y0, v0 = 0 }: AttemptInputs) {
+  const { dependent_var: y } = equation;
+  const known: Record<string, number> = { ...values, [`${y}0`]: y0, [`${y}_0`]: y0 };
+  return equation.equation_type === "ODE_2ND" ? { ...known, v_0: v0, v0 } : known;
+}
 
 function check(
   equation: ParsedEquation,
   written: ParsedEquation,
-  { values, y0, v0 = 0, tMax }: AttemptInputs,
+  inputs: AttemptInputs,
   bounds: FieldBounds,
 ): Verdict {
+  const { values, y0, v0 = 0, tMax } = inputs;
   const { dependent_var: y, independent_var: t } = equation;
   if (written.dependent_var !== y) {
     return unsupported(`A equação é sobre ${y}, e aqui você escreveu ${written.dependent_var}.`);
@@ -70,9 +63,7 @@ function check(
   /** 0 se `agrees` já aceita a equação; senão, o arredondamento que explica a diferença. */
   const distance = (samples: readonly Sample[], agrees: (g: typeof f) => boolean) =>
     agrees(f) ? 0 : roundingOf(model, samples, ROUNDED, agrees);
-  // Nomes que valem o valor inicial.
-  const known: Record<string, number> = { ...values, [`${y}0`]: y0, [`${y}_0`]: y0 };
-  if (isMotion) Object.assign(known, { v_0: v0, v0 });
+  const known = knownOf(equation, inputs);
   const expression = compileExpression(written.rhs_expression, t, y, rate);
   const free = expression.parameters.filter((name) => !Object.hasOwn(known, name));
 
@@ -194,18 +185,24 @@ function check(
   };
 }
 
+/** Confere cada igualdade de um passo e responde por ele. */
 export function evaluateAttempt(
   equation: ParsedEquation,
-  written: ParsedEquation,
+  written: readonly ParsedEquality[],
   inputs: AttemptInputs,
   bounds: FieldBounds,
 ): Verdict {
-  try {
-    return check(equation, written, inputs, bounds);
-  } catch (error) {
-    if (error instanceof ExpressionError || error instanceof RangeError) {
-      return unsupported(error.message);
+  const setting = settingOf(equation, knownOf(equation, inputs), inputs, bounds);
+  const verdicts = written.map(({ equation: other, relation }) => {
+    try {
+      if (other) return check(equation, other, inputs, bounds);
+      return relation ? checkRelation(relation, setting) : unsupported(checkableHint(equation));
+    } catch (error) {
+      if (error instanceof ExpressionError || error instanceof RangeError) {
+        return unsupported(error.message);
+      }
+      throw error;
     }
-    throw error;
-  }
+  });
+  return inChain(verdicts);
 }

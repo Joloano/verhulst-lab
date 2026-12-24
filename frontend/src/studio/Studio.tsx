@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Classroom, Exercise, Submission, User } from "../api/classrooms";
 import { useReadOnly } from "../classroom/readOnly";
 import { buildReport, downloadBlob, reportFilename } from "../export/report";
+import { checkableHint } from "../lab/attempt";
 import { Controls } from "../lab/Controls";
 import { EquationEditor } from "../lab/EquationEditor";
 import { GraphPanel } from "../lab/GraphPanel";
@@ -116,7 +117,10 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
   const [steps, setSteps] = useState(opened.work.steps);
   const attempt = useAttempt(lab);
   // Só uma solução tem curva; uma equação equivalente também confere, mas não basta.
-  if (!solved && attempt.verdict?.status === "correct" && attempt.verdict.curve) setSolved(true);
+  const isSolution = [...attempt.verdicts.values()].some(
+    ({ status, curve }) => status === "correct" && curve,
+  );
+  if (!solved && isSolution) setSolved(true);
   const [exporting, setExporting] = useState<Format | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -322,13 +326,17 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
               onChange={setSteps}
               attempt={{
                 ...attempt,
-                check: (id, latex) => {
+                check: (chosen) => {
                   // A curva da solução só aparece nesta vista.
                   update({ view: "evolution" });
-                  attempt.check(id, latex);
+                  attempt.check(chosen);
                 },
               }}
-              solutionName={`${lab.equation?.dependent_var ?? "P"}(${lab.equation?.independent_var ?? "t"})`}
+              hint={
+                attempt.isReady && lab.equation
+                  ? `${checkableHint(lab.equation)} A solução também aparece no gráfico.`
+                  : "Para conferir os passos, escreva no campo Equação o que você está resolvendo, com a derivada."
+              }
             />
           </div>
         </section>
@@ -336,7 +344,7 @@ function Desk(props: Props & { seed: StudioSeed; draft: OpenDraft<Work> }) {
           aria-label="Laboratório gráfico"
           className="min-w-0 border border-border lg:overflow-y-auto"
         >
-          <GraphPanel lab={lab} attempt={attempt.verdict?.curve ?? null} withheld={withheld} />
+          <GraphPanel lab={lab} attempt={attempt.curve} withheld={withheld} />
         </section>
       </div>
       {dialog === "write" && (

@@ -1,8 +1,9 @@
 import { Send, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import type { Classroom, Submission, User } from "../api/classrooms";
 import { useReadOnly } from "../classroom/readOnly";
+import { checkCoefficients, COEFFICIENT_HINT } from "../lab/fourier";
 import { MathField } from "../math/MathField";
 import { MathView } from "../math/MathView";
 import { DraftGate, DraftLabel, DraftNotice, type OpenDraft, useDraft } from "../studio/DraftGate";
@@ -10,6 +11,7 @@ import { ExerciseStatement, RecoveredNotice } from "../studio/notices";
 import type { StudioSeed } from "../studio/seed";
 import { SendDialog } from "../studio/SendDialog";
 import { StepsEditor } from "../studio/StepsEditor";
+import { type ReadStep, useStepCheck } from "../studio/useStepCheck";
 import { Button } from "../ui/Button";
 import { FormError, inputClass } from "../ui/form";
 import { Tabs } from "../ui/Tabs";
@@ -21,6 +23,13 @@ const MODELS = [
   { id: "heat", label: "Calor em uma barra" },
   { id: "wave", label: "Corda vibrante" },
 ] as const;
+
+/** u depende de x e de t; nas contas dos coeficientes, a integral é em x. */
+const SUBJECT = {
+  equation_type: "ODE_1ST",
+  dependent_var: "u",
+  independent_var: "x",
+} as const;
 
 interface Work {
   title: string;
@@ -114,6 +123,25 @@ function Desk(props: Props & { draft: OpenDraft<Work> }) {
   const [sending, setSending] = useState(false);
   const { field } = work;
   const { result, error } = useField(field);
+  const { height, length, speed, peak, ends } = field;
+  const coefs = result?.coefs;
+  const judge = useCallback(
+    ({ parsed, failure }: ReadStep) =>
+      parsed && coefs
+        ? checkCoefficients(parsed, {
+            coefs,
+            first: ends === "fixed" ? 1 : 0,
+            values: { A: height, h: height, L: length, p: peak * length, c: speed, alpha: speed },
+          })
+        : ({
+            status: "unsupported",
+            title: "Este passo não dá para conferir",
+            detail: [failure, COEFFICIENT_HINT].filter(Boolean).join(" "),
+            curve: null,
+          } as const),
+    [coefs, ends, height, length, peak, speed],
+  );
+  const attempt = useStepCheck(SUBJECT, judge);
 
   const change = (next: Partial<FieldSnapshot>) =>
     setWork((current) => ({ ...current, field: { ...current.field, ...next } }));
@@ -299,6 +327,8 @@ function Desk(props: Props & { draft: OpenDraft<Work> }) {
             <StepsEditor
               value={work.steps}
               onChange={(steps) => setWork((current) => ({ ...current, steps }))}
+              attempt={attempt}
+              hint={COEFFICIENT_HINT}
             />
           </div>
         </section>

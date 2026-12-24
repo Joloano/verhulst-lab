@@ -116,6 +116,7 @@ def test_every_change_goes_through_the_archive_check(app: FastAPI) -> None:
         "POST /notebooks/{notebook_id}/feedback/read",
         # Não são de uma turma.
         "POST /math/parse",
+        "POST /math/step",
         "POST /ocr/equation",
     }
     found = {
