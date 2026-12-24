@@ -34,16 +34,28 @@ interface Trace {
   };
 }
 
-/** Um nome ao lado de um ponto, com fundo. */
+/** Um nome ao lado de um ponto ou uma frase, com fundo. */
 interface Note {
   x: number;
   y: number;
+  /** As linhas são separadas por `<br>`. */
   text: string;
   xanchor: "left" | "right";
+  yanchor: "bottom" | "middle";
   xshift: number;
   yshift: number;
   bgcolor: string;
 }
+
+/** Uma faixa de fundo, de um lado ao outro. */
+interface Band {
+  y0: number;
+  y1: number;
+  fillcolor: string;
+}
+
+/** Altura de uma linha de texto com fundo. */
+const NOTE_LINE = 17;
 
 /** Traços e intervalos como os do Plotly, em função da largura da linha. */
 const DASHES: Readonly<Record<string, number>> = { dash: 3, dot: 1 };
@@ -199,6 +211,13 @@ export function drawPreview(canvas: HTMLCanvasElement, figure: Figure, area: Pre
   ctx.fillStyle = COLORS.surface;
   ctx.fillRect(TITLE.left, plot.top - 6, width - TITLE.left, height - TITLE.bottom - plot.top + 6);
 
+  for (const { y0, y1, fillcolor } of (figure.layout.shapes ?? []) as unknown as Band[]) {
+    const top = Math.max(plot.top, toY(y1));
+    const bottom = Math.min(plot.bottom, toY(y0));
+    ctx.fillStyle = fillcolor;
+    if (bottom > top) ctx.fillRect(plot.left, top, across, bottom - top);
+  }
+
   ctx.font = `12px ${FONT_SANS}`;
   ctx.lineWidth = 1;
   for (const value of ticks(area.x, across, 80)) {
@@ -245,14 +264,19 @@ export function drawPreview(canvas: HTMLCanvasElement, figure: Figure, area: Pre
   }
   for (const note of (figure.layout.annotations ?? []) as unknown as Note[]) {
     if (!isInside(note.x, note.y)) continue;
-    const [px, py] = [toX(note.x) + note.xshift, toY(note.y) - note.yshift];
-    const wide = ctx.measureText(note.text).width + 2;
+    const lines = note.text.split("<br>");
+    const wide = Math.max(...lines.map((line) => ctx.measureText(line).width)) + 2;
+    const tall = NOTE_LINE * lines.length;
+    const px = toX(note.x) + note.xshift;
+    const top = toY(note.y) - note.yshift - (note.yanchor === "middle" ? tall / 2 : tall);
     ctx.fillStyle = note.bgcolor;
-    ctx.fillRect(note.xanchor === "left" ? px : px - wide, py - 17, wide, 17);
+    ctx.fillRect(note.xanchor === "left" ? px : px - wide, top, wide, tall);
     ctx.fillStyle = COLORS.text;
     ctx.textAlign = note.xanchor;
     ctx.textBaseline = "bottom";
-    ctx.fillText(note.text, px + (note.xanchor === "left" ? 1 : -1), py - 1);
+    lines.forEach((line, i) =>
+      ctx.fillText(line, px + (note.xanchor === "left" ? 1 : -1), top + NOTE_LINE * (i + 1) - 1),
+    );
   }
   return true;
 }

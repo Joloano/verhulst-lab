@@ -181,6 +181,8 @@ Todas as fases exigem `python scripts/verify_harness.py` com `PASS`.
 | 2026-12-24 | O aviso de leitura incerta aparece abaixo de 0,9, e o prompt diz o que é `confidence` | Com o prompt antigo e o limite de 0,7, ele não apareceu em nenhuma de 23 leituras erradas |
 | 2026-12-24 | `Gm/4x^2` é recusado, com explicação | O leitor escolhia calado um denominador diferente do que a pessoa escreveu, e o gráfico saía errado |
 | 2026-12-24 | No PDF, o espaço vai junto da palavra anterior, e a fórmula se alinha pela linha de base, com o `x` da altura do `x` do texto | Um espaço solto passava para o começo da linha seguinte. Centralizada na linha, a fórmula ficava baixa, porque o react-pdf põe a folga da entrelinha toda embaixo da letra; e no caderno ela tinha 10 pontos em um texto de 11 |
+| 2026-12-24 | Abaixo de 1024 px, a barra mostra a turma, as abas e `Mais`, com as outras ações | Ela ocupava 228 dos 844 px de um celular, e o nome da turma aparecia cortado. Ajuda, conta e código são pouco usados ali, e em `Mais` cada um tem o nome por extenso |
+| 2026-12-24 | O gráfico sombreia a população negativa e só mostra o começo dela | Com a pesca acima do limite, a queda ocupava dois terços do gráfico, sem dizer que o modelo tinha deixado de valer |
 
 ## Leitura de equações com o Gemini real
 

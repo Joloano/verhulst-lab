@@ -94,7 +94,7 @@ O professor escreve o enunciado em um editor visual, com negrito, listas e fórm
 
 ### Explorar no Estúdio
 
-Solução exata, Euler e RK4 lado a lado, com erro numérico, linha de fase e campo de direções atualizados ao mover os controles. Aceita equações de primeira e de segunda ordem, escritas como em aula, `m x'' + b x' + k x = 0`, e sistemas de duas equações, com o plano de fase e o tipo de cada equilíbrio. Exporta em PDF e PNG.
+Solução exata, Euler e RK4 lado a lado, com erro numérico, linha de fase e campo de direções atualizados ao mover os controles. Se uma população chega a zero, o gráfico mostra a partir de onde o modelo deixa de valer. Aceita equações de primeira e de segunda ordem, escritas como em aula, `m x'' + b x' + k x = 0`, e sistemas de duas equações, com o plano de fase e o tipo de cada equilíbrio. Exporta em PDF e PNG.
 
 O aluno monta a resolução sem escrever código: digita as contas em um editor visual ou as escreve à mão na tela. A solução final é testada na equação e desenhada junto da curva exata, com a explicação do que não bate.
 

@@ -85,18 +85,62 @@ describe("a solução exata só aparece enquanto vale", () => {
   });
 });
 
-it("mantém a escala legível quando a colheita causa colapso", () => {
+describe("quando a população acaba", () => {
   const harvest = {
     ...logistic,
     rhs_expression: "r * P * (1 - P / K) - h",
     analytic_closed_form: null, isolated_latex: null,
   };
-  const sim = run(harvest, { values: { r: 0.5, K: 100, h: 20 } as never, y0: 30, tMax: 60 });
-  expect(sim.rk4.status).toBe("DIVERGED");
-  expect(sim.bounds.yMin).toBeGreaterThan(-400);
-  const labels = diagnosticRows(harvest, sim).map((row) => row.label);
-  expect(labels).toContain("RK4 divergiu");
-  expect(labels).toContain("Euler vs. RK4");
+  const collapse = (change: Partial<typeof inputs> = {}) =>
+    run(harvest, { values: { r: 0.5, K: 100, h: 14 } as never, y0: 30, dt: 0.5, tMax: 40, ...change });
+
+  it("diz quando, pela equação e não pelo passo escolhido", () => {
+    // O tempo é a integral de dP/(h - rP(1 - P/K)), de 0 a 30: um arco tangente.
+    const root = Math.sqrt(4 * 0.005 * 14 - 0.5 ** 2);
+    const exact = (2 / root) * (Math.atan(0.5 / root) - Math.atan(0.2 / root));
+    for (const dt of [0.01, 0.5, 2]) expect(collapse({ dt }).extinction).toBeCloseTo(exact, 5);
+    expect(diagnosticRows(harvest, collapse())[0]).toEqual({
+      label: "P chega a zero", value: "em t = 4,3908; uma população acaba aí",
+    });
+  });
+
+  it("a queda não esconde o resto do gráfico, e o que vem depois não entra nas contas", () => {
+    const sim = collapse();
+    expect(sim.rk4.status).toBe("DIVERGED");
+    const { yMin, yMax } = sim.bounds;
+    expect(-yMin / (yMax - yMin)).toBeLessThan(0.25);
+    expect(sim.gap?.max).toBeLessThan(5);
+    expect(diagnosticRows(harvest, sim).map(({ label }) => label)).toEqual([
+      "P chega a zero", "Equilíbrios", "Inflexão", "Euler vs. RK4",
+    ]);
+  });
+
+  it("o gráfico marca onde o modelo não vale, com a frase longe da curva", () => {
+    const layoutOf = (sim: OdeSimulation, view: "evolution" | "field" | "phase") =>
+      buildFigure(harvest, sim, { ...DEFAULT_SNAPSHOT, view }).layout;
+    for (const view of ["evolution", "field"] as const) {
+      const { shapes, annotations } = layoutOf(collapse(), view);
+      expect(shapes).toMatchObject([{ y0: collapse().bounds.yMin, y1: 0 }]);
+      expect(annotations).toMatchObject([{ xanchor: "right" }]);
+    }
+    expect(layoutOf(collapse({ tMax: 5 }), "evolution").annotations?.[0]?.xanchor).toBe("left");
+    expect(layoutOf(collapse(), "phase").shapes).toBeUndefined();
+    const safe = run(harvest, { values: { r: 0.5, K: 100, h: 8 } as never, y0: 30, tMax: 40 });
+    expect(safe.extinction).toBeNull();
+    expect(layoutOf(safe, "evolution").shapes).toBeUndefined();
+  });
+
+  it("não confunde o erro de um passo grande nem outra grandeza com uma população que acaba", () => {
+    const coarse = run(logistic, { values: { r: 3, K: 100 }, y0: 500, dt: 1 });
+    expect(Math.min(...coarse.euler.y)).toBeLessThan(0);
+    expect(coarse.extinction).toBeNull();
+    const cooling = {
+      ...logistic, dependent_var: "T", rhs_expression: "-k * (T - A)", analytic_closed_form: null,
+    };
+    const frozen = run(cooling, { values: { k: 0.5, A: -10 } as never, y0: 90 });
+    expect(Math.min(...frozen.rk4.y)).toBeLessThan(0);
+    expect(frozen.extinction).toBeNull();
+  });
 });
 
 it("só atribui a inflexão à solução que passa por ela", () => {

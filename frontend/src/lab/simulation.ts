@@ -6,7 +6,9 @@ import {
   type ErrorMetrics,
   integrateEuler,
   integrateRk4,
+  rk4Step,
   sampleFunction,
+  timeOfZero,
   type Trajectory,
 } from "../engine/integrators";
 import { CHECKED_STEPS, validUntil } from "../engine/verify";
@@ -42,6 +44,8 @@ export interface OdeSimulation {
   constants: number[];
   field: FieldSegment[];
   bounds: FieldBounds;
+  /** Quando a população acaba. Daí em diante, a conta segue, mas o modelo não vale. */
+  extinction: number | null;
 }
 
 export interface ExplicitSimulation {
@@ -98,11 +102,16 @@ type Span = [number, number];
 
 /** Pontos da curva analítica, independentes do `dt` numérico. */
 const ANALYTIC_POINTS = CHECKED_STEPS;
+/** Letras de população nos modelos do sistema. Outras grandezas podem mesmo ser negativas. */
+const POPULATIONS = ["P", "N"];
+/** De uma população que acaba, só se vê por onde a curva sai: esta parte do que há acima de zero. */
+const BELOW_ZERO = 0.3;
 
 function verticalBounds(
   curves: Trajectory[],
   y0: number,
   capacity: number | undefined,
+  isExtinct = false,
 ): [number, number] {
   let low = Math.min(0, y0);
   let high = Math.max(y0, (capacity ?? 0) * 1.1);
@@ -115,6 +124,7 @@ function verticalBounds(
       high = Math.max(high, value);
     }
   }
+  if (isExtinct) return [-BELOW_ZERO * high, high * 1.08];
   const margin = (high - low || 1) * 0.08;
   return [low < 0 ? low - margin : low, high + margin];
 }
@@ -302,22 +312,33 @@ function run(equation: ParsedEquation, inputs: Inputs): Simulation {
   const exact = analyticSolution(equation, f, inputs);
   const analytic = exact && sampleFunction(exact, { dt: tMax / ANALYTIC_POINTS, tMax });
   const curves = analytic ? [rk4, euler, analytic] : [rk4, euler];
-  const [yMin, yMax] = verticalBounds(curves, y0, values["K"]);
+  // Pela solução exata ou em passos curtos: com um `dt` grande, só o erro já deixaria P negativa.
+  const extinction = POPULATIONS.includes(equation.dependent_var)
+    ? timeOfZero(
+        analytic ?? integrateRk4({ ...problem, dt: Math.min(dt, tMax / CHECKED_STEPS) }),
+        (time, from) => (exact ? exact(time) : rk4Step(f, from.t, from.y, time - from.t)),
+      )
+    : null;
+  const [yMin, yMax] = verticalBounds(curves, y0, values["K"], extinction !== null);
   const bounds = { tMin: 0, tMax, yMin, yMax };
 
+  // Depois que a população acaba, a distância entre as curvas não quer dizer nada.
+  const compare = (numeric: Trajectory, reference: (time: number) => number) =>
+    errorMetrics(numeric, (time) => (time > (extinction ?? Infinity) ? NaN : reference(time)));
   let index = 0;
   return {
     kind: "ode",
     rk4,
     euler,
     analytic,
-    errors: exact && { rk4: errorMetrics(rk4, exact), euler: errorMetrics(euler, exact) },
+    errors: exact && { rk4: compare(rk4, exact), euler: compare(euler, exact) },
     // As duas trajetórias usam a mesma malha, então os índices coincidem.
-    gap: errorMetrics(euler, () => rk4.y[index++] ?? NaN),
+    gap: compare(euler, () => rk4.y[index++] ?? NaN),
     phase: isAutonomous(equation) ? analyzePhase((y) => f(0, y), yMin, yMax) : null,
     constants: isAutonomous(equation) ? [] : constantSolutions(f, yMin, yMax),
     field: directionField(f, bounds),
     bounds,
+    extinction,
   };
 }
 

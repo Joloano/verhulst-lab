@@ -115,6 +115,11 @@ export function diagnosticRows(equation: ParsedEquation, sim: Simulation): Diagn
       : sim.kind === "system"
         ? systemRows(equation, sim)
         : [];
+  const extinction = sim.kind === "ode" ? sim.extinction : null;
+  if (extinction !== null) {
+    const value = `em ${t} = ${formatNumber(extinction)}; uma população acaba aí`;
+    rows.push({ label: `${y} chega a zero`, value });
+  }
   if (sim.kind !== "ode") {
     // As linhas próprias do movimento e do sistema já estão acima.
   } else if (sim.phase) {
@@ -146,7 +151,8 @@ export function diagnosticRows(equation: ParsedEquation, sim: Simulation): Diagn
     ["Euler", sim.euler],
     ["RK4", sim.rk4],
   ] as const) {
-    if (status === "DIVERGED") {
+    // Depois que a população acaba, não importa até onde a conta foi.
+    if (status === "DIVERGED" && extinction === null) {
       const last = formatNumber(times.at(-1) ?? 0);
       rows.push({ label: `${name} divergiu`, value: `após ${t} = ${last}` });
     }
