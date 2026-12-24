@@ -51,6 +51,8 @@ def copy_database(compose: Compose, archive: zipfile.ZipFile) -> None:
 
 
 def copy_files(compose: Compose, archive: zipfile.ZipFile) -> int:
+    # Se falta a imagem, o Compose a monta aqui. No comando seguinte, isso se misturaria ao tar.
+    compose.run(*IN_STORAGE, "true")
     # O tar termina com 1 se algo mudou durante a leitura, o que é normal com o sistema no ar.
     command = f"tar --exclude=./{WAITING} -cf - . || [ $? -eq 1 ]"
     archive.writestr(entry(FILES, time.time()), "")

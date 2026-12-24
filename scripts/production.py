@@ -74,10 +74,10 @@ class Compose:
             try:
                 with process:
                     yield stream
-            except (BrokenPipeError, tarfile.ReadError):
+            except (BrokenPipeError, tarfile.ReadError) as error:
                 # Se o comando falhou no meio, o erro dele explica melhor.
                 if process.returncode == 0 and mode == "r":
-                    raise
+                    raise Failure(f"Não consegui ler a resposta do Docker: {error}") from error
             if process.returncode != 0:
                 errors.seek(0)
                 raise Failure(reason(errors.read().decode(errors="replace")))

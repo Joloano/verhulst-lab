@@ -52,7 +52,7 @@ def main() -> None:
         lost = "O que foi feito depois da cópia se perde."
     way_back = f"Para voltar à anterior:\n\n  git checkout {old}\n  {back}\n\n{lost}"
     if version() == old:
-        way_back = "Não havia uma versão mais nova."
+        way_back = "O código já era o mais novo."
     try:
         compose.run("up", "--detach", "--wait")
     except Failure as error:

@@ -213,11 +213,13 @@ def check_local_reader(site: Installation, token: str) -> None:
 
 
 def check_backup(site: Installation, folder: Path) -> Path:
-    made = [site.script("backup.py", "--folder", str(folder), "--keep", "1") for _ in range(2)]
+    # Como em uma instalação antiga, cujas imagens tinham outro nome.
+    run(["docker", "image", "rm", "--force", f"{PROJECT}-api"], ROOT)
+    for _ in range(2):
+        made = site.script("backup.py", "--folder", str(folder), "--keep", "1")
+        check("uma cópia é feita com o sistema no ar", made.returncode == 0, made)
     copies = list(folder.iterdir())
-    worked = [copy.returncode for copy in made] == [0, 0]
-    check("duas cópias são feitas com o sistema no ar", worked, made[1])
-    check("a mais antiga é apagada", len(copies) == 1 and copies[0].name in made[1].stdout)
+    check("a mais antiga é apagada", len(copies) == 1 and copies[0].name in made.stdout, made)
     check("a data está no nome", re.match(r"verhulst-\d{4}-\d\d-\d\d-\d{6}", copies[0].name))
 
     refused = site.script("restore.py", str(copies[0]))
