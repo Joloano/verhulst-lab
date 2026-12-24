@@ -129,6 +129,12 @@ export const updateExercise = (id: string, { file: _, ...changes }: ExerciseDraf
   sendJson<Exercise>(`/exercises/${id}`, changes, "PATCH");
 
 export const fetchExercise = (id: string) => request<Exercise>(`/exercises/${id}`);
+/** As soluções dos alunos não são apagadas. */
+export const deleteExercise = (id: string) =>
+  request<void>(`/exercises/${id}`, { method: "DELETE" });
+/** O problema continua no mural. Se a rodada estava aberta, as soluções abrem para a turma. */
+export const leaveRound = (id: string) =>
+  sendJson<Exercise>(`/exercises/${id}`, { round_id: null }, "PATCH");
 
 export const fetchAttachment = (id: string) => request<Attachment>(`/attachments/${id}`);
 
@@ -148,7 +154,11 @@ export const createSubmission = (classroomId: string, draft: SubmissionDraft) =>
   sendForm<Submission>(`/classrooms/${classroomId}/submissions`, { ...draft });
 
 export const fetchSubmission = (id: string) => request<Submission>(`/submissions/${id}`);
+/** Leva junto o arquivo e os comentários. */
+export const deleteSubmission = (id: string) =>
+  request<void>(`/submissions/${id}`, { method: "DELETE" });
 export const listComments = (submissionId: string) =>
   request<Comment[]>(`/submissions/${submissionId}/comments`);
 export const addComment = (submissionId: string, body: string) =>
   sendJson<Comment>(`/submissions/${submissionId}/comments`, { body });
+export const deleteComment = (id: string) => request<void>(`/comments/${id}`, { method: "DELETE" });

@@ -90,7 +90,7 @@ const saved: SavedGraph = {
   source_page_number: 1, crop_rect: { x: 0.1, y: 0.25, w: 0.4, h: 0.25 }, raw_ocr_latex: null,
   confirmed_latex: "P'=rP", equation_type: "ODE_1ST", rhs_expression: "r * P",
   params_json: { values: { r: 0.9 } }, view_config_json: { view: "phase" },
-  title: "Crescimento", created_at: "2026-12-23T12:00:00Z",
+  title: "Crescimento", private: false, created_at: "2026-12-23T12:00:00Z",
 };
 
 let graphs: SavedGraph[];

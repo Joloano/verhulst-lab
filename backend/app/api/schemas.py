@@ -433,6 +433,7 @@ class GraphOut(Out):
     params_json: dict[str, Any]
     view_config_json: dict[str, Any]
     title: str
+    private: bool
     created_at: datetime
 
 

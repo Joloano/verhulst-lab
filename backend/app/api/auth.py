@@ -51,6 +51,7 @@ from app.services.sessions import (
     open_session,
     renew_session,
 )
+from app.services.storage import delete_files
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -285,5 +286,4 @@ async def delete_me(
     user_id = user.id
     keys = await close_account(db, user)
     audit("account.closed", user_id=user_id)
-    for key in keys:
-        await storage.delete(key)
+    await delete_files(storage, keys)

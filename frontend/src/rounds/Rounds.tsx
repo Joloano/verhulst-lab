@@ -6,20 +6,21 @@ import {
   Pencil,
   Presentation as Play,
   Trash2,
+  Undo2,
   Upload,
 } from "lucide-react";
 import { useState } from "react";
 
-import type { Author, Classroom, Exercise, User } from "../api/classrooms";
+import { type Author, type Classroom, type Exercise, leaveRound, type User } from "../api/classrooms";
 import { type Delivery, deleteRound, listRounds, type Round } from "../api/rounds";
+import { DeleteExerciseDialog, DeleteSubmissionDialog } from "../mural/deleteDialogs";
 import { ExerciseDialog } from "../mural/ExerciseDialog";
 import { formatDate } from "../mural/format";
 import { UploadDialog } from "../mural/UploadDialog";
 import type { StudioSource } from "../studio/source";
 import { Button } from "../ui/Button";
-import { Dialog } from "../ui/Dialog";
-import { FormError } from "../ui/form";
-import { useAction, useResource } from "../ui/hooks";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
+import { useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { notify } from "../ui/toast";
 import { CloseRoundDialog } from "./CloseRoundDialog";
@@ -37,8 +38,10 @@ type Open =
   | { type: "round"; round?: Round }
   | { type: "exercise"; round: Round }
   | { type: "delete" | "close"; round: Round }
+  | { type: "leave"; round: Round; exercise: Exercise }
+  | { type: "withdraw"; round: Round; delivery: Delivery }
   | { type: "present"; submissionId: string }
-  | { type: "upload"; exercise: Exercise }
+  | { type: "upload" | "erase"; exercise: Exercise }
   | null;
 
 function Meeting({ round }: { round: Round }) {
@@ -73,8 +76,9 @@ function Deliveries(props: {
   user: User;
   students: Author[];
   onPresent: (delivery: Delivery) => void;
+  onWithdraw: (delivery: Delivery) => void;
 }) {
-  const { round, exercise, user, students, onPresent } = props;
+  const { round, exercise, user, students, onPresent, onWithdraw } = props;
   const deliveries = round.deliveries.filter((d) => d.exercise_id === exercise.id);
   const missing = students.filter((s) => !deliveries.some((d) => d.author.id === s.id));
   return (
@@ -101,6 +105,12 @@ function Deliveries(props: {
                 <Play size={14} aria-hidden="true" />
                 {delivery.author.id === user.id && round.is_open ? "Ensaiar" : "Apresentar"}
               </Button>
+              {delivery.author.id === user.id && round.is_open && (
+                <Button size="sm" onClick={() => onWithdraw(delivery)}>
+                  <Undo2 size={14} aria-hidden="true" />
+                  Retirar <span className="sr-only">a entrega de {exercise.title}</span>
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -121,12 +131,50 @@ function Deliveries(props: {
   );
 }
 
+function LeaveDialog(props: {
+  round: Round;
+  exercise: Exercise;
+  onClose: () => void;
+  onLeft: () => void;
+  onErase: () => void;
+}) {
+  const { round, exercise, onClose, onLeft, onErase } = props;
+  const delivered = round.deliveries.filter((d) => d.exercise_id === exercise.id).length;
+  return (
+    <ConfirmDialog
+      title="Tirar da rodada"
+      action="Tirar da rodada"
+      alternative={<Button onClick={onErase}>Excluir o exercício</Button>}
+      onClose={onClose}
+      onConfirm={async () => {
+        await leaveRound(exercise.id);
+        onLeft();
+      }}
+    >
+      <p>
+        <strong className="font-medium">{exercise.title}</strong> sai de {round.title} e continua no
+        Mural, sem prazo.
+      </p>
+      {delivered > 0 && round.is_open && (
+        <p>
+          <strong className="font-medium">
+            {delivered === 1
+              ? "A solução já entregue abre agora para a turma."
+              : `As ${delivered} soluções já entregues abrem agora para a turma.`}
+          </strong>{" "}
+          Se pretende usar o problema de novo, exclua o exercício: assim,
+          nada é revelado.
+        </p>
+      )}
+    </ConfirmDialog>
+  );
+}
+
 export function Rounds({ user, classroom, onOpenInStudio }: Props) {
   const { data, error, loading, reload } = useResource(`rounds:${classroom.id}`, () =>
     listRounds(classroom.id),
   );
   const [open, setOpen] = useState<Open>(null);
-  const action = useAction();
   const isTeacher = classroom.professor.id === user.id;
 
   function done(message: string) {
@@ -214,7 +262,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
             {round.exercises.map((exercise, i) => (
               <li key={exercise.id} className="border-t border-border pt-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="min-w-0 flex-1 font-medium">
+                  <h4 className="min-w-full font-medium sm:min-w-0 sm:flex-1">
                     <span className="num text-muted">{i + 1}.</span> {exercise.title}
                   </h4>
                   <Button
@@ -230,6 +278,11 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                       Enviar foto ou PDF
                     </Button>
                   )}
+                  {isTeacher && (
+                    <Button size="sm" onClick={() => setOpen({ type: "leave", round, exercise })}>
+                      Tirar da rodada <span className="sr-only">o problema {exercise.title}</span>
+                    </Button>
+                  )}
                 </div>
                 <Deliveries
                   round={round}
@@ -239,6 +292,7 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
                   onPresent={({ submission_id }) =>
                     setOpen({ type: "present", submissionId: submission_id })
                   }
+                  onWithdraw={(delivery) => setOpen({ type: "withdraw", round, delivery })}
                 />
               </li>
             ))}
@@ -294,29 +348,46 @@ export function Rounds({ user, classroom, onOpenInStudio }: Props) {
           onClosed={() => done(CLOSED_MESSAGE)}
         />
       )}
+      {open?.type === "withdraw" && (
+        <DeleteSubmissionDialog
+          submission={{ ...open.delivery, id: open.delivery.submission_id }}
+          author={null}
+          deadline={open.round.deadline}
+          onClose={() => setOpen(null)}
+          onDeleted={done}
+        />
+      )}
+      {open?.type === "leave" && (
+        <LeaveDialog
+          round={open.round}
+          exercise={open.exercise}
+          onClose={() => setOpen(null)}
+          onLeft={() => done("Problema tirado da rodada.")}
+          onErase={() => setOpen({ type: "erase", exercise: open.exercise })}
+        />
+      )}
+      {open?.type === "erase" && (
+        <DeleteExerciseDialog
+          exercise={open.exercise}
+          onClose={() => setOpen(null)}
+          onDeleted={done}
+        />
+      )}
       {open?.type === "delete" && (
-        <Dialog title="Excluir rodada" onClose={() => setOpen(null)}>
-          <p className="mb-4 text-sm">
+        <ConfirmDialog
+          title="Excluir rodada"
+          action="Excluir rodada"
+          onClose={() => setOpen(null)}
+          onConfirm={async () => {
+            await deleteRound(open.round.id);
+            done("Rodada excluída.");
+          }}
+        >
+          <p>
             Os problemas e as soluções de {open.round.title} continuam no Mural, sem prazo. As
             soluções ficam visíveis à turma.
           </p>
-          <FormError message={action.error} />
-          <div className="mt-3 flex gap-2">
-            <Button
-              variant="danger"
-              disabled={action.pending}
-              onClick={() =>
-                void action.run(async () => {
-                  await deleteRound(open.round.id);
-                  done("Rodada excluída.");
-                })
-              }
-            >
-              Excluir rodada
-            </Button>
-            <Button onClick={() => setOpen(null)}>Cancelar</Button>
-          </div>
-        </Dialog>
+        </ConfirmDialog>
       )}
     </div>
   );

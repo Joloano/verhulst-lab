@@ -20,6 +20,7 @@ import { useAction, useResource } from "../ui/hooks";
 import { LoadError, Loading } from "../ui/LoadState";
 import { Tabs } from "../ui/Tabs";
 import { notify } from "../ui/toast";
+import { DeleteExerciseDialog, DeleteSubmissionDialog } from "./deleteDialogs";
 import { ExerciseDialog } from "./ExerciseDialog";
 import { formatDate, kindIcon, kindLabel } from "./format";
 import { ItemDetail } from "./ItemDetail";
@@ -35,7 +36,10 @@ const FILTERS: readonly { id: FeedKind; label: string }[] = [
 /** Na tela larga há dois painéis lado a lado, e o da direita nunca deve ficar vazio. */
 const hasTwoPanes = () => window.matchMedia?.("(min-width: 1024px)").matches ?? false;
 
-type OpenDialog = { type: "exercise" | "upload"; exercise?: Exercise } | null;
+type OpenDialog =
+  | { type: "exercise" | "upload"; exercise?: Exercise }
+  | { type: "delete"; item: FeedItem }
+  | null;
 
 interface Props {
   user: User;
@@ -89,6 +93,13 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
     setDialog(null);
     setFilter("all");
     setSelectedId(item.id);
+    reload();
+  }
+
+  function handleDeleted(message: string) {
+    notify(message);
+    setDialog(null);
+    setSelectedId(null);
     reload();
   }
 
@@ -167,6 +178,7 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
         {selected ? (
           <ItemDetail
             item={selected}
+            user={user}
             canEdit={isOwner}
             onBack={() => setSelectedId(null)}
             onOpenInStudio={() =>
@@ -181,6 +193,7 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
             onEdit={() =>
               selected.type === "EXERCISE" && setDialog({ type: "exercise", exercise: selected })
             }
+            onDelete={() => setDialog({ type: "delete", item: selected })}
             onUpload={() =>
               selected.type === "EXERCISE" && setDialog({ type: "upload", exercise: selected })
             }
@@ -216,6 +229,22 @@ export function Mural({ user, classroom, onOpenInStudio, onAsk }: Props) {
           exercise={dialog.exercise}
           onClose={() => setDialog(null)}
           onSent={handleSaved}
+        />
+      )}
+      {dialog?.type === "delete" && dialog.item.type === "EXERCISE" && (
+        <DeleteExerciseDialog
+          exercise={dialog.item}
+          onClose={() => setDialog(null)}
+          onDeleted={handleDeleted}
+        />
+      )}
+      {dialog?.type === "delete" && dialog.item.type === "SUBMISSION" && (
+        <DeleteSubmissionDialog
+          submission={dialog.item}
+          author={dialog.item.author.id === user.id ? null : dialog.item.author.name}
+          deadline={dialog.item.sealed_until}
+          onClose={() => setDialog(null)}
+          onDeleted={handleDeleted}
         />
       )}
     </div>

@@ -22,7 +22,7 @@ const base: SavedGraph = {
   source_attachment_id: null, source_page_number: null, crop_rect: null, raw_ocr_latex: null,
   confirmed_latex: "P'=rP", equation_type: "ODE_1ST", rhs_expression: "r * P",
   params_json: { values: { r: 0.9 }, y0: 3 }, view_config_json: { view: "phase" },
-  title: "Do Estúdio", created_at: "2026-12-23T12:00:00Z",
+  title: "Do Estúdio", private: false, created_at: "2026-12-23T12:00:00Z",
 };
 const cropped: SavedGraph = {
   ...base, id: "g2", title: "Do recorte", author: bruno, exercise_id: null, exercise_title: null,

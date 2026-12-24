@@ -28,6 +28,7 @@ from app.db.models import (
     User,
 )
 from app.services.access import (
+    check_author_or_professor,
     check_exercise_in_classroom,
     member_classroom,
     readable_attachment,
@@ -36,6 +37,7 @@ from app.services.access import (
 )
 from app.services.math_parser import MathParseError, parse_equation
 from app.services.notebooks import unused_files
+from app.services.storage import delete_files
 from app.services.uploads import validate_upload
 
 router = APIRouter(tags=["graphs"])
@@ -167,9 +169,7 @@ async def attachment_graphs(attachment_id: UUID, user: CurrentUser, db: Db) -> l
     return await _visible_graphs(db, user, classroom, attachment.id)
 
 
-async def _readable_graph(
-    db: AsyncSession, user: User, graph_id: UUID
-) -> tuple[SavedGraph, Classroom]:
+async def _readable_graph(db: AsyncSession, user: User, graph_id: UUID) -> SavedGraph:
     graph = await db.get(SavedGraph, graph_id)
     if graph is None:
         raise NotFound("Gráfico não encontrado.")
@@ -180,8 +180,12 @@ async def _readable_graph(
         SavedGraph.id == graph_id, visible_graphs(user, classroom)
     )
     if await db.scalar(allowed) is None:
-        raise Forbidden("Este gráfico abre para a turma quando o prazo da rodada terminar.")
-    return graph, classroom
+        raise Forbidden(
+            "Este gráfico é privado."
+            if graph.private
+            else "Este gráfico abre para a turma quando o prazo da rodada terminar."
+        )
+    return graph
 
 
 @router.get("/graphs/mine")
@@ -198,13 +202,13 @@ async def my_graphs(user: CurrentUser, db: Db) -> list[GraphOut]:
 
 @router.get("/graphs/{graph_id}")
 async def graph_detail(graph_id: UUID, user: CurrentUser, db: Db) -> GraphOut:
-    graph, _ = await _readable_graph(db, user, graph_id)
+    graph = await _readable_graph(db, user, graph_id)
     return GraphOut.model_validate(graph)
 
 
 @router.get("/graphs/{graph_id}/snapshot")
 async def graph_snapshot(graph_id: UUID, user: CurrentUser, db: Db, storage: Storage) -> Response:
-    graph, _ = await _readable_graph(db, user, graph_id)
+    graph = await _readable_graph(db, user, graph_id)
     return Response(
         content=await storage.read(graph.snapshot_storage_key),
         media_type="image/png",
@@ -216,13 +220,11 @@ async def graph_snapshot(graph_id: UUID, user: CurrentUser, db: Db, storage: Sto
 
 @router.delete("/graphs/{graph_id}", status_code=204)
 async def delete_graph(graph_id: UUID, user: CurrentUser, db: Db, storage: Storage) -> None:
-    graph, classroom = await _readable_graph(db, user, graph_id)
-    if user.id not in (graph.author_id, classroom.professor_id):
-        raise Forbidden("Só o autor ou o professor pode excluir este gráfico.")
+    graph = await _readable_graph(db, user, graph_id)
+    await check_author_or_professor(db, user, graph.author_id, graph.classroom_id)
     key = graph.snapshot_storage_key
     await db.delete(graph)
     # Um caderno pode usar este gráfico como figura, e então o arquivo fica.
     unused = await unused_files(db, [key])
     await db.commit()
-    for file in unused:
-        await storage.delete(file)
+    await delete_files(storage, unused)

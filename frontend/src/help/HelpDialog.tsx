@@ -60,6 +60,11 @@ const COMMON: readonly Task[] = [
       "No exercício, clique em Resolver no Estúdio. Ajuste os parâmetros, monte os passos e clique em Publicar no mural.",
   },
   {
+    title: "Apagar o que publiquei",
+    steps:
+      "No Mural, abra a publicação e clique em Excluir. O arquivo e os comentários vão junto. Com a rodada aberta, também dá para retirar a entrega na aba Rodadas.",
+  },
+  {
     title: "Escrever à mão e conferir a solução",
     steps:
       "No Estúdio, clique em Escrever conta à mão, escreva com dedo, caneta ou mouse e confira a leitura. Ao chegar à solução, clique em Conferir: ela é testada na equação e aparece no gráfico.",
