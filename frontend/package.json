@@ -21,7 +21,7 @@
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
     "lucide-react": "^1.96.0",
-    "mathjax-full": "^3.2.1",
+    "mathjax-full": "^3.2.2",
     "mathlive": "^0.111.4",
     "mdast-util-math": "^3.0.0",
     "mdast-util-to-markdown": "^2.2.6",
@@ -51,7 +51,7 @@
     "plotly.js-dist-min": "^4.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "overrides": {
