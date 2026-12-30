@@ -14,7 +14,7 @@
     "backdrop": "node scripts/generate-backdrop.mjs"
   },
   "dependencies": {
-    "@fontsource/arimo": "^5.3.1",
+    "@fontsource/arimo": "^6.0.0",
     "@fontsource/dejavu-sans": "^5.3.1",
     "@react-pdf/renderer": "^4.9.2",
     "@tiptap/pm": "^3.35.3",
