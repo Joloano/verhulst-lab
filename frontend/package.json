@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@fontsource/arimo": "^5.3.1",
-    "@fontsource/dejavu-sans": "^5.3.1",
+    "@fontsource/dejavu-sans": "^6.0.0",
     "@react-pdf/renderer": "^4.9.2",
     "@tiptap/pm": "^3.35.3",
     "@tiptap/react": "^3.35.3",
